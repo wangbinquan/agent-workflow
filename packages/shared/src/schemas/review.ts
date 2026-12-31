@@ -663,7 +663,9 @@ export const ReviewRoundSummarySchema = z.object({
   decision: DocVersionDecisionSchema,
   /**
    * Round-level reason: rejected → the shared reject reason; superseded →
-   * the system retirement marker ('upstream-refreshed'). NULL on iterated
+   * the system retirement marker ('upstream-refreshed', or
+   * 'wrapper-started-anew' when a wrapper has given up the body that the
+   * review was in). NULL on iterated
    * rounds (per-document feedback lives in each member's frozen comments),
    * approved and pending rounds.
    */

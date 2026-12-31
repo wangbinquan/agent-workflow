@@ -12,8 +12,9 @@
 // and has no DB or scheduler dependency.
 
 import type { NodeRunOrderKey, NodeRunStatus } from '@agent-workflow/shared'
-import { parseConsumedJson } from '../domain/consumedInputs'
-import { createRunHistorySnapshot } from './runHistory'
+import { readsAreCurrent } from '../domain/consumedInputs'
+import { newestSettledAt, runsByPlace, type RunsByPlace } from '../domain/runsByPlace'
+import type { Frame } from '../domain/runSelection/slots'
 export { parseConsumedJson } from '../domain/consumedInputs'
 
 /**
@@ -35,6 +36,8 @@ export interface NodeRunRow extends NodeRunOrderKey {
   readonly shardKey: string | null
   readonly consumedUpstreamRunsJson: string | null
   readonly supersededByReview: string | null
+  /** Which wrapper run drives whose body (`domain/wrapperBody.ts`). */
+  readonly rerunCause: string | null
   /** Wrapper progress snapshot; non-null only for wrapper rows. */
   readonly wrapperProgressJson: string | null
 }
@@ -55,13 +58,10 @@ export async function isNodeRunFresh(
   run: NodeRunRow,
   freshestDonePerUpstream: ReadonlyMap<string, NodeRunRow>,
 ): Promise<boolean> {
-  const consumed = parseConsumedJson(run.consumedUpstreamRunsJson)
-  for (const [upId, consumedId] of Object.entries(consumed)) {
-    const cur = freshestDonePerUpstream.get(upId)
-    if (cur === undefined) continue // upstream has no current-scope done row → not stale
-    if (cur.id !== consumedId) return false // upstream produced a newer done row → stale
-  }
-  return true
+  return readsAreCurrent(
+    run.consumedUpstreamRunsJson,
+    (nodeId) => freshestDonePerUpstream.get(nodeId)?.id,
+  )
 }
 
 /**
@@ -137,40 +137,19 @@ export function consumedMapsEqual(a: Record<string, string>, b: Record<string, s
  * from buildFreshestDonePerNode — no alias is kept, so any missed call site is
  * a compile error rather than a silently done-only read.)
  */
-export async function buildFreshestSettledPerNode(
-  rows: ReadonlyArray<NodeRunRow>,
+export async function buildFreshestSettledPerNode<R extends NodeRunRow>(
+  rows: ReadonlyArray<R>,
   scopeIds: ReadonlySet<string>,
   // RFC-354 — one frame: the wrapper generation row (null at the top) + round.
-  frame: { readonly containerRunId: string | null; readonly iteration: number },
-): Promise<ReadonlyMap<string, NodeRunRow>> {
-  const selection = createRunHistorySnapshot('', rows)
-  const m = new Map<string, NodeRunRow>()
-  for (const nodeId of new Set(
-    rows
-      .filter(
-        (row) =>
-          scopeIds.has(row.nodeId) &&
-          row.parentNodeRunId === null &&
-          (row.containerRunId ?? null) === frame.containerRunId &&
-          row.iteration === frame.iteration &&
-          (row.status === 'done' || row.status === 'skipped'),
-      )
-      .map((row) => row.nodeId),
-  )) {
-    const selected = (
-      await selection.familyHistory(
-        '',
-        {
-          nodeId,
-          iteration: frame.iteration,
-          containerRunId: frame.containerRunId,
-          parentNodeRunId: null,
-        },
-        { statusIn: ['done', 'skipped'] },
-      )
-    ).at(-1)
-    const row = rows.find((row) => row.id === selected?.id)
-    if (row !== undefined) m.set(nodeId, row)
+  frame: Frame,
+  /** The same rows, sorted once by a caller that asks for more than one frame. */
+  runs: RunsByPlace<R> = runsByPlace(rows),
+): Promise<ReadonlyMap<string, R>> {
+  const settled = new Map<string, R>()
+  for (const nodeId of scopeIds) {
+    const { containerRunId, iteration } = frame
+    const run = newestSettledAt({ nodeId, containerRunId, iteration }, runs)
+    if (run !== undefined) settled.set(nodeId, run)
   }
-  return m
+  return settled
 }

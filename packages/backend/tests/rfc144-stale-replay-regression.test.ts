@@ -32,6 +32,9 @@ import { o2Ports } from './helpers/o2Closure'
 // 铸造互相中止），改由读侧推导——入口重放排除已被取代的行并收成 abandoned，迁移 CAS 把已被取代的行
 // 拦成非法迁移并收成 abandoned。场景 A 的端到端断言一字未改；B/C / D19 的判据集合不变，改断言
 // 「铸造不写旧代 + 推导集合 + 迁移被拦落 abandoned」；源码锁改为锁铸造里**没有**旧代读写（AC-1）。
+//
+// RFC-751：merged 再入时进度留下。开着的 wrapper 交出去之后要接着它那一轮、那份清单做；git wrapper 的清单从它
+// 第一次开始算起，它自己前一段改的仍然写在里面，别人在中间改的不写（domain/gitWrapperList.ts）。
 
 import {
   agentFixture,
@@ -543,18 +546,11 @@ describe('RFC-144 wrapper 同行复活的 iso 基（实现门 P2 第二半）', 
     }).mergeStates
     await mergeStates.transition({ nodeRunId: runId, event: { kind: 'mark-pending-merge' } })
     await mergeStates.transition({ nodeRunId: runId, event: { kind: 'mark-merged' } })
-    // 旧代 git progress（PR-5 复核：必须随 reenter 原子清空，防崩溃窗口漏检）。
+    const progress = { kind: 'git', baseline: gen1Base, preDirty: {}, phase: 'inner-running' }
     await patchNodeRunFixture(
       h.db,
       { id: runId },
-      {
-        wrapperProgressJson: JSON.stringify({
-          kind: 'git',
-          baseline: gen1Base,
-          preDirty: {},
-          phase: 'inner-running',
-        }),
-      },
+      { wrapperProgressJson: JSON.stringify(progress) },
     )
     // canonical 前进（gen-1 的 delta 已并入 canon 的等价物）。
     writeFileSync(join(h.worktreePath, 'gen1-output.txt'), 'merged into canon\n')
@@ -569,7 +565,8 @@ describe('RFC-144 wrapper 同行复活的 iso 基（实现门 P2 第二半）', 
     expect(
       after.checkpoints.find((checkpoint) => checkpoint.mountPath === '')?.isolationBase ?? null,
     ).not.toBe(gen1Base) // base 列已重盖为新一代
-    expect(after.wrapperProgressJson).toBeNull() // 旧代 baseline 随 reenter 原子清空
+    // 进度留下（RFC-751）；基列空着，就足以认出“新的一段还没有开始”，见下一条。
+    expect(JSON.parse(after.wrapperProgressJson as string)).toEqual(progress)
     expect(handle.passthrough).toBe(false)
     expect(handle.repos[0]!.baseSnapshot).toBe(
       (after.checkpoints.find((checkpoint) => checkpoint.mountPath === '')?.isolationBase ?? null)!,
@@ -657,20 +654,25 @@ describe('RFC-144 wrapper 同行复活的 iso 基（实现门 P2 第二半）', 
   }, 30000)
 })
 
-describe('RFC-144 git wrapper merged 再入的 baseline（PR-4 复核 P2）', () => {
+describe('RFC-144 git wrapper merged 再入的清单（PR-4 复核 P2）', () => {
   let h: Harness
   beforeEach(async () => {
     h = await buildGitHarness()
   })
   afterEach(() => h.cleanup())
 
-  test('再入代的 git_diff 不得把旧代已合并文件再报一遍（baseline 必须随新 iso 重捕）', async () => {
+  test('再入代的 git_diff 写它自己前一段改的，不写别人在中间改的；旧输出行被覆写，不撞主键', async () => {
     // 旧代 baseline = gen1.txt 落 canon 之前的 HEAD。
     const oldBaseline = (await runGit(h.worktreePath, ['rev-parse', 'HEAD'])).stdout.trim()
-    // 旧代 delta 已合并进 canonical 的等价物。
-    writeFileSync(join(h.worktreePath, 'gen1.txt'), 'merged by prior generation\n')
-    await runGit(h.worktreePath, ['add', '.'])
-    await runGit(h.worktreePath, ['commit', '-q', '-m', 'gen1 merged'])
+    // gen1.txt：旧代 delta 已合并进 canonical 的等价物。other.txt：之后别的节点改的。
+    for (const [file, message] of [
+      ['gen1.txt', 'gen1 merged'],
+      ['other.txt', 'somebody else'],
+    ] as const) {
+      writeFileSync(join(h.worktreePath, file), `${message}\n`)
+      await runGit(h.worktreePath, ['add', '.'])
+      await runGit(h.worktreePath, ['commit', '-q', '-m', message])
+    }
 
     // 工作流：git wrapper 包一个 agent；伪造「崩溃于 merge-back 内、入口 replay 已
     // 推成 merged、行被收割成 interrupted」后的复活现场。
@@ -729,7 +731,7 @@ describe('RFC-144 git wrapper merged 再入的 baseline（PR-4 复核 P2）', ()
       // 旧代 iso 基（merged 再入必须弃用）
       wrapperProgressJson: JSON.stringify({
         kind: 'git',
-        baseline: oldBaseline, // 旧代 baseline —— 泄漏进新代即报旧文件
+        baseline: oldBaseline,
         preDirty: {},
         phase: 'inner-running',
       }),
@@ -743,7 +745,7 @@ describe('RFC-144 git wrapper merged 再入的 baseline（PR-4 复核 P2）', ()
       portName: 'git_diff',
       content: 'gen1.txt',
     })
-    // inner agent 什么都不写——新代 git_diff 应为空。
+    // inner agent 什么都不写。
     const mockPath = writeMockAgent(h, `emit(envelope)`)
     await runTask({
       taskId,
@@ -759,10 +761,7 @@ describe('RFC-144 git wrapper merged 再入的 baseline（PR-4 复核 P2）', ()
     const outs = await readNodeRunOutputFixtures(h.db, { nodeRunId: mkId(1) })
     const gitDiff = outs.find((o) => o.portName === 'git_diff')
     expect(gitDiff).toBeDefined()
-    // 核心断言（修复前红）：旧代已合并的 gen1.txt 不得出现在新代 git_diff 里——
-    // 旧输出行被 upsert 覆写为本代内容（inner 零写入 → 空）。
-    expect(gitDiff!.content).not.toContain('gen1.txt')
-    expect(gitDiff!.content).toBe('')
+    expect(gitDiff!.content).toBe('gen1.txt')
   }, 30000)
 })
 

@@ -6,17 +6,21 @@
 //    更新代 done 行模拟 clarify 答复后的 rerun——freshness 机器只看行形态，
 //    不关心铸行者；RFC-374 起「更新代」= seq 更大，直接插入时从 identity 表分配）后，loop/git wrapper 的 done 行因 fresh-mint 时写入的
 //    consumedUpstreamRunsJson 判 stale → 重派 → findResumableWrapperRun 视
-//    done 为 terminal → 铸全新 wrapper 行：loop 从 iteration 0 整体重跑、git
-//    重抓 baseline（progress.baseline 换成新 HEAD）。S-7 修复前 consumed 恒
-//    NULL → 恒 fresh → 本文件第 1/2 用例的第二代 wrapper 行不会存在。
+//    done 为 terminal → 铸全新 wrapper 行：loop 从 iteration 0 整体重跑。
+//    S-7 修复前 consumed 恒 NULL → 恒 fresh → 本文件第 1/2 用例的第二代
+//    wrapper 行不会存在。
+//    git 的第二代以前重抓 baseline，清单只有它这一次改的（可以是空的）。
+//    RFC-751 起清单从它第一次开始算：baseline 还是第一代的，两代之间别人
+//    的提交照样不算进去（domain/gitWrapperList.ts）。
 //
-// 2. resume 不覆盖 consumed（修订 #6 语义锁）：loop/git wrapper 从
-//    interrupted（daemon-restart 形态，仿 scheduler-boundary-wrapper-resume-
-//    interrupted 的 seed 手法）复活续跑时，**不得**重算/覆盖写行上已有的
-//    consumed——覆盖写会把停泊期间外部源 rerun 的事实永久掩盖（语义随调度
-//    时序漂移）。哨兵 key 指向不存在的节点：isNodeRunFresh 对 absent 上游
-//    恒 fresh，所以哨兵不会引发 stale 重派，但任何 resume 路径的覆盖写都会
-//    把它抹成重算结果（'{}'），立刻翻红。
+// 2. 续跑时记不记它读到了什么：没有自己目录的 wrapper（这里：merge state 为空
+//    的 interrupted 行，daemon-restart 形态，仿 scheduler-boundary-wrapper-
+//    resume-interrupted 的 seed 手法）续跑时看到的是现在的外面，RFC-751 起就
+//    重新记下。以前一律不动，它读过新的、记着旧的，跑完就过期、整个再来一遍。
+//    哨兵 key 指向不存在的节点：isNodeRunFresh 对 absent 上游恒 fresh，所以它
+//    自己不引发 stale 重派，只用来看这一行有没有被重写。
+//    有自己目录的仍然不动：外面变过，它先交出去再继续，否则停泊期间外部源
+//    rerun 的事实会被永久掩盖（open-wrapper-stands-aside.test.ts）。
 //
 // 顺序保证：真实数据边 up → inner 由作用域投影提升为父作用域的 up → wrapper
 // 依赖；不再添加一个 wrapper 根本不会读取、且 validator 会拒绝的伪排序边。
@@ -32,6 +36,7 @@ import {
   nodeRunFixture,
   nodeRunOutputFixture,
   patchTaskFixture,
+  readNodeRunOutputFixtures,
   readTaskFixtures,
   taskFixture,
   workflowFixture,
@@ -249,7 +254,7 @@ describe('RFC-098 B3 (S-7) — 上游 rerun 后 loop/git wrapper 判 stale 重�
     expect(consumedProducerIds(gen1After.consumedEdges)).toEqual({ up: upRun1.id })
   }, 20000)
 
-  test('git wrapper：第二次调度铸全新 wrapper 代并重抓 baseline（新 HEAD）', async () => {
+  test('git wrapper：第二次调度铸全新 wrapper 代；清单从第一次开始算，两代之间别人的提交不算进去', async () => {
     h = await buildHarness('git')
     const upAgentId = await seedReadonlyAgent(h.db, 'up-agent', ['doc'])
     const fixerId = await seedReadonlyAgent(h.db, 'fixer', ['doc', 'summary'])
@@ -302,8 +307,7 @@ describe('RFC-098 B3 (S-7) — 上游 rerun 后 loop/git wrapper 判 stale 重�
       runTask(runOpts),
     )
 
-    // ---- 后果链断言：新 wrapper 代重抓 baseline = 新 HEAD（不是沿用旧
-    // baseline——那会把代际间的真实 commit 误算进第二代 git_diff）。----
+    // ---- 后果链断言：新 wrapper 代。----
     expect((await readTaskFixtures(h.db, { id: taskId }))[0]?.status).toBe('done')
     const wgRows = await rowsOf(h, taskId, 'wg')
     expect(wgRows.length).toBe(2)
@@ -312,17 +316,21 @@ describe('RFC-098 B3 (S-7) — 上游 rerun 后 loop/git wrapper 判 stale 重�
     expect(gen2.status).toBe('done')
     expect(consumedProducerIds(gen2?.consumedEdges)).toEqual({ up: upRun2Id })
     const prog2 = decodeWrapperProgress(gen2.wrapperProgressJson, () => {})
-    expect((prog2 as { baseline?: string })?.baseline).toBe(head2)
+    expect((prog2 as { baseline?: string })?.baseline).toBe(head1)
+    const [output] = await readNodeRunOutputFixtures(h.db, {
+      nodeRunId: gen2.id,
+      portName: 'git_diff',
+    })
+    expect(output?.content).toBe('') // advanced.txt 是别人提交的
   }, 20000)
 })
 
-describe('RFC-098 B3 修订#6 — resume 不覆盖 wrapper 行的 consumed', () => {
+describe('RFC-751 — 没有自己目录的 wrapper 续跑时，重新记下它读到了什么', () => {
   let h: Harness
   afterEach(() => h.cleanup())
 
-  // 哨兵：指向不存在节点的 consumed。absent 上游恒 fresh（freshness B1 同族）
-  // → 不会引发 stale 重派；但 resume 路径任何"重算覆盖写"都会把它变成 '{}'。
-  const SENTINEL = JSON.stringify({ __ghost_source__: '01GHOSTRUN' })
+  // 外面没有节点可读：续跑时重新记下的是空的。
+  const READS_NOTHING = {}
 
   async function seedInterruptedWrapper(
     taskId: string,
@@ -340,6 +348,8 @@ describe('RFC-098 B3 修订#6 — resume 不覆盖 wrapper 行的 consumed', () 
       iteration: 0,
       parentNodeRunId: null,
       shardKey: null,
+      // 哨兵：指向不存在节点的 consumed。absent 上游恒 fresh（freshness B1 同族）
+      // → 不会引发 stale 重派；重新记下时它就没有了。
       consumedEdges: [{ producerNodeId: '__ghost_source__', producerRunId: '01GHOSTRUN' }],
       startedAt: now,
       finishedAt: now,
@@ -348,7 +358,7 @@ describe('RFC-098 B3 修订#6 — resume 不覆盖 wrapper 行的 consumed', () 
     return id
   }
 
-  test('loop wrapper：interrupted 复活续跑后 consumed 原封不动（且不铸新行）', async () => {
+  test('loop wrapper：interrupted 复活续跑，不铸新行', async () => {
     h = await buildHarness('resume-loop')
     const auditorId = await seedReadonlyAgent(h.db, 'auditor', ['findings'])
     const def: WorkflowDefinition = {
@@ -384,10 +394,10 @@ describe('RFC-098 B3 修订#6 — resume 不覆盖 wrapper 行的 consumed', () 
     expect(loopRows.length).toBe(1) // 同行续跑，零新铸
     expect(loopRows[0]?.id).toBe(seededId)
     expect(loopRows[0]?.status).toBe('done')
-    expect(consumedProducerIds(loopRows[0]?.consumedEdges)).toEqual(JSON.parse(SENTINEL))
-  })
+    expect(consumedProducerIds(loopRows[0]?.consumedEdges)).toEqual(READS_NOTHING)
+  }, 20000)
 
-  test('git wrapper：interrupted 复活续跑后 consumed 原封不动（baseline 沿用 progress）', async () => {
+  test('git wrapper：interrupted 复活续跑，不铸新行，baseline 沿用 progress', async () => {
     h = await buildHarness('resume-git')
     const fixerId = await seedReadonlyAgent(h.db, 'fixer', ['summary'])
     const def: WorkflowDefinition = {
@@ -424,9 +434,9 @@ describe('RFC-098 B3 修订#6 — resume 不覆盖 wrapper 行的 consumed', () 
     expect(wgRows.length).toBe(1)
     expect(wgRows[0]?.id).toBe(seededId)
     expect(wgRows[0]?.status).toBe('done')
-    expect(consumedProducerIds(wgRows[0]?.consumedEdges)).toEqual(JSON.parse(SENTINEL))
+    expect(consumedProducerIds(wgRows[0]?.consumedEdges)).toEqual(READS_NOTHING)
     // baseline 沿用 progress（resume 不重抓——rfc040 闸的同款语义）。
     const prog = decodeWrapperProgress(wgRows[0]!.wrapperProgressJson, () => {})
     expect((prog as { baseline?: string })?.baseline).toBe(head)
-  })
+  }, 20000)
 })

@@ -3,7 +3,7 @@
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 // Locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.
 
-/** Pure read-only core backend tests (803 files). */
+/** Pure read-only core backend tests (808 files). */
 export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/agent-execution-contract-ports.test.ts',
   'packages/backend/tests/agent-multi-grep-guard.test.ts',
@@ -190,6 +190,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/fanout-shard-scope.test.ts',
   'packages/backend/tests/fanout-shardkey-collision-oracle.test.ts',
   'packages/backend/tests/freshness.test.ts',
+  'packages/backend/tests/git-wrapper-list-rules.test.ts',
   'packages/backend/tests/helpers/model/agent.spec.ts',
   'packages/backend/tests/helpers/model/clarifyRound.spec.ts',
   'packages/backend/tests/helpers/model/nodeRun.spec.ts',
@@ -225,6 +226,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/process-node-concurrency.test.ts',
   'packages/backend/tests/protocol.test.ts',
   'packages/backend/tests/provenance-incident-replay.test.ts',
+  'packages/backend/tests/question-dispatch-effects.test.ts',
   'packages/backend/tests/redact-url-leak.test.ts',
   'packages/backend/tests/repo-batch-import-redact-leak.test.ts',
   'packages/backend/tests/repo-prep-retry-secretbox.test.ts',
@@ -807,7 +809,10 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/workflow-validator-wrapper-fanout.test.ts',
   'packages/backend/tests/workflow-validator.test.ts',
   'packages/backend/tests/workgroup-message-turn-ascii-directive.test.ts',
+  'packages/backend/tests/wrapper-body-rules.test.ts',
   'packages/backend/tests/wrapper-progress-schema.test.ts',
+  'packages/backend/tests/wrapper-run-ledger.test.ts',
+  'packages/backend/tests/wrapper-stepping-aside-rules.test.ts',
 ] as const)
 
 /** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (141 files). */
@@ -1480,7 +1485,7 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1496 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1511 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -1548,6 +1553,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/commit-push-core.test.ts',
   'packages/backend/tests/commit-push-output-lang-directive.test.ts',
   'packages/backend/tests/commit-push-runner.test.ts',
+  'packages/backend/tests/commits-around-an-open-wrapper.test.ts',
   'packages/backend/tests/config.test.ts',
   'packages/backend/tests/cross-clarify-baseline-patches.test.ts',
   'packages/backend/tests/cross-clarify-designer-rerun-no-rollback.test.ts',
@@ -1572,6 +1578,9 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/envelope-undeclared-kind-raw-passthrough.test.ts',
   'packages/backend/tests/events-archive.test.ts',
   'packages/backend/tests/execution-contract-platform.test.ts',
+  'packages/backend/tests/failures-of-a-wrapper-that-stood-aside.test.ts',
+  'packages/backend/tests/finished-loop-goes-on.test.ts',
+  'packages/backend/tests/finished-wrapper-goes-on.test.ts',
   'packages/backend/tests/fusion-engine.test.ts',
   'packages/backend/tests/gc.test.ts',
   'packages/backend/tests/git-noninteractive-env.test.ts',
@@ -1581,6 +1590,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/git-version-caps.test.ts',
   'packages/backend/tests/git-worktree-diff-not-a-repo.test.ts',
   'packages/backend/tests/git.test.ts',
+  'packages/backend/tests/hosted-wrappers-go-on.test.ts',
   'packages/backend/tests/integration-chaos/chaos-scenarios.integration.test.ts',
   'packages/backend/tests/intent-agent-branch-ports.test.ts',
   'packages/backend/tests/intent-mcp-oauth.test.ts',
@@ -1633,6 +1643,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/memory-service-patch.test.ts',
   'packages/backend/tests/memory-service.test.ts',
   'packages/backend/tests/memory-summary-output-lang.test.ts',
+  'packages/backend/tests/merges-of-a-wrapper-that-goes-on.test.ts',
   'packages/backend/tests/migration-trace-frozen-source.test.ts',
   'packages/backend/tests/module-contract-code-capability.test.ts',
   'packages/backend/tests/module-contract-collaboration.test.ts',
@@ -1651,6 +1662,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/module-contract-task-catalog.test.ts',
   'packages/backend/tests/module-contract-workspace-insight.test.ts',
   'packages/backend/tests/oidc-providers-service.test.ts',
+  'packages/backend/tests/open-wrapper-stands-aside.test.ts',
   'packages/backend/tests/opencode-auto-flag-compat.test.ts',
   'packages/backend/tests/opencode-models.test.ts',
   'packages/backend/tests/opencode-session-walk.test.ts',
@@ -1660,6 +1672,8 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/plugin-closure.test.ts',
   'packages/backend/tests/plugin-file-spec-and-error-typing-2026-08-10.test.ts',
   'packages/backend/tests/plugin-service.test.ts',
+  'packages/backend/tests/question-dispatch-effects-board.test.ts',
+  'packages/backend/tests/question-dispatch-effects-in-front.test.ts',
   'packages/backend/tests/question-given-to-another-node.test.ts',
   'packages/backend/tests/repo-batch-import-gc.test.ts',
   'packages/backend/tests/repo-batch-import-retry.test.ts',
@@ -1668,6 +1682,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/repos.test.ts',
   'packages/backend/tests/resource-by-id-resolve.test.ts',
   'packages/backend/tests/resume-task-idempotent.test.ts',
+  'packages/backend/tests/retry-around-a-finished-wrapper.test.ts',
   'packages/backend/tests/retry-cascade-kind-matrix.test.ts',
   'packages/backend/tests/retry-node-guard-order.test.ts',
   'packages/backend/tests/retry-node-no-review-cascade.test.ts',
@@ -1685,6 +1700,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/review-multidoc-inline.test.ts',
   'packages/backend/tests/review-multidoc.test.ts',
   'packages/backend/tests/review-refresh-supersede.test.ts',
+  'packages/backend/tests/review-sends-back-into-a-loop.test.ts',
   'packages/backend/tests/review-service-task-name.test.ts',
   'packages/backend/tests/review-summary-title-description.test.ts',
   'packages/backend/tests/reviews-comment-patch.test.ts',
@@ -2963,6 +2979,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/users-service.test.ts',
   'packages/backend/tests/webhook-trigger-digital-employee-validation.test.ts',
   'packages/backend/tests/webhook-trigger-validation-acl-order.test.ts',
+  'packages/backend/tests/what-a-git-wrapper-lists.test.ts',
   'packages/backend/tests/workflow-schema-migrate.test.ts',
   'packages/backend/tests/workflows.test.ts',
   'packages/backend/tests/workgroup-host-output-isolation.test.ts',
@@ -2975,6 +2992,9 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/worktree-files-service.test.ts',
   'packages/backend/tests/worktree-working-branch.test.ts',
   'packages/backend/tests/wrapper-git-list-path.test.ts',
+  'packages/backend/tests/wrapper-goes-on-after-a-failure.test.ts',
+  'packages/backend/tests/wrappers-after-a-sync.test.ts',
+  'packages/backend/tests/wrappers-around-a-call-and-a-submodule.test.ts',
   'packages/backend/tests/ws-broadcast-golden.test.ts',
   'packages/backend/tests/ws-clarify.test.ts',
   'packages/backend/tests/zod4-contracts.test.ts',

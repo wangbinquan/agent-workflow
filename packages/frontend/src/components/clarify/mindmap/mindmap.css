@@ -461,6 +461,21 @@
   width: auto;
   max-width: 220px;
 }
+/* What sending the question does takes the line below; the picker stays at the end of its row. */
+.mindmap-question__handler:has(> .question-dispatch-hint) {
+  display: contents;
+}
+.mindmap-workspace__detail
+  .mindmap-question__handler:has(> .question-dispatch-hint)
+  > .clarify-handler {
+  margin-left: auto;
+}
+.mindmap-workspace__detail
+  .mindmap-question__handler:has(> .question-dispatch-hint)
+  > :not(.clarify-handler) {
+  flex: 1 0 100%;
+  margin: 0;
+}
 .mindmap-question__title {
   font-size: 20px;
   line-height: 1.55;

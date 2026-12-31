@@ -195,6 +195,7 @@ export function wrapperOf(
     id: `w-${over.stageKey}`,
     cause: 'first',
     status: 'done',
+    wentOnLater: false,
     rounds: 1,
     shards: 0,
     startedAt: null,

@@ -261,6 +261,7 @@ merge-tree 出冲突 conflicts[]：
 - 内部节点的隔离 base / 合并回收目标从「任务主树」改为 **wrapper-canonical**（内部节点隔离 FROM wrapper-canonical、merge-back INTO wrapper-canonical）。
 - `git_diff` = wrapper-canonical **post − 其进入快照**（在 wrapper-canonical 上取，**与任务主树的兄弟 merge-back 完全隔离**）→ 与串行等价（I-4/AC-10）。
 - wrapper 全部内部节点完成后，**wrapper 的总 delta 作为一个单元 merge-back 进任务主树**（如同 wrapper 是一个隔离 node：三路合并、冲突走 §6）。
+  **RFC-751 改**：不再只有全部完成时这一次。前面的节点要重新执行时，还开着的 wrapper 先把到此为止的 delta 合并出去（让路），接着做时从父层重新快照；跑完后又接着跑的，每次收尾各合并一次（`design/RFC-751-finished-wrapper-goes-on/design.md` §6.2、§6.9）。
 - **隔离分层**：`任务主树 → wrapper-canonical → node-iso`，每层从父层隔离、向父层合并。wrapper 嵌套（git-in-loop 等）= 分层再加一级，天然递归一致。
 
 ### 8.2 wrapper-loop

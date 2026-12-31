@@ -35,6 +35,7 @@ import type {
   TaskNodeRunReads,
 } from '../application/ports/nodeRunQueries'
 import {
+  consumedRunsJson,
   type NodeRunSnapshotRows,
   projectNodeRunReadFacts,
   projectNodeRunHistoryFacts,
@@ -98,6 +99,11 @@ function nodeRunFactsWhere(db: object, input: NodeRunFactsQuery) {
     input.taskId === undefined ? undefined : eq(run.taskId, input.taskId),
     input.nodeId === undefined ? undefined : eq(run.nodeId, input.nodeId),
     input.nodeIds === undefined ? undefined : inArray(run.nodeId, [...input.nodeIds]),
+    input.containerRunId === undefined
+      ? undefined
+      : input.containerRunId === null
+        ? isNull(run.containerRunId)
+        : eq(run.containerRunId, input.containerRunId),
     input.iteration === undefined ? undefined : eq(run.iteration, input.iteration),
     input.runIds === undefined ? undefined : inArray(run.id, [...input.runIds]),
     input.shardKey === undefined
@@ -127,6 +133,38 @@ export async function readNodeRunRows(
     : databaseSessionFor(db).snapshotRead((tx) => readNodeRunRowsInSnapshot(tx, input))
 }
 
+type ConsumedInput = NodeRunSnapshotRows['inputs'][number]
+
+/** What each of these runs has read, in the order in which it was written down. */
+async function readConsumedInputs(
+  db: PersistenceDb,
+  runIds: readonly string[],
+): Promise<ReadonlyMap<string, readonly ConsumedInput[]>> {
+  const { nodeRunInputs: inputs } = tablesOf(db)
+  const found = new Map<string, ConsumedInput[]>()
+  for (let offset = 0; offset < runIds.length; offset += 400) {
+    for (const row of await db
+      .select({
+        consumerRunId: inputs.consumerRunId,
+        producerNodeId: inputs.producerNodeId,
+        producerRunId: inputs.producerRunId,
+      })
+      .from(inputs)
+      .where(
+        and(
+          inArray(inputs.consumerRunId, runIds.slice(offset, offset + 400)),
+          eq(inputs.inputKind, 'frame-input'),
+        ),
+      )
+      .orderBy(asc(inputs.ordinal))) {
+      const values = found.get(row.consumerRunId) ?? []
+      values.push({ producerNodeId: row.producerNodeId, producerRunId: row.producerRunId })
+      found.set(row.consumerRunId, values)
+    }
+  }
+  return found
+}
+
 async function readNodeRunRowsInSnapshot(
   db: PersistenceDb,
   input: NodeRunFactsQuery & { readonly executableOnly?: boolean },
@@ -140,7 +178,6 @@ async function readNodeRunRowsInSnapshot(
     nodeRunResults: result,
     nodeRunRepoCheckpoints: checkpoint,
     taskRepositoryMounts: mounts,
-    nodeRunInputs: inputs,
     executionLegacyEvidence: evidence,
   } = tablesOf(db)
   const query = db
@@ -182,7 +219,6 @@ async function readNodeRunRowsInSnapshot(
   const rows = await (input.limit === undefined ? ordered : ordered.limit(input.limit))
   if (rows.length === 0) return []
   const checkpoints = new Map<string, NodeRunSnapshotRows['checkpoints'][number][]>()
-  const edges = new Map<string, NodeRunSnapshotRows['inputs'][number][]>()
   for (let offset = 0; offset < rows.length; offset += 400) {
     const ids = rows.slice(offset, offset + 400).map((row) => row.run.id)
     const stored = await db
@@ -212,24 +248,15 @@ async function readNodeRunRowsInSnapshot(
       })
       checkpoints.set(row.nodeRunId, values)
     }
-    for (const row of await db
-      .select({
-        consumerRunId: inputs.consumerRunId,
-        producerNodeId: inputs.producerNodeId,
-        producerRunId: inputs.producerRunId,
-      })
-      .from(inputs)
-      .where(and(inArray(inputs.consumerRunId, ids), eq(inputs.inputKind, 'frame-input')))
-      .orderBy(asc(inputs.ordinal))) {
-      const values = edges.get(row.consumerRunId) ?? []
-      values.push({ producerNodeId: row.producerNodeId, producerRunId: row.producerRunId })
-      edges.set(row.consumerRunId, values)
-    }
   }
+  const consumed = await readConsumedInputs(
+    db,
+    rows.map((row) => row.run.id),
+  )
   return rows.map((row) => ({
     ...row,
     checkpoints: checkpoints.get(row.run.id) ?? [],
-    inputs: edges.get(row.run.id) ?? [],
+    inputs: consumed.get(row.run.id) ?? [],
   }))
 }
 
@@ -282,11 +309,15 @@ export function createNodeRunQueries(
       return []
     const columns = nodeRunReadColumns(db)
     const promptFields = fields.includes('promptText' as K) || fields.includes('promptPath' as K)
+    const consumedField = fields.includes('consumedUpstreamRunsJson' as K)
     if (
       (executableOnly || input.order !== 'retry-desc') &&
       fields.every(
         (field) =>
-          Object.hasOwn(columns, field) || field === 'promptText' || field === 'promptPath',
+          Object.hasOwn(columns, field) ||
+          field === 'promptText' ||
+          field === 'promptPath' ||
+          field === 'consumedUpstreamRunsJson',
       )
     ) {
       const { nodeRuns, nodeRunConfigs, executionLegacyEvidence: evidence } = tablesOf(db)
@@ -309,9 +340,12 @@ export function createNodeRunQueries(
         ...(executableOnly ? {} : historySelection),
         ...Object.fromEntries(
           fields
-            .filter((field) => field !== 'promptText' && field !== 'promptPath')
+            .filter((field) => Object.hasOwn(columns, field))
             .map((field) => [field, columns[field as keyof typeof columns]]),
         ),
+        ...(consumedField
+          ? { consumer: { id: nodeRuns.id, inputsRecorded: nodeRuns.inputsRecorded } }
+          : {}),
         ...(promptFields
           ? {
               promptRefJson: sql<
@@ -349,9 +383,21 @@ export function createNodeRunQueries(
               input.order === 'seq-asc' ? asc(nodeRuns.seq) : desc(nodeRuns.seq),
             )
       const rows = await (input.limit === undefined ? ordered : ordered.limit(input.limit))
+      const consumed = await readConsumedInputs(
+        db,
+        rows.flatMap(({ consumer }) => (consumer?.inputsRecorded === true ? [consumer.id] : [])),
+      )
       return await Promise.all(
         rows.map(async (row) => {
           const value: Record<string, unknown> = { ...row }
+          if (row.consumer !== undefined) {
+            const { id, inputsRecorded } = row.consumer
+            value.consumedUpstreamRunsJson = consumedRunsJson(
+              inputsRecorded,
+              consumed.get(id) ?? [],
+            )
+            delete value.consumer
+          }
           if (promptFields) {
             const ref = contentRefColumns.decode(
               row.promptRefJson ?? null,

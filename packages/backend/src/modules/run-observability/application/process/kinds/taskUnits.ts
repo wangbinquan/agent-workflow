@@ -387,6 +387,7 @@ export function taskUnitFacts(input: TaskUnitInput): ProcessUnitFacts {
       stageKey: resolvers.stageOfNode(row.nodeId),
       cause: wrapperJudgement.innerCause.get(row.runId) ?? 'first',
       status: row.status,
+      wentOnLater: row.wentOnLater,
       rounds: row.rounds,
       shards: row.shards,
       startedAt: row.startedAt,

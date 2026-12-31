@@ -204,6 +204,29 @@ describe('RFC-027 NodeDetailDrawer Session tab', () => {
     expect(eventBadge.getAttribute('data-tone')).toBe('neutral')
   })
 
+  // RFC-751 — a run that the server closed because the wrapper around it started over carries a code as message.
+  test.each([
+    ['zh-CN', '包装器已从头开始，这一次不再继续。'],
+    ['en-US', 'The wrapper started over, so this run does not go on.'],
+  ])('Stats says in words that a wrapper started over (%s)', async (language, text) => {
+    await i18n.changeLanguage(language)
+    try {
+      const closed = run({ id: 'closed', status: 'canceled', errorMessage: 'wrapper-started-anew' })
+      renderDrawer({
+        nodeRunId: closed.id,
+        nodeId: closed.nodeId,
+        workflowNodeKind: 'review',
+        runs: [closed],
+      })
+      fireEvent.click(screen.getByRole('tab', { name: i18n.t('nodeDrawer.tabStats') }))
+      const said = screen.getByText(text)
+      expect(said.getAttribute('title')).toBe('wrapper-started-anew')
+      expect(document.body.textContent).not.toContain('wrapper-started-anew')
+    } finally {
+      await i18n.changeLanguage('en-US')
+    }
+  })
+
   test('non-agent kind (wrapper-git) shows the "not applicable" hint', () => {
     const r = run({ id: 'r1' })
     renderDrawer({

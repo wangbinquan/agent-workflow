@@ -5,7 +5,9 @@ import type {
   WrapperNodeKind,
   WrapperSettlement,
 } from '../../domain/wrapperExecution'
+import type { CollaborationRuntimeMechanics } from './collaborationRuntimeMechanics'
 import type { Logger } from './executionKernel'
+import type { MergeStateLifecyclePersistence } from './mergeStateLifecyclePersistence'
 import type { NodeExecutionPersistence } from './nodeExecutionPersistence'
 import type { NodeRunLifecyclePersistence } from './nodeRunLifecyclePersistence'
 import type { TaskExecutionContextRef } from './taskExecutionTopology'
@@ -38,8 +40,10 @@ export interface WrapperRunLedgerPorts {
       'findResumable' | 'resolveConsumed' | 'readStatus' | 'clearReuseDisabled'
     >
     readonly nodeRuns: Pick<NodeRunLifecyclePersistence, 'set' | 'mint' | 'transition'>
-    readonly nodeExecution: Pick<NodeExecutionPersistence, 'read'>
+    readonly mergeStates: Pick<MergeStateLifecyclePersistence, 'tryTransition'>
+    readonly nodeExecution: Pick<NodeExecutionPersistence, 'read' | 'list'>
   }
+  readonly collaboration: Pick<CollaborationRuntimeMechanics, 'callOffGates'>
   /** The consumed-inputs columns a fresh generation is minted with. */
   consumedInputs(record: Readonly<Record<string, string>>): {
     consumedUpstreamRunsJson: string | null

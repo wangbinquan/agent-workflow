@@ -89,6 +89,71 @@ describe('RFC-404 call human-wait ledger has one owner', () => {
   })
 })
 
+/** A call that was cut short after its child had begun, and what becomes of it: the states of its row, and its workspace. */
+function takenBack(merge: 'merged' | 'interrupted' | 'conflict-human', told: string | null = null) {
+  const row = {
+    id: 'call-run',
+    status: 'interrupted',
+    childTaskId: 'child',
+    mergeState: 'isolating',
+    consumedUpstreamRunsJson: told,
+    wrapperProgressJson: null,
+    checkpoints: [{ mountPath: '', isolationBase: 'base' }],
+  }
+  const ended: string[] = []
+  const nothing = async () => {}
+  const ports = {
+    task: { taskId: 'parent', workflowAnchorId: 'workflow', refClosureJson: null },
+    policy: { signal: undefined },
+    log: { info() {}, warn() {} },
+    closure: { frozenWorkflow: () => ({}) },
+    input: {
+      resolveUpstreamInputs: async () => ({ inputs: {}, consumed: { before: 'run-2' } }),
+      prepareConsumedInputs: (reads: object) => JSON.stringify(reads),
+    },
+    ledger: {
+      listNodeRuns: async () => [row],
+      resolveSchedulerRunRow: async (request: {
+        consumedUpstreamJson: string
+        preResolve(latest: typeof row): Promise<{ nodeRunId: string } | null>
+      }) => {
+        const adopted = await request.preResolve(row)
+        if (adopted !== null) return { ...adopted, latestExisting: row, adopted: true }
+        // Nothing to take back any more: the next run of the node, which would launch a child of its own.
+        ended.push(`calls again with ${request.consumedUpstreamJson}`)
+        throw new Error('far enough')
+      },
+      setNodeRunStatus: async (input: { to: string }) => {
+        ended.push(input.to)
+        row.status = input.to
+      },
+      read: async () => ({ ...row, status: 'running' }),
+      upsertOutputs: nothing,
+      patch: async () => true,
+    },
+    children: {
+      findStatus: async () => ({ status: 'done', errorSummary: null }),
+      watchTerminal: async () => ({ kind: 'terminal', status: 'done' }),
+      outcome: async () => ({ status: 'done', outputs: {} }),
+    },
+    workspace: {
+      restoreIso: async () => ({ passthrough: false }),
+      mergeBackAndSettle: async () => ({ kind: merge, detail: 'a' }),
+      discardNodeIso: async () => ended.push('discarded'),
+      markMergeFailed: async () => ended.push('merge-failed'),
+    },
+    conflicts: { resolveMergeConflicts: nothing },
+    status: { broadcastNodeStatus() {} },
+  } as unknown as ChildCallNodeExecutionPorts
+  const run = () =>
+    runChildCallNode(ports, {
+      node: { id: 'call', kind: 'call-workflow', workflowName: 'child' },
+      containerRunId: null,
+      iteration: 0,
+    } as unknown as Parameters<typeof runChildCallNode>[1])
+  return { run, ended }
+}
+
 // The child is done and its files are in the call's own workspace. Until 2026-12 a service that stopped while a merge
 // agent was at work on them went on to judge the half-finished tree; now the next service finishes the merge.
 describe('RFC-370 the merge of what a child task changed', () => {
@@ -110,58 +175,33 @@ describe('RFC-370 the merge of what a child task changed', () => {
     ],
   ] as const)
     test(`${kind}: the workspace is ${discarded ? 'given back' : 'kept'}`, async () => {
-      const row = {
-        id: 'call-run',
-        status: 'interrupted',
-        childTaskId: 'child',
-        mergeState: 'isolating',
-        wrapperProgressJson: null,
-        checkpoints: [{ mountPath: '', isolationBase: 'base' }],
-      }
-      const ended: string[] = []
-      const nothing = async () => {}
-      const ports = {
-        task: { taskId: 'parent', workflowAnchorId: 'workflow', refClosureJson: null },
-        policy: { signal: undefined },
-        log: { info() {}, warn() {} },
-        closure: { frozenWorkflow: () => ({}) },
-        input: {
-          resolveUpstreamInputs: async () => ({ inputs: {}, consumed: [] }),
-          prepareConsumedInputs: () => null,
-        },
-        ledger: {
-          listNodeRuns: async () => [row],
-          resolveSchedulerRunRow: async (request: {
-            preResolve(latest: typeof row): Promise<{ nodeRunId: string }>
-          }) => ({ ...(await request.preResolve(row)), latestExisting: row, adopted: true }),
-          setNodeRunStatus: async (input: { to: string }) => ended.push(input.to),
-          read: async () => ({ ...row, status: 'running' }),
-          upsertOutputs: nothing,
-          patch: async () => true,
-        },
-        children: {
-          findStatus: async () => ({ status: 'done', errorSummary: null }),
-          watchTerminal: async () => ({ kind: 'terminal', status: 'done' }),
-          outcome: async () => ({ status: 'done', outputs: {} }),
-        },
-        workspace: {
-          restoreIso: async () => ({ passthrough: false }),
-          mergeBackAndSettle: async () => ({ kind, detail: 'a' }),
-          discardNodeIso: async () => ended.push('discarded'),
-          markMergeFailed: async () => ended.push('merge-failed'),
-        },
-        conflicts: { resolveMergeConflicts: nothing },
-        status: { broadcastNodeStatus() {} },
-      } as unknown as ChildCallNodeExecutionPorts
-      expect(
-        await runChildCallNode(ports, {
-          node: { id: 'call', kind: 'call-workflow', workflowName: 'child' },
-          containerRunId: null,
-          iteration: 0,
-        } as unknown as Parameters<typeof runChildCallNode>[1]),
-      ).toEqual(outcome)
+      const { run, ended } = takenBack(kind)
+      expect(await run()).toEqual(outcome)
       expect(ended).toEqual(['running', 'done', ...(discarded ? ['discarded'] : [])])
     })
+})
+
+// RFC-751 — a child that is taken back after a restart ends with what it was told when it began. When something in front of
+// the call had run again meanwhile, its row was out of date at once, nobody started the node again in that drive, and the
+// task failed as stalled. The whole way is in wrapper-goes-on-after-a-kill.test.ts.
+describe('RFC-751 a child that is taken back', () => {
+  test('was told what is there now: the call is over', async () => {
+    const { run, ended } = takenBack('merged', '{"before":"run-2"}')
+    expect(await run()).toMatchObject({ kind: 'ok' })
+    expect(ended).toEqual(['running', 'done', 'discarded'])
+  })
+
+  test('was told what was there before: it ends, and the workflow is called once more', async () => {
+    const { run, ended } = takenBack('merged', '{"before":"run-1"}')
+    await expect(run()).rejects.toThrow('far enough')
+    expect(ended).toEqual(['running', 'done', 'discarded', 'calls again with {"before":"run-2"}'])
+  })
+
+  test('waits for a person at its merge: that comes first', async () => {
+    const { run, ended } = takenBack('conflict-human', '{"before":"run-1"}')
+    expect(await run()).toMatchObject({ kind: 'awaiting_human' })
+    expect(ended).toEqual(['running', 'done'])
+  })
 })
 
 describe('RFC-404 call-node error decisions', () => {

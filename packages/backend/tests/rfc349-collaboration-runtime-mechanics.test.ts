@@ -17,6 +17,7 @@ import {
   workflowFixture,
 } from './helpers/model'
 import { withNativeTransactions } from './helpers/nativeTransactions'
+import { sha256Hex } from '@/platform/contracts/hash'
 import { insertOne } from '@/platform/persistence/singleInsert'
 
 import { first } from '@/platform/persistence/queryHelpers'
@@ -146,9 +147,8 @@ describe('RFC-349 collaboration runtime mechanics', () => {
       db = harness.db
     })
 
-    test('SQLite composition owns live suppression and closes orphaned clarify rounds', async () => {
-      const taskId = await seedTask(db, { members: [{ memberType: 'agent' }] })
-      const runtime = createCollaborationRuntimeMechanics(db, {
+    const mechanics = () =>
+      createCollaborationRuntimeMechanics(db, {
         portArtifactReaderFor: (appHome: string) =>
           composePortArtifactOperations(createFilePortArtifactContent(appHome)),
         taskExecutionParticipants,
@@ -158,6 +158,10 @@ describe('RFC-349 collaboration runtime mechanics', () => {
         ...{ upstreamAgents: o2Ports(db).upstreamAgents },
         realtime: testTaskRealtimeTopic(),
       })
+
+    test('SQLite composition owns live suppression and closes orphaned clarify rounds', async () => {
+      const taskId = await seedTask(db, { members: [{ memberType: 'agent' }] })
+      const runtime = mechanics()
 
       await expect(runtime.isTaskClarifySuppressed({ taskId })).resolves.toBe(true)
       const { clarifyRounds } = tablesOf(db)
@@ -204,6 +208,203 @@ describe('RFC-349 collaboration runtime mechanics', () => {
         db.select().from(clarifyRounds).where(eq(clarifyRounds.id, roundId)),
       )
       expect(round?.status).toBe('canceled')
+    })
+
+    // A wrapper that starts anew gives up what its body before had asked people (RFC-751). What is closed too much here is
+    // lost to them without a word, and what is left open can be answered although nobody hears it.
+    test('takes back what some gates wait for, and nothing else', async () => {
+      const taskId = await seedTask(db, { members: [{ memberType: 'agent' }] })
+      const {
+        clarifyRounds,
+        contentObjects,
+        contentPublications,
+        docVersions,
+        reviewComments,
+        taskQuestions,
+      } = tablesOf(db)
+      const gateRun = async (nodeId: string) => {
+        const id = ulid()
+        await nodeRunFixture(db, { id, taskId, nodeId, status: 'awaiting_human' })
+        return id
+      }
+      const document = async (reviewNodeRunId: string, decision: 'pending' | 'iterated') => {
+        const id = ulid()
+        await insertOne(db, docVersions, {
+          id,
+          taskId,
+          reviewNodeId: 'review',
+          reviewNodeRunId,
+          sourceNodeId: 'writer',
+          sourcePortName: 'document',
+          versionIndex: 1,
+          reviewIteration: 0,
+          ...contentRowColumns(legacyContentRef('review-body-path', 'local-file', `${id}.md`)),
+          decision,
+        })
+        const text = Buffer.from('shorter, please', 'utf8')
+        const published = { sha256: sha256Hex(text), size: text.byteLength }
+        await insertOne(db, contentObjects, {
+          contentId: id,
+          contentVersion: 1,
+          ...published,
+          mediaType: null,
+          kind: 'database-bytes',
+          locationJson: JSON.stringify({ codec: 'content-bytes', value: id }),
+          createdAt: 1,
+        })
+        await insertOne(db, contentPublications, {
+          id: `comment-on-${id}`,
+          owner: 'review-comment',
+          logicalKey: `comment-on-${id}`,
+          attempt: id,
+          state: 'ready',
+          ...published,
+          epoch: 1,
+          contentId: id,
+          createdAt: 1,
+          updatedAt: 1,
+        })
+        await insertOne(db, reviewComments, {
+          id: `comment-on-${id}`,
+          docVersionId: id,
+          anchorSectionPath: 'p0',
+          anchorParagraphIdx: 0,
+          anchorOffsetStart: 0,
+          anchorOffsetEnd: 3,
+          selectedText: 'old',
+          contextBefore: '',
+          contextAfter: '',
+          occurrenceIndex: 0,
+          ...contentRowColumns({
+            version: 1,
+            kind: 'database-bytes',
+            location: { codec: 'content-bytes', value: id },
+            contentId: id,
+            contentVersion: 1,
+            ...published,
+            mediaType: 'text/plain',
+          }),
+        })
+        return id
+      }
+      /** A round with one question that is sent and one that is not. */
+      const round = async (
+        gateRunId: string,
+        kind: 'self' | 'cross',
+        status: 'awaiting_human' | 'answered',
+      ) => {
+        await insertClarifyRoundRaw(db, {
+          id: `round-${gateRunId}`,
+          taskId,
+          kind,
+          askingNodeId: 'asker',
+          askingNodeRunId: ulid(),
+          intermediaryNodeId: 'gate',
+          intermediaryNodeRunId: gateRunId,
+          ...(kind === 'cross' ? { targetConsumerNodeId: 'writer' } : {}),
+          questions: '[]',
+          ...(status === 'answered' ? { answers: '[]', answeredAt: 2 } : {}),
+          status,
+          createdAt: 1,
+        })
+        for (const questionId of ['sent', 'unsent'])
+          await insertOne(db, taskQuestions, {
+            id: ulid(),
+            taskId,
+            originNodeRunId: gateRunId,
+            questionId,
+            questionTitle: questionId,
+            sourceKind: kind,
+            roleKind: kind === 'self' ? 'self' : 'designer',
+            iteration: 0,
+            loopIter: 0,
+            defaultTargetNodeId: 'writer',
+            dispatchedAt: questionId === 'sent' ? 2 : null,
+            createdAt: 1,
+            updatedAt: 1,
+          })
+      }
+      const [review, self, cross, answered, otherReview, otherGate] = [
+        await gateRun('review'),
+        await gateRun('gate'),
+        await gateRun('gate'),
+        await gateRun('gate'),
+        await gateRun('review'),
+        await gateRun('gate'),
+      ]
+      const [decided, waiting, elsewhere] = [
+        await document(review, 'iterated'),
+        await document(review, 'pending'),
+        await document(otherReview, 'pending'),
+      ]
+      await round(self, 'self', 'awaiting_human')
+      await round(cross, 'cross', 'awaiting_human')
+      await round(answered, 'self', 'answered')
+      await round(otherGate, 'self', 'awaiting_human')
+
+      const runtime = mechanics()
+      const takeBack = () =>
+        runtime.callOffGates({
+          taskId,
+          gateRunIds: [review, self, cross, answered],
+          reason: 'no-longer-needed',
+        })
+      await takeBack()
+
+      const documents = async () =>
+        Object.fromEntries(
+          (await db.select().from(docVersions).where(eq(docVersions.taskId, taskId))).map((doc) => [
+            doc.id,
+            [doc.decision, doc.decisionReason, doc.decidedBy, doc.decidedAt !== null],
+          ]),
+        )
+      const left = async () => ({
+        documents: await documents(),
+        comments: (await db.select().from(reviewComments))
+          .map((comment) => comment.docVersionId)
+          .filter((id) => [decided, waiting, elsewhere].includes(id))
+          .sort(),
+        /** What is stored for the text of a comment, and whether the hourly clean-up may take it away. */
+        texts: Object.fromEntries(
+          (await db.select().from(contentPublications))
+            .filter(({ contentId }) => [decided, waiting, elsewhere].includes(contentId ?? ''))
+            .map(({ contentId, state }) => [contentId, state]),
+        ),
+        rounds: (await db.select().from(clarifyRounds).where(eq(clarifyRounds.taskId, taskId)))
+          .map((each) => `${each.intermediaryNodeRunId} ${each.status}`)
+          .sort(),
+        questions: (await db.select().from(taskQuestions).where(eq(taskQuestions.taskId, taskId)))
+          .map((question) => `${question.originNodeRunId} ${question.questionId}`)
+          .sort(),
+      })
+      const expected = {
+        documents: {
+          [decided]: ['iterated', null, null, false],
+          [waiting]: ['superseded', 'no-longer-needed', 'system', true],
+          [elsewhere]: ['pending', null, null, false],
+        },
+        comments: [decided, elsewhere].sort(),
+        texts: { [decided]: 'ready', [waiting]: 'releasing', [elsewhere]: 'ready' },
+        rounds: [
+          `${self} canceled`,
+          `${cross} abandoned`,
+          `${answered} answered`,
+          `${otherGate} awaiting_human`,
+        ].sort(),
+        questions: [
+          `${self} sent`,
+          `${cross} sent`,
+          // Its answers are there, and somebody can still send them.
+          ...['sent', 'unsent'].map((question) => `${answered} ${question}`),
+          ...['sent', 'unsent'].map((question) => `${otherGate} ${question}`),
+        ].sort(),
+      }
+      expect(await left()).toEqual(expected)
+      // The service was stopped before the runs of the gates were ended, and the next one begins from here again.
+      const before = await db.select().from(docVersions).where(eq(docVersions.id, waiting))
+      await takeBack()
+      expect(await left()).toEqual(expected)
+      expect(await db.select().from(docVersions).where(eq(docVersions.id, waiting))).toEqual(before)
     })
 
     test('reopens a closed clarify round only through an exact CAS', async () => {

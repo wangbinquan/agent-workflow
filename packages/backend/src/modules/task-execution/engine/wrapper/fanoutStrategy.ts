@@ -26,7 +26,7 @@ import type {
   WrapperSettlement,
   WrapperStrategy,
 } from '../../domain/wrapperExecution'
-import { wrapperSettlement } from './strategySupport'
+import { STEPS_ASIDE, wrapperSettlement } from './strategySupport'
 
 interface PreparedFanoutWrapper {
   /** RFC-354: the sharded PARAMETER (`shardSourcePort`) and its source port's kind. */
@@ -141,6 +141,8 @@ export class FanoutStrategy implements WrapperStrategy<'wrapper-fanout'> {
     return {
       kind: 'ready',
       execute: (generation) => this.executePrepared(request, generation, prepared),
+      // Its parts work in the folder around it, so there is nothing to bring back.
+      handOver: () => Promise.resolve(STEPS_ASIDE),
     }
   }
 
@@ -161,6 +163,11 @@ export class FanoutStrategy implements WrapperStrategy<'wrapper-fanout'> {
     )
     const rawContent = upstreamInputs[shardPort.name] ?? ''
 
+    const generations = await this.data.fanoutRuns({
+      nodeId: node.id,
+      containerRunId: request.containerRunId,
+      iteration,
+    })
     let reuseDisabled = false
     let priorConsumedRaw: string | null
     if (generation.previous !== null) {
@@ -174,7 +181,9 @@ export class FanoutStrategy implements WrapperStrategy<'wrapper-fanout'> {
       )
       if (persisted?.reuseDisabled === true) reuseDisabled = true
     } else {
-      priorConsumedRaw = await this.data.priorFanoutConsumed(node.id, iteration, wrapperRunId)
+      priorConsumedRaw = await this.data.priorFanoutConsumed(
+        generations.filter((id) => id !== wrapperRunId),
+      )
     }
     if (
       priorConsumedRaw !== null &&
@@ -320,6 +329,7 @@ export class FanoutStrategy implements WrapperStrategy<'wrapper-fanout'> {
             this.attempts.dispatchShard({
               wrapperId: node.id,
               wrapperRunId,
+              generations,
               innerNode: inner,
               innerAgent,
               iteration,
@@ -358,6 +368,7 @@ export class FanoutStrategy implements WrapperStrategy<'wrapper-fanout'> {
         const result = await this.attempts.dispatchShard({
           wrapperId: node.id,
           wrapperRunId,
+          generations,
           innerNode: inner,
           innerAgent,
           iteration,
@@ -426,6 +437,7 @@ export class FanoutStrategy implements WrapperStrategy<'wrapper-fanout'> {
       const result = await this.attempts.dispatchAggregator({
         wrapperId: node.id,
         wrapperRunId,
+        generations,
         node: aggregator.node,
         agent: aggregator.agent,
         iteration,

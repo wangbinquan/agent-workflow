@@ -11639,6 +11639,28 @@ details.form-section--compact[open] > summary {
   flex-direction: column;
 }
 
+/* The task page prints a wrapper's title beside its kind, on the same line: the strip keeps its height, and with it the
+ * room above the inner nodes, which paint over the frame. A long title is cut, its tooltip has all of it. */
+.canvas-node--wrapper-group[data-surface='task']
+  .canvas-node__heading-copy:has(> .canvas-node__title) {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.canvas-node--wrapper-group[data-surface='task'] .canvas-node__kind {
+  flex-shrink: 0;
+}
+
+.canvas-node--wrapper-group[data-surface='task'] .canvas-node__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* RFC-120 D13 — on-canvas per-node pending-question count badge. A small red
  * pill anchored to the node's top-right corner (overhangs the border slightly);
  * clicking it jumps to the task questions board filtered to this source node.
@@ -21651,6 +21673,17 @@ fieldset.settings-card {
   gap: 6px;
   font-size: 12px;
   margin-bottom: 6px;
+}
+/* What sending a question does. The names in it are free text of any length, and a card of the board is narrow. */
+.question-dispatch-hint {
+  overflow-wrap: anywhere;
+}
+/* On the answer pages it stands between the picker and the question, nearer to the picker, whose choice it explains. */
+.clarify-handler:has(+ .question-dispatch-hint) {
+  margin-bottom: 0;
+}
+.clarify-handler + .question-dispatch-hint {
+  margin-bottom: var(--space-2);
 }
 
 /* RFC-124 — board outer + single-row toolbar (merges the old

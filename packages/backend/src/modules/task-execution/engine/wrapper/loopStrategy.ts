@@ -7,7 +7,8 @@ import type {
   WrapperWorkspacePort,
   WrapperWorkspaceScene,
 } from '../../application/ports/wrapperWorkspace'
-import { decodeWrapperProgress } from '../../domain/wrapperProgress'
+import { loopRoundLimit } from '../../domain/wrapperBody'
+import { decodeWrapperProgress, type WrapperProgress } from '../../domain/wrapperProgress'
 import type {
   OpenWrapperGeneration,
   WrapperExecutionRequest,
@@ -16,6 +17,10 @@ import type {
   WrapperStrategy,
 } from '../../domain/wrapperExecution'
 import {
+  handOverWrapper,
+  keptProgress,
+  mergeWrapper,
+  wrapperBodyFailed,
   wrapperOutputBindings,
   wrapperSettlement,
   type WrapperOutputBinding,
@@ -112,7 +117,43 @@ export class LoopStrategy implements WrapperStrategy<'wrapper-loop'> {
           exitCondition,
           bindings,
         }),
+      handOver: (generation) => {
+        const iteration = this.roundOf(generation)
+        return handOverWrapper(
+          { data: this.data, scopeDriver: this.scopeDriver, workspace: this.workspace },
+          request,
+          generation,
+          {
+            iteration,
+            open: async () => ({ scene: await this.workspace.open(generation) }),
+            end: (upTo) => this.keep(generation, iteration, 'awaiting', { upTo, handsOver: true }),
+          },
+        )
+      },
     }
+  }
+
+  /** The round that the run is in: the one it has written down, or the one it begins with. */
+  private roundOf({ previous, body }: OpenWrapperGeneration<'wrapper-loop'>): number {
+    const progress = decodeWrapperProgress(previous?.wrapperProgressJson, (message) =>
+      this.data.reportDiagnostic({ level: 'warn', message }),
+    )
+    return (progress?.kind === 'loop' ? progress.iteration : undefined) ?? body.firstRound
+  }
+
+  private keep(
+    generation: OpenWrapperGeneration<'wrapper-loop'>,
+    iteration: number,
+    phase: WrapperProgress['phase'],
+    merging?: WrapperProgress['merging'],
+  ): Promise<void> {
+    return this.data.persistProgress(generation.runId, {
+      kind: 'loop',
+      iteration,
+      ...keptProgress(generation),
+      ...(merging === undefined ? {} : { merging }),
+      phase,
+    })
   }
 
   /**
@@ -130,7 +171,7 @@ export class LoopStrategy implements WrapperStrategy<'wrapper-loop'> {
     const promoted = new Map<string, { content: string; active: boolean }>()
     for (const binding of bindings) {
       const value = await this.data.readPort(binding.bind.nodeId, binding.bind.portName, {
-        containerRunId: generation.runId,
+        containerRunId: generation.body.runId,
         iteration,
       })
       await this.data.upsertOutput({
@@ -156,39 +197,13 @@ export class LoopStrategy implements WrapperStrategy<'wrapper-loop'> {
   }): Promise<WrapperSettlement> {
     const { request, generation, workspace, iteration, maxIterations, reason } = input
 
-    if (!workspace.passthrough) {
-      const merge = await this.workspace.merge({
-        scene: workspace,
-        runId: generation.runId,
-        node: request.node,
-        iteration,
-      })
-      if (merge.kind === 'interrupted') {
-        return wrapperSettlement('canceled', {
-          kind: 'canceled',
-          summary: 'loop canceled',
-          message: 'merge interrupted',
-        })
-      }
-      if (merge.kind === 'conflict-human') {
-        return wrapperSettlement('awaiting_human', {
-          kind: 'awaiting_human',
-          summary: `loop merge conflict: ${merge.detail}`,
-          message: 'merge-conflict',
-        })
-      }
-      if (merge.kind === 'merge-failed') {
-        return wrapperSettlement(
-          'failed',
-          {
-            kind: 'failed',
-            summary: `loop merge-back failed: ${merge.message}`,
-            message: 'wrapper-merge-failed',
-          },
-          `wrapper-merge-failed:${merge.message}`,
-        )
-      }
-    }
+    const unmerged = await mergeWrapper(this.workspace, {
+      scene: workspace,
+      runId: generation.runId,
+      node: request.node,
+      iteration,
+    })
+    if (unmerged !== null) return unmerged
 
     if (reason === 'max-iterations-continued') {
       this.data.reportDiagnostic({
@@ -218,28 +233,17 @@ export class LoopStrategy implements WrapperStrategy<'wrapper-loop'> {
     },
   ): Promise<WrapperSettlement> {
     const { node, scope } = request
-    let startIteration = 0
-    if (generation.previous !== null) {
-      const progress = decodeWrapperProgress(generation.previous.wrapperProgressJson, (message) =>
-        this.data.reportDiagnostic({ level: 'warn', message }),
-      )
-      if (progress?.kind === 'loop' && typeof progress.iteration === 'number') {
-        startIteration = progress.iteration
-      }
-    }
+    const rounds = loopRoundLimit(prepared, generation.body.firstRound)
 
     const scene = await this.workspace.open(generation)
-    for (let iteration = startIteration; iteration < prepared.maxIterations; iteration++) {
-      await this.data.persistProgress(generation.runId, {
-        kind: 'loop',
-        iteration,
-        phase: 'inner-running',
-      })
-      // RFC-354: the body runs in the frame of THIS generation row; a nested
-      // loop re-entered on our next round opens a fresh generation of its own.
+    for (let iteration = this.roundOf(generation); iteration < rounds; iteration++) {
+      await this.keep(generation, iteration, 'inner-running')
+      // RFC-354: the body runs in the frame of the generation row it was begun
+      // with (`WrapperBody.runId`); a nested loop re-entered on our next round
+      // opens a fresh generation of its own.
       const result = await this.scopeDriver.drive({
         scope,
-        containerRunId: generation.runId,
+        containerRunId: generation.body.runId,
         iteration,
         workspace: scene,
       })
@@ -253,24 +257,9 @@ export class LoopStrategy implements WrapperStrategy<'wrapper-loop'> {
           message: '',
         })
       }
-      if (result.kind === 'failed') {
-        const message = result.detail?.message ?? 'inner failed'
-        return wrapperSettlement(
-          'failed',
-          {
-            kind: 'failed',
-            summary: result.detail?.summary ?? `wrapper-loop ${node.id} inner failed`,
-            message,
-          },
-          message,
-        )
-      }
+      if (result.kind === 'failed') return wrapperBodyFailed(node, result)
       if (result.kind === 'awaiting_human' || result.kind === 'awaiting_review') {
-        await this.data.persistProgress(generation.runId, {
-          kind: 'loop',
-          iteration,
-          phase: 'awaiting',
-        })
+        await this.keep(generation, iteration, 'awaiting')
         return wrapperSettlement(result.kind, {
           kind: result.kind,
           summary: result.detail?.summary ?? '',
@@ -278,11 +267,7 @@ export class LoopStrategy implements WrapperStrategy<'wrapper-loop'> {
         })
       }
 
-      await this.data.persistProgress(generation.runId, {
-        kind: 'loop',
-        iteration,
-        phase: 'iter-done',
-      })
+      await this.keep(generation, iteration, 'iter-done')
       // RFC-354: promote this round's return values, then decide on the loop's
       // OWN return port (the v5 body-port read through the wall is gone).
       const promoted = await this.promoteReturns(generation, prepared.bindings, iteration)
@@ -320,7 +305,7 @@ export class LoopStrategy implements WrapperStrategy<'wrapper-loop'> {
         request,
         generation,
         workspace: scene,
-        iteration: prepared.maxIterations - 1,
+        iteration: rounds - 1,
         maxIterations: prepared.maxIterations,
         reason: 'max-iterations-continued',
       })
@@ -330,7 +315,7 @@ export class LoopStrategy implements WrapperStrategy<'wrapper-loop'> {
       'exhausted',
       {
         kind: 'failed',
-        summary: `wrapper-loop ${node.id} exhausted after ${prepared.maxIterations} iterations`,
+        summary: `wrapper-loop ${node.id} exhausted after ${rounds} iterations`,
         message: 'wrapper-loop-exhausted',
       },
       'max iterations reached',

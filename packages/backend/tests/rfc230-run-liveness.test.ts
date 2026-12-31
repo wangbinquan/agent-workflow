@@ -50,10 +50,14 @@ const NOW = 1_000_000
 
 function row(over: Partial<LivenessRunRow> & { id: string; nodeId: string }): LivenessRunRow {
   return {
+    seq: 0,
     status: 'running',
     pid: null,
     spawnBinaryPath: null,
     parentNodeRunId: null,
+    containerRunId: null,
+    iteration: 0,
+    rerunCause: null,
     ...over,
   }
 }
@@ -186,6 +190,22 @@ describe('RFC-230 — resolveRunLiveness', () => {
     const v = resolveRunLiveness({
       row: wrapperRow,
       rows: [wrapperRow, inner],
+      definition: gitWrapperDef(),
+      taskHasDriver: false,
+      probeProcess: ALIVE,
+    })
+    expect(v).toEqual({ alive: true, reason: 'inner-alive' })
+  })
+
+  // RFC-751: such a wrapper has another run, and drives the body of the one before. The runs in it still hang off that one:
+  // the new run has nothing below it, and was reaped as “empty-delegation” while an agent was at work in it.
+  test('跑完的 wrapper 接着跑：看的是它接着的那个身体，里面有活的就判活', () => {
+    const finished = row({ id: 'W', seq: 1, nodeId: 'w', status: 'done' })
+    const inner = row({ id: 'A', seq: 2, nodeId: 'a', containerRunId: 'W', pid: 777 })
+    const goesOn = row({ id: 'W2', seq: 3, nodeId: 'w', rerunCause: 'wrapper-goes-on' })
+    const v = resolveRunLiveness({
+      row: goesOn,
+      rows: [finished, inner, goesOn],
       definition: gitWrapperDef(),
       taskHasDriver: false,
       probeProcess: ALIVE,

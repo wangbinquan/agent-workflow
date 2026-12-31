@@ -12,7 +12,8 @@
 // Env contract:
 //   SCENARIO_PLAN_FILE   path to JSON: { "<agentName>": Step[] }
 //       Step =
-//         | { "output": { "<port>": "<content>" } }      // emit <workflow-output>
+//         | { "output": { "<port>": "<content>" } }      // emit <workflow-output>; `{{files}}` in a content
+//                                                        // stands for the text files that the agent sees
 //         | { "clarify": <bodyObject> }                  // emit <workflow-clarify>
 //         | { "skipEnvelope": true }                     // emit text, no envelope
 //         | { "crash": true }                            // exit 1, no envelope
@@ -24,7 +25,15 @@
 //       has no plan entry at all (e.g. a plain downstream agent we don't script).
 
 import process from 'node:process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 
 function fail(msg: string, code = 2): never {
@@ -89,6 +98,8 @@ interface WaitMixin {
    *  actually produce worktree deltas so merge-back / salvage paths run for
    *  real. Absent ⇒ no writes (every existing plan unaffected). */
   writeFiles?: Record<string, string>
+  /** Files that are taken away at the same moment, by their relative paths. */
+  removeFiles?: string[]
   /** The step belongs to the turns whose prompt holds this text. They have a
    *  list and a counter of their own, because an agent can get two kinds of turn
    *  at the same time, and which program starts first is not fixed (a member of a
@@ -206,6 +217,21 @@ if (writeFiles !== undefined && writeFiles !== null && typeof writeFiles === 'ob
   }
 }
 
+for (const rel of (step as WaitMixin).removeFiles ?? []) rmSync(join(process.cwd(), rel))
+
+/** The text files below a directory, each as `<path>=<content>`, the lines of a content joined by slashes. */
+function textFiles(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true })
+    .sort((left, right) => (left.name < right.name ? -1 : 1))
+    .flatMap((entry) => {
+      const path = join(directory, entry.name)
+      if (entry.isDirectory()) return entry.name.startsWith('.') ? [] : textFiles(path)
+      return entry.name.endsWith('.txt')
+        ? [`${path}=${readFileSync(path, 'utf-8').trim().replaceAll('\n', '/')}`]
+        : []
+    })
+}
+
 if ('crash' in step && step.crash) {
   emitText('(scenario: agent crashed)')
   process.exit(1)
@@ -233,7 +259,8 @@ if ('clarify' in step) {
 if ('output' in step) {
   let env2 = `${openEnvelope('output')}\n`
   for (const [port, content] of Object.entries(step.output)) {
-    env2 += `  <port name="${port}">${content}</port>\n`
+    const said = String(content).replace('{{files}}', () => textFiles('.').join(' '))
+    env2 += `  <port name="${port}">${said}</port>\n`
   }
   env2 += '</workflow-output>'
   emitText(env2)

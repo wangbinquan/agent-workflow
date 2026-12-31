@@ -14,6 +14,7 @@ import { describe, expect, test } from 'vitest'
 import { NodeRunStatusSchema, type NodeRun, type NodeRunStatus } from '@agent-workflow/shared'
 import {
   classifyCanceled,
+  closedBecauseKey,
   displayNoderunStatusKey,
   supersededDecision,
 } from '../src/lib/noderun-status'
@@ -52,6 +53,16 @@ function makeRun(partial: Partial<NodeRun> & { id: string }): NodeRun {
     opencodeSessionId: partial.opencodeSessionId ?? null,
   }
 }
+
+describe('closedBecauseKey (RFC-751)', () => {
+  test('only the code of the server gets a text; a message that is a text already stays as it is', () => {
+    const closed = (errorMessage: string | null) =>
+      closedBecauseKey(makeRun({ id: 'a', status: 'canceled', errorMessage }))
+    expect(closed('wrapper-started-anew')).toBe('noderunStatus.wrapperStartedOver')
+    expect(closed('aborted by signal')).toBeNull()
+    expect(closed(null)).toBeNull()
+  })
+})
 
 describe('classifyCanceled', () => {
   test('superseded (iterated, files kept) → superseded', () => {

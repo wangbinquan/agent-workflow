@@ -4,11 +4,11 @@
   "boundary": "Exact live familyHistory sites. Executable selection uses the target table reader; display/history snapshots retain all required evidence. Frozen migration oracle delegates are excluded.",
   "sites": [
     {
-      "site": "src/modules/collaboration/application/questions/questionDispatch.ts#findOpenDispatchTarget:1",
+      "site": "src/modules/collaboration/application/questions/questionDispatch.ts#openRunsOf:1",
       "path": "src/modules/collaboration/application/questions/questionDispatch.ts",
-      "symbol": "findOpenDispatchTarget",
+      "symbol": "openRunsOf",
       "ordinal": 1,
-      "source": "createRunHistorySnapshot( '', inputs.runs.map((row) => ({ ...row, taskId: '' })), ).familyHistory('', { nodeId: target }, { topLevelOnly: true })",
+      "source": "createRunHistorySnapshot( '', runs.map((row) => ({ ...row, taskId: '' })), ).familyHistory('', { nodeId }, { topLevelOnly: true })",
       "reference": "G4 #60",
       "today": "同节点所有 iteration/container 的顶层历史，再按 shard 最新者判定活跃义务。",
       "whyFrameless": "旧派发防重复以 node/shard 为键，未包含 frame。"
@@ -30,7 +30,7 @@
       "ordinal": 1,
       "source": "createRunHistorySnapshot(taskId, await reads.runPlaces(taskId)).familyHistory(taskId, {})",
       "reference": "question given to another node",
-      "today": "整个任务的运行历史，按先后排好。从最外层的包装器往里，每一层都在它正开着的那一轮里取下一层的末行，判断节点还会不会执行、重跑该放在哪一轮；“前面有没有更新的运行”则取每个节点的末行，不分 iteration、parent、container。",
+      "today": "整个任务的运行历史，按先后排好。从最外层的包装器往里，每一层取下一层的末行：开着的包装器看它正开着的那一轮，跑完的看它停下的那一轮；由此判断节点还会不会执行、重跑该放在哪一轮。“前面有没有更新的运行”则取每个节点的末行，不分 iteration、parent、container。",
       "whyFrameless": "从外往里每一层都要看，frame 是一层一层算出来的；所以整份取出，由规则（task-execution 的 domain/rerunReach.ts）按 frame 挑。"
     },
     {
@@ -78,10 +78,20 @@
       "path": "src/modules/collaboration/application/review/reviewDecision.ts",
       "symbol": "planRerun",
       "ordinal": 1,
-      "source": "session.familyHistory( dv.taskId, { nodeId, iteration: run.iteration, runIds: upRuns.map((row) => row.id) }, { topLevelOnly: true }, )",
+      "source": "session.familyHistory( dv.taskId, { nodeId, runIds: upRuns.map((row) => row.id) }, { topLevelOnly: true }, )",
       "reference": "G3 #59",
-      "today": "同 task/node/iteration、顶层的最新 seq；容器身份由被选行继承。 II-b 明确用 runIds 限定已经审定的候选行。RFC-685：随评审决定迁入 application，经重跑快照会话取读。",
-      "whyFrameless": "旧 upstream rerun 查询没有 container 条件；不能改成当前 review 的 frame。"
+      "today": "同 task/node、顶层的最新 seq，候选由 runIds 限定。节点外面的包装器正开着、或者已经跑完时，只取它停着的那一轮里的运行（RFC-751，与看板交问题用同一条规则 openFrameAround）；外面没有包装器的，取最外层的运行；有一层还没有开始、要从头来、没有走到、是分片时，不给它派重跑。RFC-685：随评审决定迁入 application，经重跑快照会话取读。",
+      "whyFrameless": "候选已按节点自己的位置筛过。不能换成评审所在的 frame：节点可能在它自己的循环里，或者在评审所在的循环前面。"
+    },
+    {
+      "site": "src/modules/collaboration/application/review/reviewDecision.ts#runThatAsksAgain:1",
+      "path": "src/modules/collaboration/application/review/reviewDecision.ts",
+      "symbol": "runThatAsksAgain",
+      "ordinal": 1,
+      "source": "createRunHistorySnapshot(taskId, runs).familyHistory( taskId, {}, { topLevelOnly: true }, )",
+      "reference": "G3 #59",
+      "today": "看同一份文档的别的评审：它自己位置上（openFrameAround 给出的外层运行和轮次）的运行里，顶层、seq 最大的一次。RFC-751 之前是这个轮次号的全部运行，已经通过的较早几次也一并退回。",
+      "whyFrameless": "候选在传进来之前已经按节点自己的位置筛过，不需要再给 frame。"
     },
     {
       "site": "src/modules/collaboration/infrastructure/review/reviewDecisionSession.ts#familyHistory:1",
@@ -158,10 +168,10 @@
       "path": "src/modules/task-execution/application/nodeInputs.ts",
       "symbol": "priorFanoutConsumedJson",
       "ordinal": 1,
-      "source": "snapshot.selection.familyHistory( taskId, { nodeId, iteration, runIds: rows.filter((row) => row.id !== excludeRunId).map((row) => row.id), }, { topLevelOnly: true, consumedOnly: true }, )",
+      "source": "snapshot.selection.familyHistory( taskId, { runIds }, { topLevelOnly: true, consumedOnly: true }, )",
       "reference": "sites-a",
-      "today": "同节点 iteration 顶层有 consumed 的历史，排除本次 run。 II-b 明确用 runIds 限定已经审定的候选行。",
-      "whyFrameless": "旧 fanout provenance 允许历史代际复用。"
+      "today": "调用方给的运行里，顶层、有 consumed 的历史。RFC-751 起调用方给的是这个分片包装器在同一个位置（同一个外层运行、同一轮）的运行，不含本次 run。",
+      "whyFrameless": "位置已经由调用方用 runsByPlace 筛过，这里只认给定的运行。"
     },
     {
       "site": "src/modules/task-execution/application/digitalEmployeeExecution.ts#inspectTask:1",
@@ -202,16 +212,6 @@
       "reference": "RFC-395 II-b target/history reader",
       "today": "按 task 缓存的历史批次，将调用方给出的 family/filter 原样交给同一个历史快照。",
       "whyFrameless": "这是历史读取器的委托入口，是否限定 frame 由调用方的 family 决定。"
-    },
-    {
-      "site": "src/modules/task-execution/application/runProvenance.ts#buildFreshestSettledPerNode:1",
-      "path": "src/modules/task-execution/application/runProvenance.ts",
-      "symbol": "buildFreshestSettledPerNode",
-      "ordinal": 1,
-      "source": "selection.familyHistory( '', { nodeId, iteration: frame.iteration, containerRunId: frame.containerRunId, parentNodeRunId: null, }, { statusIn: ['done', 'skipped'] }, )",
-      "reference": "RFC-395 II-b target/history reader",
-      "today": "同 node、iteration、container、顶层，选择 done/skipped 历史的最新持久化 seq。",
-      "whyFrameless": "本调用已经显式限定完整 frame，不属于跨帧执行 fallback。"
     },
     {
       "site": "src/modules/task-execution/application/branchTrace.ts#latestSettledPerNode:1",

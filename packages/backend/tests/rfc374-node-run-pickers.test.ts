@@ -78,6 +78,7 @@ function row(
     shardKey: null,
     consumedUpstreamRunsJson: null,
     supersededByReview: null,
+    rerunCause: null,
     wrapperProgressJson: null,
     shardValueHash: null,
     scopePath: '',

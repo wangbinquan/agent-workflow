@@ -325,7 +325,18 @@ const GATE_TOOLS = [
     title: 'List the questions on a task’s board',
     description:
       'Every question entry on this task with its phase — pending assignment, staged for dispatch, or already ' +
-      'sent. This is the board behind answer_clarify’s control channel. Does not advance the run.',
+      'sent. This is the board behind answer_clarify’s control channel. On an entry that is not sent yet, ' +
+      '`goesOn` describes the finished wrapper around its node that runs again once the question is sent (null if ' +
+      'there is none). It continues where it stopped; `loops[].moreRounds` is how many further rounds a loop may ' +
+      'take. The wrapper that `startsOver` names runs all its nodes again instead: a workflow sync changed its ' +
+      'structure (`structure-changed`), or it waits for `startsOver.nodeId`, a node before it whose result it has ' +
+      'used and that runs first (`waits-for-node`) or has a question that is not sent yet (`waits-for-question`), or ' +
+      'that node has run again since the wrapper finished (`node-ran-again`). `waitsFor` names a wrapper that ' +
+      'continues, but only after `waitsFor.nodeId`, a node that a workflow sync put before it; its `reason` is ' +
+      '`waits-for-node` or `waits-for-question` as well. `startsOverWithOthers` names a wrapper that starts over only ' +
+      'if this question is sent together with the others on the board. ' +
+      '`stepsAside` lists the wrappers behind that node that are still open: they merge what they have changed first ' +
+      'and continue afterwards. Does not advance the run.',
     permissions: [],
     inputSchema: {
       id: taskId,
@@ -355,8 +366,8 @@ const GATE_TOOLS = [
     title: 'Raise a question of your own on a task',
     description:
       'Add a question nobody asked for — the human-authored counterpart of an agent’s clarify round. ' +
-      'With `targetNodeId` it lands staged (ready for dispatch_task_questions); without one it waits for ' +
-      'assignment. Does not advance the run on its own.',
+      'It goes to the agent node `targetNodeId` and lands staged (ready for dispatch_task_questions). Does not ' +
+      'advance the run on its own.',
     permissions: ['tasks:execute'],
     inputSchema: {
       id: taskId,
@@ -365,10 +376,7 @@ const GATE_TOOLS = [
       targetNodeId: z
         .string()
         .min(1)
-        .optional()
-        .describe(
-          'A workflow agent node; giving one stages the entry instead of leaving it pending',
-        ),
+        .describe('The workflow agent node that should handle it; it must have run at least once'),
     },
     audit: (args) => ({ kind: 'task-questions', id: String(args.id) }),
     binding: 'direct',
@@ -444,6 +452,8 @@ const GATE_TOOLS = [
     title: 'Send the staged questions and resume the task',
     description:
       'THIS IS THE STEP THAT RESUMES THE RUN. Sends every staged entry (or just `entryIds`) to their nodes. ' +
+      'Sent together, they can make a finished wrapper start over that would otherwise continue: ' +
+      '`startsOverWithOthers` in list_task_questions names it. ' +
       'HTTP 200 includes a durable `receipt`: question stamping, rerun minting, task release, and continuation ' +
       'admission committed atomically. A later engine wake is recovered from that continuation.',
     permissions: ['tasks:execute'],

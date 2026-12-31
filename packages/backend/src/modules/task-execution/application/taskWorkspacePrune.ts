@@ -366,6 +366,15 @@ export function createTaskWorkspacePruneCommand(input: {
         skipped += 1
         continue
       }
+      // What a wrapper has done that goes on when the task is resumed lies in here, for as long as the task has its own folder.
+      if (
+        task?.status === 'failed' &&
+        task.workspacePrunedAt === null &&
+        (await store.hasWrapperToTakeUp(taskId))
+      ) {
+        skipped += 1
+        continue
+      }
       if (task !== null && task.workspacePrunedAt === null) {
         const existing = await terminalMaintenance.listRecoverable({
           operation: 'workspace-gc',

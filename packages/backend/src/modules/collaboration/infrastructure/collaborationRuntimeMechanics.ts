@@ -37,6 +37,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { RealtimeTopicFamily } from '@/platform/websocket/broadcaster'
 import type { TaskWsMessage } from '@agent-workflow/shared'
 import type { CollaborationRuntimeMechanics } from '@/modules/task-execution/public/types'
+import { callOffGates } from '../application/callOffGates'
 import {
   dismissOpenClarifyParksForAutonomous,
   isTaskClarifySuppressed,
@@ -47,6 +48,7 @@ import {
   createCrossClarifyShortCircuitDependencies,
   createWorkgroupClarifyDependencies,
 } from './clarify/roundStore'
+import { createGateCallOffDependencies } from './gateCallOff'
 
 export function createCollaborationRuntimeMechanics(
   db: PersistenceDb,
@@ -189,6 +191,11 @@ export function createCollaborationRuntimeMechanics(
           db,
           taskExecutionParticipants: dependencies.taskExecutionParticipants,
         }),
+        input,
+      ),
+    callOffGates: (input) =>
+      callOffGates(
+        createGateCallOffDependencies(db, dependencies.taskExecutionParticipants),
         input,
       ),
     dismissOpenClarifyParksForAutonomous: (input) =>

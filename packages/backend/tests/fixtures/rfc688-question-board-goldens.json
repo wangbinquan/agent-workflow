@@ -73,7 +73,7 @@
       {
         "label": "manual phases",
         "outcome": {
-          "ok": "02d5dac4a5fdab620ace2224"
+          "ok": "74d020a0aea8ba613f140ae1"
         },
         "steps": [
           [1, "factory.createTaskGateQueries"],
@@ -81,11 +81,13 @@
           [3, "factory.createNodeRunQueries"],
           [3, "participant.createNodeRunQueries.list"],
           [8, "factory.createNodeOutputQueries"],
-          [8, "participant.createNodeOutputQueries.runsWithOutput"]
+          [8, "participant.createNodeOutputQueries.runsWithOutput"],
+          [9, "factory.createTaskGateQueries"],
+          [9, "participant.createTaskGateQueries.listDefinitionContexts"]
         ],
-        "stepDetails": "611f9f8ed1e48eb5191636d1",
-        "statementCount": 9,
-        "statements": "e080a980692cb1b89d24a012",
+        "stepDetails": "fc18bc84b5bbe687ea4d25b1",
+        "statementCount": 10,
+        "statements": "dbabb97a9f1c4fca45b6ef93",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       },
@@ -100,18 +102,20 @@
           [3, "factory.createNodeRunQueries"],
           [3, "participant.createNodeRunQueries.list"],
           [8, "factory.createNodeOutputQueries"],
-          [8, "participant.createNodeOutputQueries.runsWithOutput"]
+          [8, "participant.createNodeOutputQueries.runsWithOutput"],
+          [9, "factory.createTaskGateQueries"],
+          [9, "participant.createTaskGateQueries.listDefinitionContexts"]
         ],
-        "stepDetails": "611f9f8ed1e48eb5191636d1",
-        "statementCount": 9,
-        "statements": "e080a980692cb1b89d24a012",
+        "stepDetails": "fc18bc84b5bbe687ea4d25b1",
+        "statementCount": 10,
+        "statements": "dbabb97a9f1c4fca45b6ef93",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       },
       {
         "label": "awaiting confirm only",
         "outcome": {
-          "ok": "9bff7ae16df7775b18332737"
+          "ok": "cfaa3301af0a461c350550be"
         },
         "steps": [
           [1, "factory.createTaskGateQueries"],
@@ -119,11 +123,13 @@
           [3, "factory.createNodeRunQueries"],
           [3, "participant.createNodeRunQueries.list"],
           [8, "factory.createNodeOutputQueries"],
-          [8, "participant.createNodeOutputQueries.runsWithOutput"]
+          [8, "participant.createNodeOutputQueries.runsWithOutput"],
+          [9, "factory.createTaskGateQueries"],
+          [9, "participant.createTaskGateQueries.listDefinitionContexts"]
         ],
-        "stepDetails": "611f9f8ed1e48eb5191636d1",
-        "statementCount": 9,
-        "statements": "e080a980692cb1b89d24a012",
+        "stepDetails": "fc18bc84b5bbe687ea4d25b1",
+        "statementCount": 10,
+        "statements": "dbabb97a9f1c4fca45b6ef93",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       }
@@ -353,7 +359,9 @@
             "code": "manual-question-target-never-run",
             "category": "validation",
             "message": "target node 'fresh' has no prior node_run (a manual question reruns its handler, so the handler must have run at least once)",
-            "details": null
+            "details": {
+              "nodeId": "fresh"
+            }
           }
         },
         "steps": [
@@ -389,9 +397,9 @@
           [11, "clock"],
           [13, "id"]
         ],
-        "stepDetails": "6a08886bc2915df3191777d5",
+        "stepDetails": "926c90610f20ca18474d497a",
         "statementCount": 15,
-        "statements": "234480c66476b6e04e6d4da9",
+        "statements": "1ff15f7a29472b75cc5f61c2",
         "rows": "ce08a0273377bf41bcf047cb",
         "logs": []
       },
@@ -412,9 +420,9 @@
           [11, "clock"],
           [13, "id"]
         ],
-        "stepDetails": "05a4d2f8277806502482ec1d",
+        "stepDetails": "0680162dca8442cb3234d0ce",
         "statementCount": 15,
-        "statements": "d23715b3a2e4bc853ad91aae",
+        "statements": "122d8f8efde3016e4e771111",
         "rows": "e210e2df4e921bbfea861200",
         "logs": []
       },
@@ -435,9 +443,9 @@
           [11, "clock"],
           [13, "id"]
         ],
-        "stepDetails": "709f2504d45cabd81f58152b",
+        "stepDetails": "5406671cd09d07338ee356d8",
         "statementCount": 15,
-        "statements": "1607d4f01e90d8ce5c1f6108",
+        "statements": "66d1eb0e3c3c9a72bd2b5fea",
         "rows": "fdaabcfdeea7f3de735084bd",
         "logs": []
       },
@@ -458,9 +466,9 @@
           [11, "clock"],
           [13, "id"]
         ],
-        "stepDetails": "b324f701d6f803ecf0a36d5b",
+        "stepDetails": "46c9b8f48563118947e41d4d",
         "statementCount": 15,
-        "statements": "d46efb8e01bacf8fc15097d4",
+        "statements": "c398946bde0aa03880742815",
         "rows": "0d77ac640a367633bee33703",
         "logs": []
       },
@@ -480,9 +488,9 @@
           [10, "participant.createNodeRunQueries.listFields"],
           [11, "clock"]
         ],
-        "stepDetails": "881f8385137c924cab2589f9",
+        "stepDetails": "d6f561a3822a0521b3cc5dca",
         "statementCount": 15,
-        "statements": "b9372d042f6f7e0672e141f4",
+        "statements": "d666ab6a5ac9a457c3aee7c3",
         "rows": "5a01a8fb1d89cda04eb3423f",
         "logs": []
       },
@@ -508,9 +516,9 @@
           [10, "participant.createNodeRunQueries.listFields"],
           [11, "clock"]
         ],
-        "stepDetails": "aa2b6f4598c888267c8706c7",
+        "stepDetails": "4ac5d8525271952ba2d9dcc2",
         "statementCount": 14,
-        "statements": "386989d504900922ac5db868",
+        "statements": "e2eea648e5eea9c08cf2b8f6",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       }
@@ -609,7 +617,9 @@
             "code": "manual-question-target-never-run",
             "category": "validation",
             "message": "cannot assign a manual question to 'fresh': it has no prior node_run (a manual question reruns its handler, so the handler must have run at least once)",
-            "details": null
+            "details": {
+              "nodeId": "fresh"
+            }
           }
         },
         "steps": [
@@ -651,9 +661,9 @@
           [9, "factory.createNodeRunQueries"],
           [9, "participant.createNodeRunQueries.listFields"]
         ],
-        "stepDetails": "375c597f9ba94bb1f4c6955a",
+        "stepDetails": "5f1edafde3e528291134cbfa",
         "statementCount": 13,
-        "statements": "c8b973c349f1e7619469a1ab",
+        "statements": "3de14ee733e29a0ec87ad66e",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       },
@@ -676,9 +686,9 @@
           [12, "clock"],
           [12, "clock"]
         ],
-        "stepDetails": "efb0be0fa5aa76203912e29d",
+        "stepDetails": "934e3d18f32a115bd5383cda",
         "statementCount": 14,
-        "statements": "05d3684a9663a114c4620c07",
+        "statements": "2018f5dca85090614f5fc181",
         "rows": "7ab3ba288915f1a7129bc522",
         "logs": []
       }
@@ -712,16 +722,16 @@
           [23, "publish"],
           [23, "manualOpened"]
         ],
-        "stepDetails": "20138e70567d2e6513a96406",
+        "stepDetails": "22e29ba1282b2b73b9454225",
         "statementCount": 23,
-        "statements": "199d48a779da3b99c02bd81e",
+        "statements": "606892c1f3652d35fb4f19ea",
         "rows": "c0ada03b03f6767c66e95c57",
         "logs": []
       },
       {
         "label": "the board lists it staged",
         "outcome": {
-          "ok": "0b1139b302946c30876f92c9"
+          "ok": "e7bc23263b4acd494507cc6f"
         },
         "steps": [
           [1, "factory.createTaskGateQueries"],
@@ -729,11 +739,13 @@
           [3, "factory.createNodeRunQueries"],
           [3, "participant.createNodeRunQueries.list"],
           [8, "factory.createNodeOutputQueries"],
-          [8, "participant.createNodeOutputQueries.runsWithOutput"]
+          [8, "participant.createNodeOutputQueries.runsWithOutput"],
+          [9, "factory.createTaskGateQueries"],
+          [9, "participant.createTaskGateQueries.listDefinitionContexts"]
         ],
-        "stepDetails": "000b2441fbb49ef273dd74d8",
-        "statementCount": 9,
-        "statements": "0e8becb3e669ead56cd9fe30",
+        "stepDetails": "2f794fbbce548043d6794676",
+        "statementCount": 10,
+        "statements": "b5b43bce82363ac453b016c7",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       },
@@ -765,9 +777,9 @@
           [23, "publish"],
           [23, "manualOpened"]
         ],
-        "stepDetails": "ae6c473a7265472175a314a8",
+        "stepDetails": "35e05645f7172dfd7e5f2ff9",
         "statementCount": 23,
-        "statements": "ce7d9393966fd4b6665a10cc",
+        "statements": "a1a13f2a813d3e5c664d519d",
         "rows": "2d40549c4a2f94fe04717d18",
         "logs": []
       }
@@ -942,7 +954,7 @@
       {
         "label": "first GET reconciles every round",
         "outcome": {
-          "ok": "62b37d36b8ec5377d0541214"
+          "ok": "be8c5d80d3386f8ade191802"
         },
         "steps": [
           [2, "clock"],
@@ -962,18 +974,20 @@
           [16, "factory.createNodeRunQueries"],
           [16, "participant.createNodeRunQueries.list"],
           [21, "factory.createNodeOutputQueries"],
-          [21, "participant.createNodeOutputQueries.runsWithOutput"]
+          [21, "participant.createNodeOutputQueries.runsWithOutput"],
+          [25, "factory.createTaskGateQueries"],
+          [25, "participant.createTaskGateQueries.listDefinitionContexts"]
         ],
-        "stepDetails": "573fc8e7b88e9aa8c39e6b19",
-        "statementCount": 25,
-        "statements": "c08300230288833a361271c3",
+        "stepDetails": "289d7e2b55ef4c72f5f119a8",
+        "statementCount": 26,
+        "statements": "713f6beb1e91e8cec501bc2e",
         "rows": "2821a6e36e6184fc3a79f42b",
         "logs": []
       },
       {
         "label": "filter by source node",
         "outcome": {
-          "ok": "2725ce885d7817ed2f0e3f61"
+          "ok": "5c3b8d17e608bc760080dbba"
         },
         "steps": [
           [2, "clock"],
@@ -993,11 +1007,13 @@
           [16, "factory.createNodeRunQueries"],
           [16, "participant.createNodeRunQueries.list"],
           [21, "factory.createNodeOutputQueries"],
-          [21, "participant.createNodeOutputQueries.runsWithOutput"]
+          [21, "participant.createNodeOutputQueries.runsWithOutput"],
+          [25, "factory.createTaskGateQueries"],
+          [25, "participant.createTaskGateQueries.listDefinitionContexts"]
         ],
-        "stepDetails": "573fc8e7b88e9aa8c39e6b19",
-        "statementCount": 25,
-        "statements": "c08300230288833a361271c3",
+        "stepDetails": "289d7e2b55ef4c72f5f119a8",
+        "statementCount": 26,
+        "statements": "713f6beb1e91e8cec501bc2e",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       },
@@ -1024,18 +1040,20 @@
           [16, "factory.createNodeRunQueries"],
           [16, "participant.createNodeRunQueries.list"],
           [21, "factory.createNodeOutputQueries"],
-          [21, "participant.createNodeOutputQueries.runsWithOutput"]
+          [21, "participant.createNodeOutputQueries.runsWithOutput"],
+          [25, "factory.createTaskGateQueries"],
+          [25, "participant.createTaskGateQueries.listDefinitionContexts"]
         ],
-        "stepDetails": "573fc8e7b88e9aa8c39e6b19",
-        "statementCount": 25,
-        "statements": "c08300230288833a361271c3",
+        "stepDetails": "289d7e2b55ef4c72f5f119a8",
+        "statementCount": 26,
+        "statements": "713f6beb1e91e8cec501bc2e",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       },
       {
         "label": "filter by phase",
         "outcome": {
-          "ok": "2725ce885d7817ed2f0e3f61"
+          "ok": "5c3b8d17e608bc760080dbba"
         },
         "steps": [
           [2, "clock"],
@@ -1055,18 +1073,20 @@
           [16, "factory.createNodeRunQueries"],
           [16, "participant.createNodeRunQueries.list"],
           [21, "factory.createNodeOutputQueries"],
-          [21, "participant.createNodeOutputQueries.runsWithOutput"]
+          [21, "participant.createNodeOutputQueries.runsWithOutput"],
+          [25, "factory.createTaskGateQueries"],
+          [25, "participant.createTaskGateQueries.listDefinitionContexts"]
         ],
-        "stepDetails": "573fc8e7b88e9aa8c39e6b19",
-        "statementCount": 25,
-        "statements": "c08300230288833a361271c3",
+        "stepDetails": "289d7e2b55ef4c72f5f119a8",
+        "statementCount": 26,
+        "statements": "713f6beb1e91e8cec501bc2e",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       },
       {
         "label": "repeated GET",
         "outcome": {
-          "ok": "2725ce885d7817ed2f0e3f61"
+          "ok": "5c3b8d17e608bc760080dbba"
         },
         "steps": [
           [2, "clock"],
@@ -1086,11 +1106,13 @@
           [16, "factory.createNodeRunQueries"],
           [16, "participant.createNodeRunQueries.list"],
           [21, "factory.createNodeOutputQueries"],
-          [21, "participant.createNodeOutputQueries.runsWithOutput"]
+          [21, "participant.createNodeOutputQueries.runsWithOutput"],
+          [25, "factory.createTaskGateQueries"],
+          [25, "participant.createTaskGateQueries.listDefinitionContexts"]
         ],
-        "stepDetails": "573fc8e7b88e9aa8c39e6b19",
-        "statementCount": 25,
-        "statements": "c08300230288833a361271c3",
+        "stepDetails": "289d7e2b55ef4c72f5f119a8",
+        "statementCount": 26,
+        "statements": "713f6beb1e91e8cec501bc2e",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       }
@@ -1351,11 +1373,13 @@
           [0, "participant.createTaskGateQueries.listDispatchContexts"],
           [3, "factory.createNodeRunQueries"],
           [3, "participant.createNodeRunQueries.listFields"],
-          [4, "lockB.exit"]
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [5, "lockB.exit"]
         ],
-        "stepDetails": "c7c32802e4f5c7def4f27388",
-        "statementCount": 4,
-        "statements": "1f049279c30bc0679d9e8ace",
+        "stepDetails": "be048808d55a00e3f4372479",
+        "statementCount": 5,
+        "statements": "1f8a7a6b76e2bd72290d88e7",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       }
@@ -1749,9 +1773,9 @@
           [12, "clock"],
           [14, "id"]
         ],
-        "stepDetails": "58e8a25e7a083c93e3da6873",
+        "stepDetails": "6a3a29a1d6b3564181ad4bc9",
         "statementCount": 17,
-        "statements": "0ef3ef0cd828c504551443dd",
+        "statements": "6e7002e124568d35eec4d9ec",
         "rows": "abb98f61b19f42fc3de4dfc9",
         "logs": []
       },
@@ -1772,9 +1796,9 @@
           [12, "clock"],
           [14, "id"]
         ],
-        "stepDetails": "ec835c7f0cb1fc05369aa086",
+        "stepDetails": "ae6cb9dfdfcb0f65520b8e26",
         "statementCount": 17,
-        "statements": "5bc0731e8a7b10cff154b2db",
+        "statements": "e0a88084b342d1cbcb32e110",
         "rows": "9c678ed9fdc0dfb0800b0435",
         "logs": []
       },
@@ -1795,9 +1819,9 @@
           [12, "clock"],
           [14, "id"]
         ],
-        "stepDetails": "0d1355647745849af68ec443",
+        "stepDetails": "61f77efc13ad598c0318f48e",
         "statementCount": 17,
-        "statements": "895feed2d979c220a542a2b1",
+        "statements": "fb9f4d1f821b5dbc91162c29",
         "rows": "e6c1d8d300ac30c7bcc6ac3c",
         "logs": []
       },
@@ -1818,9 +1842,9 @@
           [12, "clock"],
           [14, "id"]
         ],
-        "stepDetails": "6a08886bc2915df3191777d5",
+        "stepDetails": "926c90610f20ca18474d497a",
         "statementCount": 17,
-        "statements": "bf358daf68928f5e8066f2d9",
+        "statements": "35666c6a06ff51af8e731825",
         "rows": "02a31d7322f17b28185fd527",
         "logs": []
       },
@@ -1840,9 +1864,9 @@
           [11, "participant.createNodeRunQueries.listFields"],
           [12, "clock"]
         ],
-        "stepDetails": "9e2e0d22fa0b1182c9d1061b",
+        "stepDetails": "8513527a584dab40f02f89a1",
         "statementCount": 17,
-        "statements": "f3796c1a069ec352ceef28dc",
+        "statements": "17728fe2bed0dc4f8f95cd5a",
         "rows": "2239a8ad073d4a02ff29e4f0",
         "logs": []
       },
@@ -1868,9 +1892,9 @@
           [11, "participant.createNodeRunQueries.listFields"],
           [12, "clock"]
         ],
-        "stepDetails": "0feaa8bb8003e64ec4f864cc",
+        "stepDetails": "e430db8c0de1042e474d80ad",
         "statementCount": 15,
-        "statements": "7f36b95f513156693c7ac089",
+        "statements": "5abfd82e411c39175dccb4ce",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       }
@@ -1918,11 +1942,13 @@
           [0, "participant.createTaskGateQueries.listDispatchContexts"],
           [3, "factory.createNodeRunQueries"],
           [3, "participant.createNodeRunQueries.listFields"],
-          [4, "lockB.exit"]
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [5, "lockB.exit"]
         ],
-        "stepDetails": "c7c32802e4f5c7def4f27388",
-        "statementCount": 4,
-        "statements": "0119ca57c98a03706f9d5b9e",
+        "stepDetails": "be048808d55a00e3f4372479",
+        "statementCount": 5,
+        "statements": "cd1ac7351273deca9a7a09c5",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       }
@@ -2312,7 +2338,9 @@
             "code": "manual-question-target-never-run",
             "category": "validation",
             "message": "target node 'fresh' has no prior node_run (a manual question reruns its handler, so the handler must have run at least once)",
-            "details": null
+            "details": {
+              "nodeId": "fresh"
+            }
           }
         },
         "steps": [
@@ -2788,7 +2816,7 @@
       {
         "label": "first GET reconciles every round",
         "outcome": {
-          "ok": "62b37d36b8ec5377d0541214"
+          "ok": "be8c5d80d3386f8ade191802"
         },
         "steps": [
           [2, "clock"],
@@ -2808,18 +2836,20 @@
           [19, "factory.createNodeRunQueries"],
           [19, "participant.createNodeRunQueries.list"],
           [25, "factory.createNodeOutputQueries"],
-          [25, "participant.createNodeOutputQueries.runsWithOutput"]
+          [25, "participant.createNodeOutputQueries.runsWithOutput"],
+          [29, "factory.createTaskGateQueries"],
+          [29, "participant.createTaskGateQueries.listDefinitionContexts"]
         ],
-        "stepDetails": "bec7aa8770ae30c0a86b3915",
-        "statementCount": 27,
-        "statements": "68654f1a37664368824609b1",
+        "stepDetails": "0ed5828dd4c0122caab80ed3",
+        "statementCount": 28,
+        "statements": "5a0d8db9aba4c833f1922f2a",
         "rows": "121f95978bce00e72f8edc3e",
         "logs": []
       },
       {
         "label": "filter by source node",
         "outcome": {
-          "ok": "fb72181118ff48a6e0d07ae3"
+          "ok": "6f1ccde9217201cc2639a1f5"
         },
         "steps": [
           [2, "clock"],
@@ -2839,11 +2869,13 @@
           [19, "factory.createNodeRunQueries"],
           [19, "participant.createNodeRunQueries.list"],
           [25, "factory.createNodeOutputQueries"],
-          [25, "participant.createNodeOutputQueries.runsWithOutput"]
+          [25, "participant.createNodeOutputQueries.runsWithOutput"],
+          [29, "factory.createTaskGateQueries"],
+          [29, "participant.createTaskGateQueries.listDefinitionContexts"]
         ],
-        "stepDetails": "bec7aa8770ae30c0a86b3915",
-        "statementCount": 27,
-        "statements": "68654f1a37664368824609b1",
+        "stepDetails": "0ed5828dd4c0122caab80ed3",
+        "statementCount": 28,
+        "statements": "5a0d8db9aba4c833f1922f2a",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       },
@@ -2870,18 +2902,20 @@
           [19, "factory.createNodeRunQueries"],
           [19, "participant.createNodeRunQueries.list"],
           [25, "factory.createNodeOutputQueries"],
-          [25, "participant.createNodeOutputQueries.runsWithOutput"]
+          [25, "participant.createNodeOutputQueries.runsWithOutput"],
+          [29, "factory.createTaskGateQueries"],
+          [29, "participant.createTaskGateQueries.listDefinitionContexts"]
         ],
-        "stepDetails": "bec7aa8770ae30c0a86b3915",
-        "statementCount": 27,
-        "statements": "68654f1a37664368824609b1",
+        "stepDetails": "0ed5828dd4c0122caab80ed3",
+        "statementCount": 28,
+        "statements": "5a0d8db9aba4c833f1922f2a",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       },
       {
         "label": "filter by phase",
         "outcome": {
-          "ok": "fb72181118ff48a6e0d07ae3"
+          "ok": "6f1ccde9217201cc2639a1f5"
         },
         "steps": [
           [2, "clock"],
@@ -2901,18 +2935,20 @@
           [19, "factory.createNodeRunQueries"],
           [19, "participant.createNodeRunQueries.list"],
           [25, "factory.createNodeOutputQueries"],
-          [25, "participant.createNodeOutputQueries.runsWithOutput"]
+          [25, "participant.createNodeOutputQueries.runsWithOutput"],
+          [29, "factory.createTaskGateQueries"],
+          [29, "participant.createTaskGateQueries.listDefinitionContexts"]
         ],
-        "stepDetails": "bec7aa8770ae30c0a86b3915",
-        "statementCount": 27,
-        "statements": "68654f1a37664368824609b1",
+        "stepDetails": "0ed5828dd4c0122caab80ed3",
+        "statementCount": 28,
+        "statements": "5a0d8db9aba4c833f1922f2a",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       },
       {
         "label": "repeated GET",
         "outcome": {
-          "ok": "fb72181118ff48a6e0d07ae3"
+          "ok": "6f1ccde9217201cc2639a1f5"
         },
         "steps": [
           [2, "clock"],
@@ -2932,11 +2968,13 @@
           [19, "factory.createNodeRunQueries"],
           [19, "participant.createNodeRunQueries.list"],
           [25, "factory.createNodeOutputQueries"],
-          [25, "participant.createNodeOutputQueries.runsWithOutput"]
+          [25, "participant.createNodeOutputQueries.runsWithOutput"],
+          [29, "factory.createTaskGateQueries"],
+          [29, "participant.createTaskGateQueries.listDefinitionContexts"]
         ],
-        "stepDetails": "bec7aa8770ae30c0a86b3915",
-        "statementCount": 27,
-        "statements": "68654f1a37664368824609b1",
+        "stepDetails": "0ed5828dd4c0122caab80ed3",
+        "statementCount": 28,
+        "statements": "5a0d8db9aba4c833f1922f2a",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       }
@@ -3035,7 +3073,9 @@
             "code": "manual-question-target-never-run",
             "category": "validation",
             "message": "cannot assign a manual question to 'fresh': it has no prior node_run (a manual question reruns its handler, so the handler must have run at least once)",
-            "details": null
+            "details": {
+              "nodeId": "fresh"
+            }
           }
         },
         "steps": [
@@ -3077,9 +3117,9 @@
           [10, "factory.createNodeRunQueries"],
           [10, "participant.createNodeRunQueries.listFields"]
         ],
-        "stepDetails": "375c597f9ba94bb1f4c6955a",
+        "stepDetails": "5f1edafde3e528291134cbfa",
         "statementCount": 14,
-        "statements": "c920e6ffbad16c75115310f2",
+        "statements": "3c77a1e33ac1cee7ac69b435",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       },
@@ -3102,9 +3142,9 @@
           [13, "clock"],
           [13, "clock"]
         ],
-        "stepDetails": "efb0be0fa5aa76203912e29d",
+        "stepDetails": "934e3d18f32a115bd5383cda",
         "statementCount": 16,
-        "statements": "38a204e1123bf51fd5de3430",
+        "statements": "cfca49ee9fcccbc635caa1ad",
         "rows": "fbe3a3662a687b7e6b269a79",
         "logs": []
       }
@@ -3138,16 +3178,16 @@
           [32, "publish"],
           [32, "manualOpened"]
         ],
-        "stepDetails": "94245062655ed20eb147ea3c",
+        "stepDetails": "da0cb24688c62be337cc688d",
         "statementCount": 32,
-        "statements": "61809d2f413cf2e70593ddac",
+        "statements": "6c1f8d952130efb1b81be98b",
         "rows": "3e1c404ebbf7ca52b61c5be6",
         "logs": []
       },
       {
         "label": "the board lists it staged",
         "outcome": {
-          "ok": "0b1139b302946c30876f92c9"
+          "ok": "e7bc23263b4acd494507cc6f"
         },
         "steps": [
           [1, "factory.createTaskGateQueries"],
@@ -3155,11 +3195,13 @@
           [3, "factory.createNodeRunQueries"],
           [3, "participant.createNodeRunQueries.list"],
           [9, "factory.createNodeOutputQueries"],
-          [9, "participant.createNodeOutputQueries.runsWithOutput"]
+          [9, "participant.createNodeOutputQueries.runsWithOutput"],
+          [10, "factory.createTaskGateQueries"],
+          [10, "participant.createTaskGateQueries.listDefinitionContexts"]
         ],
-        "stepDetails": "000b2441fbb49ef273dd74d8",
-        "statementCount": 10,
-        "statements": "204b9234cd2978dc2cadbd46",
+        "stepDetails": "2f794fbbce548043d6794676",
+        "statementCount": 11,
+        "statements": "aba8ca38bc91dbf81f1ef749",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       },
@@ -3191,9 +3233,9 @@
           [32, "publish"],
           [32, "manualOpened"]
         ],
-        "stepDetails": "82a7a76ffdb08733cd1939cf",
+        "stepDetails": "7f151b33ec2bb79fc3ca70e6",
         "statementCount": 32,
-        "statements": "81adee97fa136db6bef1200d",
+        "statements": "e23eeef54d2c6b3187f31906",
         "rows": "a3b6a2a69d760c591824466a",
         "logs": []
       }
@@ -3202,7 +3244,7 @@
       {
         "label": "manual phases",
         "outcome": {
-          "ok": "02d5dac4a5fdab620ace2224"
+          "ok": "74d020a0aea8ba613f140ae1"
         },
         "steps": [
           [1, "factory.createTaskGateQueries"],
@@ -3210,11 +3252,13 @@
           [3, "factory.createNodeRunQueries"],
           [3, "participant.createNodeRunQueries.list"],
           [9, "factory.createNodeOutputQueries"],
-          [9, "participant.createNodeOutputQueries.runsWithOutput"]
+          [9, "participant.createNodeOutputQueries.runsWithOutput"],
+          [10, "factory.createTaskGateQueries"],
+          [10, "participant.createTaskGateQueries.listDefinitionContexts"]
         ],
-        "stepDetails": "611f9f8ed1e48eb5191636d1",
-        "statementCount": 10,
-        "statements": "957d6b1fc767c97831159c54",
+        "stepDetails": "fc18bc84b5bbe687ea4d25b1",
+        "statementCount": 11,
+        "statements": "31d7927febbd130a1bfeb2fd",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       },
@@ -3229,18 +3273,20 @@
           [3, "factory.createNodeRunQueries"],
           [3, "participant.createNodeRunQueries.list"],
           [9, "factory.createNodeOutputQueries"],
-          [9, "participant.createNodeOutputQueries.runsWithOutput"]
+          [9, "participant.createNodeOutputQueries.runsWithOutput"],
+          [10, "factory.createTaskGateQueries"],
+          [10, "participant.createTaskGateQueries.listDefinitionContexts"]
         ],
-        "stepDetails": "611f9f8ed1e48eb5191636d1",
-        "statementCount": 10,
-        "statements": "957d6b1fc767c97831159c54",
+        "stepDetails": "fc18bc84b5bbe687ea4d25b1",
+        "statementCount": 11,
+        "statements": "31d7927febbd130a1bfeb2fd",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       },
       {
         "label": "awaiting confirm only",
         "outcome": {
-          "ok": "9bff7ae16df7775b18332737"
+          "ok": "cfaa3301af0a461c350550be"
         },
         "steps": [
           [1, "factory.createTaskGateQueries"],
@@ -3248,11 +3294,13 @@
           [3, "factory.createNodeRunQueries"],
           [3, "participant.createNodeRunQueries.list"],
           [9, "factory.createNodeOutputQueries"],
-          [9, "participant.createNodeOutputQueries.runsWithOutput"]
+          [9, "participant.createNodeOutputQueries.runsWithOutput"],
+          [10, "factory.createTaskGateQueries"],
+          [10, "participant.createTaskGateQueries.listDefinitionContexts"]
         ],
-        "stepDetails": "611f9f8ed1e48eb5191636d1",
-        "statementCount": 10,
-        "statements": "957d6b1fc767c97831159c54",
+        "stepDetails": "fc18bc84b5bbe687ea4d25b1",
+        "statementCount": 11,
+        "statements": "31d7927febbd130a1bfeb2fd",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       }

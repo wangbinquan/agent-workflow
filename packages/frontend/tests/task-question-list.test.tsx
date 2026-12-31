@@ -45,6 +45,8 @@ const entry = (over: Partial<TaskQuestionEntry>): TaskQuestionEntry => ({
   confirmation: 'open',
   staged: false,
   autoDispatchDeferred: false,
+  goesOn: null,
+  stepsAside: [],
   sealed: false,
   answerSummary: null,
   ...over,
@@ -72,7 +74,11 @@ async function wrap(
     component: () => (
       <QueryClientProvider client={qc}>
         <ExecutionStatusContext.Provider value={view}>
-          <TaskQuestionList taskId="task-1" nodeOptions={nodeOptions} />
+          <TaskQuestionList
+            taskId="task-1"
+            nodeOptions={nodeOptions}
+            workflowSnapshot={undefined}
+          />
         </ExecutionStatusContext.Provider>
       </QueryClientProvider>
     ),
@@ -115,6 +121,7 @@ function FocusHarness() {
           { id: 'nodeA', label: 'nodeA' },
           { id: 'nodeB', label: 'nodeB' },
         ]}
+        workflowSnapshot={undefined}
         focusTargetNode={focus}
       />
     </>
@@ -271,6 +278,27 @@ describe('TaskQuestionList board', () => {
     fireEvent.mouseDown(screen.getByRole('option', { name: /fixer/ }))
     expect((await screen.findByTestId('tq-reassign-error')).textContent).toContain(
       'already dispatched',
+    )
+  })
+
+  // The banner stands above the whole board, and the picker is back at the node that has the question.
+  test('a refusal about the node that was chosen names it, as the picker does', async () => {
+    vi.spyOn(api, 'post').mockRejectedValue(
+      new ApiError(409, 'task-question-target-will-not-rerun', 'will not run again', {
+        nodeId: 'agent-single_7f3a',
+      }),
+    )
+    await wrap(
+      [entry({ id: 'e1', phase: 'pending' })],
+      [
+        { id: 'designer', label: 'designer' },
+        { id: 'agent-single_7f3a', label: 'Fixer of tests' },
+      ],
+    )
+    fireEvent.click(within(screen.getByTestId('tq-card-e1')).getByRole('combobox'))
+    fireEvent.mouseDown(screen.getByRole('option', { name: /Fixer of tests/ }))
+    expect((await screen.findByTestId('tq-reassign-error')).textContent).toContain(
+      '"Fixer of tests" will not run again',
     )
   })
 
@@ -699,7 +727,11 @@ async function wrapDeferred(entries: TaskQuestionEntry[]) {
     path: '/',
     component: () => (
       <QueryClientProvider client={qc}>
-        <TaskQuestionList taskId="task-1" nodeOptions={[{ id: 'designer', label: 'designer' }]} />
+        <TaskQuestionList
+          taskId="task-1"
+          nodeOptions={[{ id: 'designer', label: 'designer' }]}
+          workflowSnapshot={undefined}
+        />
       </QueryClientProvider>
     ),
   })

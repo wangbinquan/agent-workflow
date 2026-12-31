@@ -8,6 +8,13 @@
 // fails on any difference: a statement added, dropped, reordered, re-bound or moved to another connection, a port call or
 // signal moved across a statement, a clock or id draw moved, a different response, error or row.
 // `AW_RFC685_RECORD_GOLDENS=1` re-records (only ever on HEAD).
+//
+// RFC-751 re-recorded the scenarios that send a document back (I01–I03, R01, R02, R04–R06, C09, C10, O01): the runs of a node that is to
+// run again are looked for in the round that is open around it. Checked on the unhashed recordings of both engines: the round
+// in that one read is all that moved; every outcome, row and committed event is as before.
+//
+// 2026-12-30 re-recorded (the same scenarios): that read brings what each run has read as well, with one more statement. Checked the
+// same way: nothing else moved but the numbers that the ids get in the order in which they are first seen.
 import { afterAll, describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

@@ -93,9 +93,17 @@ export interface TaskRecoveryAutoResumeCandidate {
   readonly workspacePrunedAt: number | null
 }
 
+/** What the periodic sweep reads of a run besides: which runs are in the body of a wrapper that goes on. */
+export interface TaskRecoveryPeriodicRunRecord extends TaskRecoveryRunRecord {
+  readonly seq: number
+  readonly containerRunId: string | null
+  readonly iteration: number
+  readonly rerunCause: string | null
+}
+
 export interface TaskRecoveryPeriodicSnapshot {
   readonly workflowSnapshot: string | null
-  readonly runs: readonly TaskRecoveryRunRecord[]
+  readonly runs: readonly TaskRecoveryPeriodicRunRecord[]
   readonly childTaskStatuses: Readonly<Record<string, TaskStatus>>
 }
 
@@ -249,7 +257,9 @@ export interface TaskRecoveryOperations {
     readonly errorMessage?: string
   }): Promise<boolean>
 
-  listPeriodicReconcileCandidates(startedBefore: number): Promise<readonly TaskRecoveryRunRecord[]>
+  listPeriodicReconcileCandidates(
+    startedBefore: number,
+  ): Promise<readonly TaskRecoveryPeriodicRunRecord[]>
   loadPeriodicReconcileSnapshot(taskId: string): Promise<TaskRecoveryPeriodicSnapshot | null>
   findHeldRuntimeSessionId(nodeRunId: string): Promise<string | null>
   repairRuntimeSessionLeaseAfterOrphanReap(nodeRunId: string): Promise<number>

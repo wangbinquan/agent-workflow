@@ -33,6 +33,7 @@ export async function runCrossClarifyNode(
   const liveRows = await ports.rows.list({
     taskId,
     nodeId: node.id,
+    containerRunId: args.containerRunId,
     iteration,
   })
   const hasLive = liveRows.some((r) => r.status === 'pending' || r.status === 'awaiting_human')

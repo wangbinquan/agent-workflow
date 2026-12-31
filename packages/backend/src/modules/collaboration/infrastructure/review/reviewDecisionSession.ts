@@ -47,6 +47,7 @@ import { createFileReviewArtifactContent } from '../local/fileReviewArtifactCont
 import { createReviewNodeMutationLock } from '../reviewMutationLock'
 import type { TaskExecutionParticipantBindings } from '../taskExecutionParticipantBindings'
 import { hasActingMembership } from '../taskMembershipStore'
+import { readTaskRunPlaces } from '../taskRunPlaces'
 import { documentCommentRows, rowToReviewComment } from './reviewComments'
 import { createReviewDocumentBodies } from './reviewDocumentBodies'
 
@@ -93,6 +94,9 @@ export function createReviewDecisionReads(
     upstreamPort(upstreamRunId, portName) {
       return taskExecutionParticipants.createNodeOutputQueries(db).readPort(upstreamRunId, portName)
     },
+    runPlaces(taskId) {
+      return readTaskRunPlaces(db, taskExecutionParticipants, taskId)
+    },
     workspaceRollback(taskId) {
       return taskExecutionParticipants.createNodeRunWorkspaceRollback(db).load(taskId)
     },
@@ -136,11 +140,7 @@ export function createReviewRerunSnapshotSession(
 ): ReviewRerunSnapshotSession {
   return Object.freeze<ReviewRerunSnapshotSession>({
     upstreamRuns(input) {
-      return taskExecutionParticipants.createNodeRunQueries(tx).listWithCheckpoints({
-        taskId: input.taskId,
-        nodeId: input.nodeId,
-        iteration: input.iteration,
-      })
+      return taskExecutionParticipants.createNodeRunQueries(tx).listWithCheckpoints(input)
     },
     familyHistory(...args) {
       return taskExecutionParticipants.createRunSelectionReader(tx).familyHistory(...args)

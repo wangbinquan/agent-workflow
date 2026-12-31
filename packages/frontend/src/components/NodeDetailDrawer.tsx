@@ -37,6 +37,7 @@ import {
 } from '@/lib/node-history'
 import {
   classifyCanceled,
+  closedBecauseKey,
   displayNoderunStatusKey,
   nodeRunStatusToKind,
   supersededDecision,
@@ -412,6 +413,7 @@ function StatsTab({
   // 是否用 supersededHint / rollbackHint 替换 errorMessage。
   const cancellationKind = classifyCanceled(run)
   const decision = supersededDecision(run)
+  const closedBecause = closedBecauseKey(run)
   return (
     <>
       {observation !== null && (
@@ -534,7 +536,9 @@ function StatsTab({
                     failureCode: run.failureCode ?? null,
                     errorSummary: run.errorMessage,
                   }).title
-                : run.errorMessage}
+                : closedBecause !== null
+                  ? t(closedBecause)
+                  : run.errorMessage}
             </dd>
           </>
         )}

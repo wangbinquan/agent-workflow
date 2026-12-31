@@ -1,6 +1,7 @@
 // RFC-681 (RFC-294 S15 batch 4a) — the pure rules of a node retry, moved verbatim from
 // `infrastructure/taskRouteOperations.ts`: which task statuses a retry may start from, and which nodes it re-arms.
-import type { TaskStatus, WorkflowDefinition } from '@agent-workflow/shared'
+import { isClarifyChannelEdge } from '@agent-workflow/shared'
+import type { TaskStatus, WorkflowDefinition, WorkflowEdge } from '@agent-workflow/shared'
 
 export const RETRYABLE_TASK_STATUSES = [
   'done',
@@ -11,14 +12,37 @@ export const RETRYABLE_TASK_STATUSES = [
   'awaiting_human',
 ] as const satisfies readonly TaskStatus[]
 
+/**
+ * The nodes that a retry starts again: the one that is retried and, with `cascade`, everything behind it.
+ *
+ * `isOpen`: whether a git or loop wrapper is not over. Such a one is left out, for it brings back what it has and goes on
+ * by itself. In its place come the nodes in it that take what it is given, with those behind them: they keep no record of
+ * what came in, so nothing else tells them that it has changed.
+ */
 export function retryNodeIds(
   definition: WorkflowDefinition,
   targetNodeId: string,
   cascade: boolean,
+  isOpen: (wrapperId: string) => boolean,
 ): ReadonlySet<string> {
   const affected = new Set([targetNodeId])
   if (!cascade) return affected
-  const adjacency = new Map<string, string[]>()
+  /** A node, or an open wrapper and whoever in it takes what comes in at this port. */
+  const reachedAt = ({ nodeId, portName }: WorkflowEdge['target']): readonly string[] =>
+    nodeId === targetNodeId || !isOpen(nodeId)
+      ? [nodeId]
+      : [
+          nodeId,
+          ...definition.edges
+            .filter(
+              ({ boundary, source }) =>
+                boundary === 'wrapper-input' &&
+                source.nodeId === nodeId &&
+                source.portName === portName,
+            )
+            .flatMap(({ target }) => reachedAt(target)),
+        ]
+  const adjacency = new Map<string, Set<string>>()
   for (const edge of definition.edges) {
     // RFC-359 AC-1（第 9 刀）：**wrapper 边界边不是数据流边，不参与重试级联**。
     //
@@ -33,9 +57,11 @@ export function retryNodeIds(
     // **未迁移**的原始快照（`edges: []`）所以撞不到，而边界边一旦落进快照（当前版本的定义
     // 都带），同一个坑对两个引擎都成立。
     if (edge.boundary !== undefined) continue
-    const existing = adjacency.get(edge.source.nodeId)
-    if (existing === undefined) adjacency.set(edge.source.nodeId, [edge.target.nodeId])
-    else if (!existing.includes(edge.target.nodeId)) existing.push(edge.target.nodeId)
+    // The way that a question takes: whoever was asked has nothing to do with the asker's being started again.
+    if (isClarifyChannelEdge(edge)) continue
+    const next = adjacency.get(edge.source.nodeId) ?? new Set()
+    for (const nodeId of reachedAt(edge.target)) next.add(nodeId)
+    adjacency.set(edge.source.nodeId, next)
   }
   const pending = [targetNodeId]
   while (pending.length > 0) {
@@ -46,5 +72,5 @@ export function retryNodeIds(
       pending.push(next)
     }
   }
-  return affected
+  return new Set([...affected].filter((nodeId) => nodeId === targetNodeId || !isOpen(nodeId)))
 }

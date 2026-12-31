@@ -48,6 +48,7 @@ export function deriveNodeRunRole(facts: NodeRunRoleFacts): DerivedNodeRunRole {
   if (syntheticKind !== null) return { role: 'synthetic', syntheticKind }
   if (
     facts.rerunCause === 'wrapper-init' ||
+    facts.rerunCause === 'wrapper-goes-on' ||
     facts.wrapperProgressJson != null ||
     facts.hasContainerChildren === true
   )

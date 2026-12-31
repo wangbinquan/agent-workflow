@@ -15,6 +15,7 @@ import { createWrapperRunLedgerPorts } from '@/modules/task-execution/compositio
 import { completeFrameMerges } from '@/modules/task-execution/engine/kernel/mergeRecovery'
 import { createWrapperWorkspace } from '@/modules/task-execution/engine/wrapper/wrapperWorkspace'
 import { prepareConsumedInputs } from '@/modules/task-execution/application/consumedInputs'
+import { openedRun } from './helpers/wrapperGeneration'
 import { repoRef, wsRef } from './helpers/workspaceRefs'
 
 function logger(warnings: string[] = []) {
@@ -172,7 +173,7 @@ test('the ledger ports read the execution state on use, log to the scheduler log
     containerOf,
     opts: {
       executionContext: undefined as unknown,
-      persistence: { wrapperRuns: {}, nodeRuns: {}, nodeExecution: {} },
+      persistence: { wrapperRuns: {}, nodeRuns: {}, mergeStates: {}, nodeExecution: {} },
     },
   }
   const ports = createWrapperRunLedgerPorts(raw as unknown as TaskMechanicsState)
@@ -184,6 +185,7 @@ test('the ledger ports read the execution state on use, log to the scheduler log
   expect(ports.execution).toEqual({ sentinel: 'context-1' } as never)
   expect(ports.persistence.wrapperRuns).toBe(raw.opts.persistence.wrapperRuns as never)
   expect(ports.persistence.nodeRuns).toBe(raw.opts.persistence.nodeRuns as never)
+  expect(ports.persistence.mergeStates).toBe(raw.opts.persistence.mergeStates as never)
   expect(ports.persistence.nodeExecution).toBe(raw.opts.persistence.nodeExecution as never)
   expect(typeof ports.log.info).toBe('function')
   expect(ports.consumedInputs({ a: 'run-a', b: 'run-b' })).toEqual(
@@ -537,13 +539,7 @@ function workspacePorts(git: {
   }
 }
 
-const generation = {
-  kind: 'wrapper-git' as const,
-  runId: 'wrapper-1',
-  resumed: false,
-  enteredRunning: true,
-  previous: null,
-}
+const generation = openedRun('wrapper-git', 'wrapper-1')
 
 test('the git entry snapshot diffs only writable members and degrades an over-cap preDirty set to empty', async () => {
   const warnings: string[] = []

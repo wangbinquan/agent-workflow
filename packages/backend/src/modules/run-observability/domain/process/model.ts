@@ -335,7 +335,7 @@ export interface ProcessOperation {
   readonly lastAt: number
 }
 
-/** One invocation of a loop, fan-out or git wrapper. */
+/** One invocation of a loop, fan-out or git wrapper, or one run with which it went on after it had finished. */
 export interface ProcessWrapperRun {
   /** RFC-630: the wrapper's own node run. */
   readonly id: string
@@ -343,6 +343,9 @@ export interface ProcessWrapperRun {
   /** RFC-630: why it was invoked (the cause what runs inside a first time takes). */
   readonly cause: ProcessCause
   readonly status: string
+  /** The wrapper went on from it later: it is no loop of its own, the last of them speaks for all. */
+  readonly wentOnLater: boolean
+  /** Rounds and shards of the body, whichever of the runs that share it drove them. */
   readonly rounds: number
   readonly shards: number
   /** RFC-630: when the invocation started and finished; null when not recorded or still running. */

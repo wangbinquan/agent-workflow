@@ -91,6 +91,8 @@ interface WireEntry {
   phase: string
   roleKind: string
   originNodeRunId: string | null
+  goesOn: null
+  stepsAside: string[]
 }
 
 function mockApi(
@@ -165,6 +167,8 @@ const wire = (over: Partial<WireEntry>): WireEntry => ({
   phase: 'pending',
   roleKind: 'self',
   originNodeRunId: 'nr_clarify',
+  goesOn: null,
+  stepsAside: [],
   ...over,
 })
 

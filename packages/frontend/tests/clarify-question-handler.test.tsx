@@ -11,6 +11,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { api, ApiError } from '@/api/client'
 import { ClarifyQuestionHandler } from '@/components/clarify/ClarifyQuestionHandler'
 import type { TaskQuestionEntry } from '@/components/tasks/TaskQuestionList'
+import { setLanguage } from '@/i18n'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -32,6 +33,8 @@ const askerEntry = (over: Partial<TaskQuestionEntry> = {}): TaskQuestionEntry =>
   confirmation: 'open',
   staged: false,
   autoDispatchDeferred: false,
+  goesOn: null,
+  stepsAside: [],
   sealed: false,
   answerSummary: null,
   ...over,
@@ -202,4 +205,69 @@ describe('ClarifyQuestionHandler', () => {
     expect(refusal.textContent).toContain('This workgroup has no leader')
     expect(within(root).getByRole('combobox').textContent).toContain('auditor')
   })
+
+  // The picker is back at the node that has the question then, so the refusal says which one it is about.
+  //
+  // For a node that will not run again there are two reasons. A finished wrapper around it was a third one; that one goes
+  // on now, and naming it would send people away.
+  test.each([
+    [
+      'zh-CN',
+      'task-question-target-will-not-rerun',
+      '“修复者”不会再执行：它所在的分支没有走到，或者所在的循环已经用完轮数。',
+      '请交给别的节点。',
+    ],
+    [
+      'en-US',
+      'task-question-target-will-not-rerun',
+      '"修复者" will not run again: its branch was not taken, or the loop around it has used up its rounds.',
+      'Give the question to another node.',
+    ],
+    [
+      'zh-CN',
+      'task-question-target-in-fan-out',
+      '“修复者”在分片包装器里，那里的节点不读看板上的问题。',
+      '请交给别的节点。',
+    ],
+    [
+      'en-US',
+      'task-question-target-in-fan-out',
+      '"修复者" is inside a fan-out wrapper, whose nodes do not read questions from the board.',
+      'Give the question to another node.',
+    ],
+    [
+      'zh-CN',
+      'manual-question-target-never-run',
+      '“修复者”还没有执行过，问题交不到它手里。',
+      '请交给已经执行过的节点，或者等它执行过一次。',
+    ],
+    [
+      'en-US',
+      'manual-question-target-never-run',
+      '"修复者" has not run yet, so it cannot be given a question.',
+      'Give the question to a node that has run, or wait until this one has.',
+    ],
+  ] as const)(
+    '%s: %s names the node that was chosen, by the name in the picker',
+    async (language, code, reason, wayOut) => {
+      setLanguage(language)
+      vi.spyOn(api, 'post').mockRejectedValue(
+        new ApiError(409, code, 'refused', { nodeId: 'node-9' }),
+      )
+      const titled = {
+        ...SNAPSHOT,
+        nodes: [
+          ...SNAPSHOT.nodes,
+          { id: 'node-9', kind: 'agent-single', agentName: 'fixer', title: '修复者' },
+        ],
+      }
+      wrap([askerEntry()], titled)
+      fireEvent.click(screen.getByRole('combobox'))
+      fireEvent.mouseDown(screen.getByRole('option', { name: /修复者/ }))
+      const refusal = await screen.findByTestId('clarify-handler-error-q1')
+      expect(refusal.textContent).toContain(reason)
+      expect(refusal.textContent).toContain(wayOut)
+      expect(screen.getByRole('combobox').textContent).toContain('auditor')
+    },
+  )
 })

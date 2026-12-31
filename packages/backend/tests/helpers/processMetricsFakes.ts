@@ -1430,6 +1430,7 @@ export function wrapperRun(
     status: 'done',
     startedAt: 0,
     finishedAt: 0,
+    wentOnLater: false,
     rounds: 1,
     shards: 0,
     ...over,

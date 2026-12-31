@@ -345,7 +345,8 @@ export function resolveWorkflowSourceRef(
   targetNodeId: string,
   parents: ReadonlyMap<string, string> = buildWorkflowScopeParentMap(definition),
 ): WorkflowSourceRefResolution {
-  const nodeById = new Map(definition.nodes.map((node) => [node.id, node]))
+  // Looked up one by one: hardly any edge leaves a wrapper, and the scheduler asks for all of them at every step.
+  const nodeOf = (id: string) => definition.nodes.find((node) => node.id === id)
   let current = { ...source }
   const exitedWrapperIds: string[] = []
   const seen = new Set<string>()
@@ -356,7 +357,7 @@ export function resolveWorkflowSourceRef(
       return { ok: true, source: current, exitedWrapperIds }
     }
     if (seen.has(parentId)) {
-      const wrapper = nodeById.get(parentId)
+      const wrapper = nodeOf(parentId)
       return {
         ok: false,
         source: current,
@@ -366,7 +367,7 @@ export function resolveWorkflowSourceRef(
       }
     }
     seen.add(parentId)
-    const wrapper = nodeById.get(parentId)
+    const wrapper = nodeOf(parentId)
     if (wrapper === undefined || !isWrapperKind(wrapper.kind)) {
       return {
         ok: false,

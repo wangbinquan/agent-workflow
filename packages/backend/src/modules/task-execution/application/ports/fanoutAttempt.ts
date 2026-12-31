@@ -31,6 +31,8 @@ export interface FanoutAttemptPort {
   dispatchShard(input: {
     readonly wrapperId: string
     readonly wrapperRunId: string
+    /** The runs of the fan-out in its place, this one among them: what they have done may be used again. */
+    readonly generations: readonly string[]
     readonly innerNode: WorkflowNode
     readonly innerAgent: Agent
     readonly iteration: number
@@ -44,6 +46,8 @@ export interface FanoutAttemptPort {
   dispatchAggregator(input: {
     readonly wrapperId: string
     readonly wrapperRunId: string
+    /** As for a part. */
+    readonly generations: readonly string[]
     readonly node: WorkflowNode
     readonly agent: Agent
     readonly iteration: number

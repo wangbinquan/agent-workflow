@@ -366,11 +366,15 @@ describe('RFC-243 §4.1 — liveness delegation to the child task', () => {
   const def = JSON.parse(EMPTY_DEF)
   const callRow = {
     id: '01CALL',
+    seq: 1,
     nodeId: 'call1',
     status: 'running',
     pid: null,
     spawnBinaryPath: null,
     parentNodeRunId: null,
+    containerRunId: null,
+    iteration: 0,
+    rerunCause: null,
     childTaskId: 'C1',
   }
 

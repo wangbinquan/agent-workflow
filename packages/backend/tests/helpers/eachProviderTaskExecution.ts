@@ -256,7 +256,7 @@ function decisionWorkerOf(
 }
 
 export async function createEachProviderTaskExecution(
-  harness: ProviderHarness,
+  harness: Pick<ProviderHarness, 'db' | 'capabilities'>,
   runConfig: TaskDriveRuntimeOptions,
   userId: string,
   options: {

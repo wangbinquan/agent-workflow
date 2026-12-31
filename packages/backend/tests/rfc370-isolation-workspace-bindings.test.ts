@@ -76,6 +76,7 @@ import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import { createNodeStatusEvents } from '@/modules/task-execution/infrastructure/nodeStatusEvents'
 import { submitIntent } from './helpers/continuationAdmission'
 import { forgetAttachedDrivers } from './helpers/taskExecutionModule'
+import { openedRun } from './helpers/wrapperGeneration'
 
 const EMPTY = { $schema_version: 6 as const, inputs: [], nodes: [], edges: [] }
 const TIMEOUT = 30_000
@@ -514,13 +515,7 @@ describeEachProvider('RFC-370 complete isolation scope in real Task mechanics', 
               depth += 1
               if (depth === 1) {
                 const ports = createWrapperMechanicsPorts(innerState, f.state.log)
-                const scene = await ports.workspace.open({
-                  kind: 'wrapper-git',
-                  runId: innerId,
-                  resumed: false,
-                  enteredRunning: true,
-                  previous: null,
-                })
+                const scene = await ports.workspace.open(openedRun('wrapper-git', innerId))
                 await ports.scopeDriver.drive({
                   workspace: scene,
                   scope: {
@@ -563,13 +558,7 @@ describeEachProvider('RFC-370 complete isolation scope in real Task mechanics', 
             },
           }
           const ports = createWrapperMechanicsPorts(state, f.state.log)
-          const scene = await ports.workspace.open({
-            kind: 'wrapper-git',
-            runId: outerId,
-            resumed: false,
-            enteredRunning: true,
-            previous: null,
-          })
+          const scene = await ports.workspace.open(openedRun('wrapper-git', outerId))
           await ports.scopeDriver.drive({
             workspace: scene,
             scope: {
@@ -624,13 +613,7 @@ describeEachProvider('RFC-370 complete isolation scope in real Task mechanics', 
       try {
         await runWithTaskExecutionContext(f.context, async () => {
           const ports = createWrapperMechanicsPorts(f.state, f.state.log)
-          const scene = await ports.workspace.open({
-            kind: 'wrapper-git',
-            runId: id,
-            resumed: false,
-            enteredRunning: true,
-            previous: null,
-          })
+          const scene = await ports.workspace.open(openedRun('wrapper-git', id))
           const refs = ['z', 'a'].map((mount) => `memory:workspace:${id}-2:${mount}`)
           for (const ref of refs) {
             f.store.changed.set(ref, ['same', 'rewritten', 'deleted'])
@@ -701,13 +684,7 @@ describeEachProvider('RFC-370 complete isolation scope in real Task mechanics', 
       try {
         await runWithTaskExecutionContext(f.context, async () => {
           const ports = createWrapperMechanicsPorts(f.state, f.state.log),
-            scene = await ports.workspace.open({
-              kind: 'wrapper-git',
-              runId: id,
-              resumed: false,
-              enteredRunning: true,
-              previous: null,
-            }),
+            scene = await ports.workspace.open(openedRun('wrapper-git', id)),
             ref = `memory:workspace:${id}-2`
           f.store.changed.set(ref, ['dirty'])
           for (const reason of unprintableErrors())
@@ -969,6 +946,7 @@ describeEachProvider('RFC-370 complete isolation scope in real Task mechanics', 
             ).fanoutAttempts.dispatchShard({
               wrapperId: 'fanout',
               wrapperRunId: wrapperId,
+              generations: [wrapperId],
               innerNode: { id: 'worker', kind: 'agent-single', agentId: f.agent.id },
               innerAgent: f.agent,
               iteration: 0,
@@ -1039,6 +1017,7 @@ describeEachProvider('RFC-370 complete isolation scope in real Task mechanics', 
           ).fanoutAttempts.dispatchShard({
             wrapperId: 'fanout',
             wrapperRunId: wrapperId,
+            generations: [wrapperId],
             innerNode: { id: 'worker', kind: 'agent-single', agentId: f.agent.id },
             innerAgent: f.agent,
             iteration: 0,
@@ -1414,6 +1393,7 @@ describeEachProvider('RFC-370 complete isolation scope in real Task mechanics', 
             createWrapperMechanicsPorts(f.state, f.state.log).fanoutAttempts.dispatchShard({
               wrapperId: 'fanout',
               wrapperRunId: wrapperId,
+              generations: [wrapperId],
               innerNode: { id: 'worker', kind: 'agent-single', agentId: f.agent.id },
               innerAgent: f.agent,
               iteration: 0,

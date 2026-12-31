@@ -176,6 +176,9 @@ export interface ResolveApiErrorOptions {
   /** Caller-local code→i18n-key map (absorbs the DISPATCH_ERROR_KEYS
    *  pattern); keys are full i18n paths, interpolated like exact matches. */
   overrides?: Record<string, string>
+  /** What the page calls a node of the workflow. A text about the node of `details.nodeId`
+   *  names it with `{{node}}`: by this name, or by the id where the page has none for it. */
+  nodeName?: (nodeId: string) => string | null
 }
 
 const INTERP_VALUE_MAX = 120
@@ -221,6 +224,8 @@ export function resolveApiError(err: unknown, opts?: ResolveApiErrorOptions): Re
   }
 
   const interp: Record<string, string | number> = { ...interpolationContext(details), code }
+  const { nodeId } = interp
+  if (typeof nodeId === 'string') interp.node = opts?.nodeName?.(nodeId) ?? nodeId
 
   // ---- three-tier lookup ---------------------------------------------
   if (code !== '') {

@@ -45,6 +45,26 @@ describe('styles.css wrapper rule migration', () => {
     expect(css).toMatch(/\.canvas-node--wrapper-group--leave-hint\s*\{/)
   })
 
+  // A title on a line of its own would make the strip higher on the task page, and the nodes inside, which paint over the
+  // frame, would cover what stands at its lower edge.
+  test('on the task page a title stands on the line of the kind, and a long one is cut', async () => {
+    const css = (await styles()).replace(/\s+/g, ' ')
+    const rule = (part: string) =>
+      css.split(`.canvas-node--wrapper-group[data-surface='task'] ${part} {`)[1]?.split('}')[0]
+    const line = rule('.canvas-node__heading-copy:has(> .canvas-node__title)')
+    expect(line).toContain('display: flex;')
+    expect(line).not.toContain('flex-direction')
+    expect(line).toContain('max-width: 100%;')
+    expect(rule('.canvas-node__kind')).toContain('flex-shrink: 0;')
+    for (const cut of [
+      'min-width: 0;',
+      'overflow: hidden;',
+      'text-overflow: ellipsis;',
+      'white-space: nowrap;',
+    ])
+      expect(rule('.canvas-node__title')).toContain(cut)
+  })
+
   test('wrapper-header-pill rule is defined', async () => {
     const css = await styles()
     expect(css).toMatch(/\.wrapper-header-pill\s*\{/)

@@ -35,6 +35,8 @@ export interface NodeRunFactsQuery {
   readonly taskIds?: readonly string[]
   readonly nodeId?: string
   readonly nodeIds?: readonly string[]
+  /** The run of the wrapper a node was run in; null = outside every wrapper. */
+  readonly containerRunId?: string | null
   readonly iteration?: number
   readonly runIds?: readonly string[]
   readonly shardKey?: string | null

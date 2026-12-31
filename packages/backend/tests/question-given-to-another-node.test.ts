@@ -5,21 +5,21 @@
 // - Given away on the answer page, before the answers were submitted: the task failed for good (since 2026-08-30).
 // - Two questions, one of them given to an earlier node, and the other answer sent from the board by itself: the rerun
 //   it got waits for the earlier node, which waited for its question to be sent, and the board refused to send that
-//   because of this very rerun (`task-question-node-dispatch-in-flight`).
-// - Across the edge of a wrapper: a node whose wrapper had finished for good never heard its question, and an agent that
-//   asked inside a wrapper never got its answers when a node before the wrapper had to go first. Both are refused with a
-//   reason (tests/rerun-out-of-reach.test.ts has the rule).
+//   because of this very rerun (`task-question-node-dispatch-in-flight`). With a git wrapper around the earlier node it
+//   was still so until RFC-751 looked at it again.
 // - A loop went round again, or a wrapper started anew, while the question for a node in it was not sent yet: the task
 //   stopped for it there, and the rerun then waited in the round before, where nobody looks. The task hung for good.
-// - Two questions sent together, the first for a node whose wrapper, a loop, had finished in this round of an outer loop:
-//   the agent behind it was to wait for that node, which gets its turn in the next round only. It was passed over in its
-//   own round, and when that was the last one it never heard its question.
-// - A question for a node in a fan-out: its parts read no questions, so that is refused as well.
-// A node whose wrapper runs again hears its question then, which is no news and must stay: in the next round of a loop
-// (“code, audit, fix”), or because something before the wrapper runs again.
+// - A question for a node in a fan-out: its parts read no questions, so that is refused.
+// - Across the edge of a wrapper: a node whose wrapper had finished never heard its question, and an agent that asked
+//   inside a wrapper never got its answers when a node before the wrapper had to go first. Both were refused with a reason
+//   from then on, and since RFC-751 both are taken: the wrapper that has finished goes on, in the round of a loop that it
+//   is in, and the open one stands aside. The cases that had locked the refusal, or that the node heard its question in the
+//   next round only, have changed on purpose. finished-wrapper-goes-on.test.ts, finished-loop-goes-on.test.ts and
+//   open-wrapper-stands-aside.test.ts have what the wrappers do then.
 //
-// What was once taken can always be sent. When the wrapper has finished for good since then, nobody hears it, and the
-// task ends, as it always did: refused, it would hold the task for good.
+// Still refused is a question for a node whose branch was not taken, unless something before it runs again, and for one
+// whose loop has used up its rounds (tests/rerun-out-of-reach.test.ts has the rule). What was once taken can always be
+// sent: refused, it would hold the task for good.
 import { describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import {
@@ -71,7 +71,6 @@ const REMARK = 'Shorter, please.'
 const PLAN_AGAIN = 'Plan it shorter.'
 const CHECK_AGAIN = 'Check the names, too.'
 const WILL_NOT_RERUN = { code: 'task-question-target-will-not-rerun' }
-const OPEN_WRAPPER = { code: 'task-question-open-wrapper-behind-target' }
 const IN_FAN_OUT = { code: 'task-question-target-in-fan-out' }
 
 /** writer → asker with a wrapper around `inner`. */
@@ -102,6 +101,23 @@ const WITH_A_BOX =
       ...flat,
       nodes: [...flat.nodes, box as unknown as WorkflowNode],
       edges: flat.edges.map((each) => (each.id === 'e2' && last === 'writer' ? outOfTheBox : each)),
+    }
+  }
+
+/** The asker in a wrapper that takes what the writer says. The asker reads that, or only what the task was given. */
+const TAKEN_IN =
+  (kind: 'loop' | 'git', asker: 'reads it' | 'does not') =>
+  (agents: Readonly<Record<string, string>>): WorkflowDefinition => {
+    const boxed = WITH_A_BOX(kind, ['asker'])(agents)
+    return {
+      ...boxed,
+      edges: [
+        ...boxed.edges.filter((each) => each.id !== 'e2'),
+        edge('e2', ['writer', 'out'], ['box', 'doc']),
+        asker === 'reads it'
+          ? { ...edge('e5', ['box', 'doc'], ['asker', 'doc']), boundary: 'wrapper-input' }
+          : edge('e5', ['in1', 'req'], ['asker', 'req']),
+      ],
     }
   }
 
@@ -145,19 +161,35 @@ const EACH_BOXED = (
   }
 }
 
-/** planner → the writer in its wrapper → asker. */
+/** planner → the writer in its wrapper → asker. The writer is told what the planner says, or the wrapper only. */
 const PLANNED = (
   agents: Readonly<Record<string, string>>,
   kind: 'loop' | 'git' = 'git',
+  told: 'writer' | 'box' = 'writer',
 ): WorkflowDefinition => {
   const boxed = WITH_A_BOX(kind, ['writer'])(agents)
   return {
     ...boxed,
     nodes: [...boxed.nodes, agentNode('planner', agents)],
     edges: [
-      ...boxed.edges.filter((each) => each.id !== 'e1'),
+      ...boxed.edges.filter((each) => told === 'box' || each.id !== 'e1'),
+      edge('e0', ['in1', 'req'], ['planner', 'req']),
+      edge('e5', ['planner', 'out'], [told, 'req']),
+    ],
+  }
+}
+
+/** planner → writer → asker, which is told what the task was given as well: it works although the writer is not needed. */
+const BRANCHED = (agents: Readonly<Record<string, string>>): WorkflowDefinition => {
+  const flat = WRITER_THEN_ASKER(agents)
+  return {
+    ...flat,
+    nodes: [...flat.nodes, agentNode('planner', agents)],
+    edges: [
+      ...flat.edges.filter((each) => each.id !== 'e1'),
       edge('e0', ['in1', 'req'], ['planner', 'req']),
       edge('e1', ['planner', 'out'], ['writer', 'req']),
+      edge('e5', ['in1', 'req'], ['asker', 'req']),
     ],
   }
 }
@@ -189,12 +221,14 @@ function cases(provider: ProviderHarness) {
       snapshot: graph(agents),
     }))
     expect(await f.task()).toMatchObject({ status: 'awaiting_human' })
-    /** What waits in 待下发 is sent: the writer is told its question, then the asker all answers. */
-    const sendAll = async (...before: string[]) => {
-      const asker = await f.statuses('asker')
+    /**
+     * What waits in 待下发 is sent: the writer is told its question, then the asker all answers. It follows the writer, with
+     * the rerun that it has already, if it has one: it gets none of its own.
+     */
+    const sendAll = async (before: readonly string[]) => {
+      const itsRuns = await f.statuses('asker')
       await f.sendStaged()
-      // It follows the writer: no rerun of its own.
-      expect(await f.statuses('asker')).toEqual(asker)
+      expect(await f.statuses('asker')).toEqual(itsRuns)
       await f.goOn()
       expect(await f.task()).toMatchObject({ status: 'done' })
       expect(f.turns()).toEqual([...before, 'writer', 'asker'])
@@ -204,32 +238,13 @@ function cases(provider: ProviderHarness) {
       expect(toAsker.at(-1)).toContain(ASKED)
       if (asks === ASK_TWO) expect(toAsker.at(-1)).toContain(ASKED_TOO)
     }
-    /** The round is answered on the answer page, and its agent goes on by itself. */
-    const answerAndFinish = async () => {
-      await f.answer('continue')
-      await f.goOn()
-      expect(await f.task()).toMatchObject({ status: 'done' })
-      expect(f.turns()).toEqual(['writer', 'asker', 'asker'])
-      expect((await f.prompts('asker')).at(-1)).toContain(ASKED)
-    }
-    return { ...f, sendAll, answerAndFinish }
+    return { ...f, sendAll }
   }
 
-  /** Answers and a person's question are two kinds: the agent gets a turn for each, one after the other. */
-  async function sendBothToTheAsker(f: Awaited<ReturnType<typeof asked>>) {
-    await f.dispatch(...(await f.unsent()))
-    await f.goOn()
-    expect(await f.task()).toMatchObject({ status: 'done' })
-    expect(f.turns()).toEqual(['writer', 'asker', 'asker', 'asker'])
-    const told = (await f.prompts('asker')).slice(1).join('\n')
-    expect(told).toContain(ASKED)
-    expect(told).toContain(REMARK)
-  }
-
-  /** The task waits for a question to the writer. It is sent, the writer hears it, `next` goes on, and that is all. */
+  /** What is on the board is sent, with a question to the writer. The writer hears it, `next` goes on, and that is all. */
   async function sendToTheWriter(f: Awaited<ReturnType<typeof start>>, ...next: string[]) {
     const before = f.turns()
-    await f.dispatch(...(await f.unsent(REMARK)))
+    await f.dispatch(...(await f.unsent()))
     await f.goOn()
     expect(await f.task()).toMatchObject({ status: 'done' })
     expect(f.turns()).toEqual([...before, 'writer', ...next])
@@ -250,15 +265,21 @@ function cases(provider: ProviderHarness) {
       expect(await f.task()).toMatchObject({ status: 'awaiting_human' })
       expect(await f.statuses('asker')).toEqual(['done'])
 
-      await f.sendAll('writer', 'asker')
+      await f.sendAll(['writer', 'asker'])
     },
     TURNS_LIMIT,
   )
 
-  test(
-    'the other answer is sent from the board by itself: the question that was given away can still be sent, and goes first',
-    async () => {
-      const f = await asked(ASK_TWO)
+  test.each([
+    ['there is no wrapper', WRITER_THEN_ASKER],
+    ['that node is in a git wrapper', WITH_A_BOX('git', ['writer'])],
+    ['the agent that asked is in a loop, and reads what it takes', TAKEN_IN('loop', 'reads it')],
+    ['the agent that asked is in a loop, which takes what it says', TAKEN_IN('loop', 'does not')],
+    ['it is in a git wrapper, which takes what that node says', TAKEN_IN('git', 'does not')],
+  ])(
+    'the other answer is sent from the board by itself, and %s: the question that was given away can still be sent, and goes first',
+    async (_, graph) => {
+      const f = await asked(ASK_TWO, graph)
       await f.giveTo('writer')
       await f.answerOnTheBoard()
       await f.dispatch(...(await f.unsent(ASKED_TOO)))
@@ -267,7 +288,7 @@ function cases(provider: ProviderHarness) {
       expect(await f.statuses('asker')).toEqual(['done', 'pending'])
       expect(f.turns()).toEqual(['writer', 'asker'])
 
-      await f.sendAll('writer', 'asker')
+      await f.sendAll(['writer', 'asker'])
     },
     TURNS_LIMIT,
   )
@@ -283,7 +304,38 @@ function cases(provider: ProviderHarness) {
       await f.restart()
       expect(await f.statuses('asker')).toEqual(['done', 'interrupted'])
 
-      await f.sendAll('writer', 'asker')
+      await f.sendAll(['writer', 'asker'])
+    },
+    TURNS_LIMIT,
+  )
+
+  test.each(['loop', 'git'] as const)(
+    'a person’s question for a node in a finished %s wrapper is sent by itself, and waits for one that is before the wrapper: the next one can still be sent together with that',
+    async (kind) => {
+      const f = await start(
+        { planner: [DONE], writer: [DONE], asker: [ASK, DONE] },
+        ['out'],
+        (agents) => ({ snapshot: PLANNED(agents, kind, 'box') }),
+      )
+      await f.addQuestion('planner', PLAN_AGAIN)
+      await f.addQuestion('writer', REMARK)
+      await f.dispatch(...(await f.unsent(REMARK)))
+      await f.goOn()
+      expect(await f.task()).toMatchObject({ status: 'awaiting_human' })
+      expect(await f.statuses('writer')).toEqual(['done', 'pending'])
+
+      await f.addQuestion('writer', CHECK_AGAIN)
+      await f.answerOnTheBoard()
+      await f.dispatch(...(await f.unsent()))
+      await f.goOn()
+      expect(await f.task()).toMatchObject({ status: 'done' })
+      expect(f.turns()).toEqual(['planner', 'writer', 'asker', 'planner', 'writer', 'asker'])
+      expect((await f.prompts('planner')).at(-1)).toContain(PLAN_AGAIN)
+      // The wrapper has started over for the planner, and both are heard in its new body.
+      const [toWriter, toAsker] = [await f.prompts('writer'), await f.prompts('asker')]
+      expect(toWriter.at(-1)).toContain(REMARK)
+      expect(toWriter.at(-1)).toContain(CHECK_AGAIN)
+      expect(toAsker.at(-1)).toContain(ASKED)
     },
     TURNS_LIMIT,
   )
@@ -297,83 +349,50 @@ function cases(provider: ProviderHarness) {
       await f.goOn()
       expect(await f.task()).toMatchObject({ status: 'awaiting_human' })
 
-      await f.sendAll('writer', 'asker')
+      await f.sendAll(['writer', 'asker'])
       expect(await f.statuses('box')).toEqual(['done'])
     },
     TURNS_LIMIT,
   )
 
-  test.each(['loop', 'git'] as const)(
-    'a node whose %s wrapper has finished will not run again: it gets no question, neither an agent’s nor a person’s',
-    async (kind) => {
-      const f = await asked(ASK_TWO, WITH_A_BOX(kind, ['writer']))
-      await expect(f.giveTo('writer')).rejects.toMatchObject(WILL_NOT_RERUN)
-      await expect(f.addQuestion('writer', REMARK)).rejects.toMatchObject(WILL_NOT_RERUN)
-
-      await f.answerAndFinish()
-    },
-    TURNS_LIMIT,
-  )
-
-  test(
-    'the same in the last round of a loop: the wrapper has finished in it, and there is no other round',
-    async () => {
-      const f = await asked(ASK_TWO, (agents) => IN_ROUNDS(agents, 1))
-      await expect(f.giveTo('writer')).rejects.toMatchObject(WILL_NOT_RERUN)
-      await expect(f.addQuestion('writer', REMARK)).rejects.toMatchObject(WILL_NOT_RERUN)
-
-      await f.answerAndFinish()
-    },
-    TURNS_LIMIT,
-  )
-
-  test(
-    'taken while the loop could still go round again, and the loop ends: it is sent, nobody hears it, and the task ends',
-    async () => {
-      const f = await asked(ASK, IN_ROUNDS, WHILE(DONE))
-      await f.answer('continue')
-      await f.duringTurn(3, () => f.addQuestion('writer', REMARK))
-      expect(await f.task()).toMatchObject({ status: 'awaiting_human' })
-      expect(await f.statuses('rounds')).toEqual(['done'])
-      await expect(f.addQuestion('writer', 'Again.')).rejects.toMatchObject(WILL_NOT_RERUN)
-
-      await f.dispatch(...(await f.unsent()))
-      await f.goOn()
-      expect(await f.task()).toMatchObject({ status: 'done' })
-      expect(f.turns()).toEqual(['writer', 'asker', 'asker'])
-    },
-    TURNS_LIMIT,
-  )
-
-  test.each(['loop', 'git'] as const)(
-    'the %s wrapper of that node is in a loop that goes on: the agent that asked goes on at once, and the question is heard in the next round',
-    async (kind) => {
-      const f = await asked(ASK, (agents) => IN_ROUNDS(agents, 3, kind), say('once more'))
+  test.each([
+    ['its loop', WITH_A_BOX('loop', ['writer'])],
+    ['its git wrapper', WITH_A_BOX('git', ['writer'])],
+    [
+      'its git wrapper in the last round of a loop',
+      (agents: Parameters<typeof IN_ROUNDS>[0]) => IN_ROUNDS(agents, 1),
+    ],
+  ])(
+    '%s has finished: that goes on, the node hears the question, and the agent that asked goes on behind it',
+    async (_, graph) => {
+      const f = await asked(ASK_TWO, graph)
       await f.giveTo('writer')
       await f.answer('continue')
       await f.goOn()
-      await f.sendStaged()
-      await f.goOn()
-      expect(await f.task()).toMatchObject({ status: 'done' })
-      expect(f.turns()).toEqual(['writer', 'asker', 'asker', 'writer', 'asker'])
-      expect((await f.prompts('asker'))[1]).toContain(ASKED)
-      expect((await f.prompts('writer')).at(-1)).toContain(ASKED)
+      expect(await f.task()).toMatchObject({ status: 'awaiting_human' })
+
+      await f.sendAll(['writer', 'asker'])
+      expect(await f.statuses('box')).toEqual(['done', 'done'])
     },
     TURNS_LIMIT,
   )
 
-  test(
-    'the same for a person’s own question',
-    async () => {
-      const f = await asked(ASK, IN_ROUNDS, say('once more'))
+  test.each(['loop', 'git'] as const)(
+    'the %s wrapper of that node has finished in this round of a loop: it hears a person’s question in this round, not in the next one',
+    async (kind) => {
+      const f = await asked(ASK, (agents) => IN_ROUNDS(agents, 3, kind), say('once more'))
       await f.addQuestion('writer', REMARK)
       await f.dispatch(...(await f.unsent(REMARK)))
       await f.goOn()
+      // The agent that asked still waits for its answer.
+      expect(await f.task()).toMatchObject({ status: 'awaiting_human' })
+      expect(f.turns()).toEqual(['writer', 'asker', 'writer'])
+      expect((await f.prompts('writer')).at(-1)).toContain(REMARK)
+
       await f.answer('continue')
       await f.goOn()
       expect(await f.task()).toMatchObject({ status: 'done' })
-      expect(f.turns()).toEqual(['writer', 'asker', 'asker', 'writer', 'asker'])
-      expect((await f.prompts('writer')).at(-1)).toContain(REMARK)
+      expect(f.turns()).toEqual(['writer', 'asker', 'writer', 'asker', 'writer', 'asker'])
     },
     TURNS_LIMIT,
   )
@@ -382,7 +401,7 @@ function cases(provider: ProviderHarness) {
     'the agent that asked waits in an open %s wrapper of its own, in the same loop',
     (kind) => {
       /** `ask` puts a question for the writer on the board. Its wrapper has finished in this round. */
-      async function heardInTheNextRound(
+      async function heardInThisRound(
         ask: (f: Awaited<ReturnType<typeof start>>) => Promise<string>,
       ) {
         const f = await start(
@@ -396,16 +415,18 @@ function cases(provider: ProviderHarness) {
         await f.goOn()
         expect(await f.task()).toMatchObject({ status: 'done' })
         const round = ['writer', 'asker', 'judge']
-        expect(f.turns()).toEqual(['writer', 'asker', 'asker', 'judge', ...round])
+        expect(f.turns()).toEqual(['writer', 'asker', ...round, ...round])
         expect((await f.prompts('asker'))[1]).toContain(ASKED)
-        expect((await f.prompts('writer')).at(-1)).toContain(question)
+        expect((await f.prompts('writer'))[1]).toContain(question)
+        expect(await f.statuses('box')).toEqual(['done', 'done', 'done'])
+        // It stands aside, and goes on in the same run.
         expect(await f.statuses('desk')).toEqual(['done', 'done'])
       }
 
       test(
-        'its question for the node whose wrapper has finished: it goes on at once, and that node hears it in the next round',
+        'its question for the node whose wrapper has finished: that node hears it first, and it goes on behind it',
         async () => {
-          await heardInTheNextRound(async (f) => {
+          await heardInThisRound(async (f) => {
             await f.giveTo('writer')
             await f.answer('continue')
             await f.goOn()
@@ -419,7 +440,7 @@ function cases(provider: ProviderHarness) {
       test(
         'a person’s own question for that node, sent together with the answers: the same',
         async () => {
-          await heardInTheNextRound(async (f) => {
+          await heardInThisRound(async (f) => {
             await f.addQuestion('writer', REMARK)
             await f.answerOnTheBoard()
             return REMARK
@@ -431,7 +452,7 @@ function cases(provider: ProviderHarness) {
   )
 
   test.each(['loop', 'git'] as const)(
-    'a person asks both, and sends it together: the asker does not wait for the node in the finished %s wrapper then either',
+    'a person asks both, and sends it together: the asker waits for the node in the finished %s wrapper',
     async (kind) => {
       const f = await asked(ASK, (agents) => IN_ROUNDS(agents, 3, kind), WHILE(DONE))
       await f.answer('continue')
@@ -442,31 +463,35 @@ function cases(provider: ProviderHarness) {
       await f.dispatch(...(await f.unsent()))
       await f.goOn()
       expect(await f.task()).toMatchObject({ status: 'done' })
-      // The asker is content once more, so there is no next round, and the writer never hears its own.
-      expect(f.turns()).toEqual(['writer', 'asker', 'asker', 'asker'])
+      expect(f.turns()).toEqual(['writer', 'asker', 'asker', 'writer', 'asker'])
+      expect((await f.prompts('writer')).at(-1)).toContain(REMARK)
       expect((await f.prompts('asker')).at(-1)).toContain(CHECK_AGAIN)
     },
     TURNS_LIMIT,
   )
 
-  test(
-    'the loop goes round again before a person’s question is sent: the task stops there, and the node hears it there',
-    async () => {
-      const f = await asked(ASK, IN_ROUNDS, WHILE(say('once more')))
+  test.each([
+    ['would go round again', say('once more')],
+    ['would end', DONE],
+  ])(
+    'a person’s question for a node whose wrapper has finished is not sent yet when the loop around it %s: it stops in this round',
+    async (_, saysMeanwhile) => {
+      const f = await asked(ASK, IN_ROUNDS, WHILE(saysMeanwhile))
       await f.answer('continue')
       await f.duringTurn(3, () => f.addQuestion('writer', REMARK))
       expect(await f.task()).toMatchObject({ status: 'awaiting_human' })
       expect(f.turns()).toEqual(['writer', 'asker', 'asker'])
+      expect(await f.statuses('rounds')).toEqual(['awaiting_human'])
 
       await sendToTheWriter(f, 'asker')
-      expect(await f.statuses('writer')).toEqual(['done', 'done'])
       expect(await f.statuses('box')).toEqual(['done', 'done'])
+      expect(await f.statuses('rounds')).toEqual(['done'])
     },
     TURNS_LIMIT,
   )
 
   test(
-    'the same in the middle of a round, for a node that is not reached yet in it',
+    'the loop goes round again before a person’s question is sent, for a node that is not reached yet in the new round: the node hears it there',
     async () => {
       const f = await start(
         { planner: [DONE, WHILE(DONE)], writer: [DONE], asker: [ASK, say('once more'), DONE] },
@@ -486,7 +511,7 @@ function cases(provider: ProviderHarness) {
   )
 
   test(
-    'the wrapper starts over behind another node before the question is sent: the same',
+    'a finished wrapper starts over behind another node before the question is sent: the same',
     async () => {
       const f = await start(
         { planner: [DONE, WHILE(DONE)], writer: [DONE], asker: [ASK, DONE] },
@@ -509,15 +534,18 @@ function cases(provider: ProviderHarness) {
   )
 
   test(
-    'a question for the node before that wrapper makes it start over: then the node in it can get one as well',
+    'a node whose branch was not taken gets no question, unless something before it runs again and takes the branch',
     async () => {
+      const NOT_TAKEN: Step = { output: { 'out" active="false': 'not needed' } }
       const f = await start(
-        { planner: [DONE], writer: [DONE], asker: [ASK, DONE] },
+        { planner: [NOT_TAKEN, DONE], writer: [DONE], asker: [ASK, DONE] },
         ['out'],
-        (agents) => ({ snapshot: PLANNED(agents) }),
+        (agents) => ({ snapshot: BRANCHED(agents) }),
+        { planner: { branchPorts: ['out'] } },
       )
+      expect(await f.statuses('writer')).toEqual(['skipped'])
       await expect(f.addQuestion('writer', REMARK)).rejects.toMatchObject(WILL_NOT_RERUN)
-      // What only the planner was asked goes away with the question, so nothing would start the wrapper then.
+      // What only the planner was asked goes away with the question, so nothing would run the planner again then.
       await f.giveTo('planner')
       await expect(f.giveTo('writer')).rejects.toMatchObject(WILL_NOT_RERUN)
       await f.giveTo('asker')
@@ -528,11 +556,36 @@ function cases(provider: ProviderHarness) {
       await f.dispatch(...(await f.unsent()))
       await f.goOn()
       expect(await f.task()).toMatchObject({ status: 'done' })
-      const once = ['planner', 'writer', 'asker']
-      expect(f.turns()).toEqual([...once, ...once])
+      expect(f.turns()).toEqual(['planner', 'asker', 'planner', 'writer', 'asker'])
       expect((await f.prompts('planner')).at(-1)).toContain(PLAN_AGAIN)
       expect((await f.prompts('writer')).at(-1)).toContain(REMARK)
       expect((await f.prompts('asker')).at(-1)).toContain(ASKED)
+    },
+    TURNS_LIMIT,
+  )
+
+  // Such a question was taken until 2026-12-30: the planner heard its own, the loop did not start, and nobody the other one.
+  test(
+    'a loop has used up its rounds: the node in it gets no question, also when the one before the loop has one and runs again',
+    async () => {
+      const f = await start(
+        { planner: [DONE], writer: [say('not yet')], asker: [DONE] },
+        ['out'],
+        (agents) => ({ snapshot: PLANNED(agents, 'loop') }),
+      )
+      const usedUp = { status: 'failed', errorMessage: 'wrapper-loop-exhausted' }
+      expect(await f.task()).toMatchObject(usedUp)
+      await f.addQuestion('planner', PLAN_AGAIN)
+      await expect(f.addQuestion('writer', REMARK)).rejects.toMatchObject(WILL_NOT_RERUN)
+      await f.goOn()
+      expect(await f.task()).toMatchObject({ status: 'awaiting_human' })
+
+      await f.dispatch(...(await f.unsent()))
+      await f.goOn()
+      expect(await f.task()).toMatchObject(usedUp)
+      expect(f.turns()).toEqual(['planner', 'writer', 'writer', 'writer', 'planner'])
+      expect((await f.prompts('planner')).at(-1)).toContain(PLAN_AGAIN)
+      expect(await f.statuses('box')).toEqual(['exhausted'])
     },
     TURNS_LIMIT,
   )
@@ -558,26 +611,47 @@ function cases(provider: ProviderHarness) {
   )
 
   test.each(['loop', 'git'] as const)(
-    'the agent that asked is in an open %s wrapper: the node before the wrapper does not get its question',
+    'the agent that asked is in an open %s wrapper: that stands aside for the node before it, and goes on in the same run',
     async (kind) => {
       const f = await asked(ASK_TWO, WITH_A_BOX(kind, ['asker']))
-      await expect(f.giveTo('writer')).rejects.toMatchObject(OPEN_WRAPPER)
+      await f.giveTo('writer')
+      await f.answer('continue')
+      await f.goOn()
+      expect(await f.task()).toMatchObject({ status: 'awaiting_human' })
 
-      await f.answerAndFinish()
+      await f.sendAll(['writer', 'asker'])
+      expect(await f.statuses('box')).toEqual(['done'])
     },
     TURNS_LIMIT,
   )
 
   test(
-    'nor is a person’s own question for that node sent together with the answers: the agent inside can take both',
+    'a person’s own question for that node, sent together with the answers: the same',
     async () => {
       const f = await asked(ASK, WITH_A_BOX('loop', ['asker']))
       await f.addQuestion('writer', REMARK)
       await f.answerOnTheBoard()
-      await expect(f.dispatch(...(await f.unsent()))).rejects.toMatchObject(OPEN_WRAPPER)
+      await sendToTheWriter(f, 'asker')
+      expect((await f.prompts('asker')).at(-1)).toContain(ASKED)
+      expect(await f.statuses('box')).toEqual(['done'])
+    },
+    TURNS_LIMIT,
+  )
 
+  test(
+    'the agent inside takes such a question over: it gets a turn for its answers, and one for the question',
+    async () => {
+      const f = await asked(ASK, WITH_A_BOX('loop', ['asker']))
+      await f.addQuestion('writer', REMARK)
+      await f.answerOnTheBoard()
       await f.giveTo('asker', REMARK)
-      await sendBothToTheAsker(f)
+      await f.dispatch(...(await f.unsent()))
+      await f.goOn()
+      expect(await f.task()).toMatchObject({ status: 'done' })
+      expect(f.turns()).toEqual(['writer', 'asker', 'asker', 'asker'])
+      const told = (await f.prompts('asker')).slice(1).join('\n')
+      expect(told).toContain(ASKED)
+      expect(told).toContain(REMARK)
     },
     TURNS_LIMIT,
   )
@@ -608,7 +682,7 @@ function cases(provider: ProviderHarness) {
 describeEachProvider('a question given to another node', cases)
 
 describeEachProvider(
-  'the wrapper of a node has finished, and somebody can still start it; and where the rerun waits then',
+  'a node will not run again by itself, and somebody can still start what comes before it; and where the rerun waits then',
   (harness) => {
     const NAMES = { planner: 'planner', writer: 'writer', asker: 'asker' }
 
@@ -674,33 +748,49 @@ describeEachProvider(
       }
     }
 
-    /** planner → box { writer } → asker → review, the review waiting. */
-    async function seed(review: {
-      readonly shows?: 'asker' | 'writer'
+    interface Seed {
+      readonly shows?: 'helper' | 'writer'
       readonly sendsBackTo?: Readonly<Record<string, readonly string[]>>
       readonly status?: NodeRunStatus
       readonly stored?: 'today' | 'as it is'
-    }) {
-      const shown = review.shows ?? 'asker'
-      // What the writer hands over leaves its wrapper only when that is a loop.
-      const flat = PLANNED(NAMES, shown === 'writer' ? 'loop' : 'git')
+    }
+
+    /** planner → box { writer } → asker, and helper beside them. A review of one of them waits. */
+    async function seeded(review: Seed) {
+      const flat = PLANNED(NAMES, 'loop')
       const snapshot = {
         ...flat,
         nodes: [
           ...flat.nodes,
+          agentNode('helper', { helper: 'helper' }),
           { id: 'review', kind: 'review', title: 'Look', ...review.sendsBackTo } as WorkflowNode,
         ],
-        edges: [...flat.edges, edge('e9', [shown, 'out'], ['review', REVIEW_INPUT_PORT_NAME])],
+        edges: [
+          ...flat.edges,
+          edge('e9', [review.shows ?? 'helper', 'out'], ['review', REVIEW_INPUT_PORT_NAME]),
+        ],
       }
       const f = await waiting(snapshot, 'awaiting_review', review.stored)
       await f.run('planner', 'done')
-      await f.run('writer', 'done', { containerRunId: await f.run('box', 'done') })
-      await f.run('asker', 'done')
+      await f.run('helper', 'done')
       const reviewRun = await f.run('review', review.status ?? 'awaiting_review')
       return {
         ...f,
         approve: () => patchNodeRunFixture(harness.db, { id: reviewRun }, { status: 'done' }),
       }
+    }
+    /** The loop has used up its rounds. */
+    async function seed(review: Seed) {
+      const f = await seeded(review)
+      await f.run('writer', 'done', { containerRunId: await f.run('box', 'exhausted') })
+      return f
+    }
+    /** The loop has finished, and the branch of the asker was not taken. */
+    async function seedNotTaken(review: Seed) {
+      const f = await seeded(review)
+      await f.run('writer', 'done', { containerRunId: await f.run('box', 'done') })
+      await f.run('asker', 'skipped')
+      return f
     }
 
     test('a loop around it goes on with another round, but not after its last one', async () => {
@@ -709,8 +799,9 @@ describeEachProvider(
         const rounds = await f.loop('rounds', last)
         for (let iteration = 0; iteration <= last; iteration++) {
           const place = { containerRunId: rounds, iteration }
-          const box = await f.run('box', 'done', place)
-          await f.run('writer', 'done', { containerRunId: box, iteration })
+          // The writer's branch was not taken in any of them.
+          const containerRunId = await f.run('box', 'done', place)
+          await f.run('writer', 'skipped', { containerRunId, iteration })
           await f.run('asker', iteration < last ? 'done' : 'awaiting_human', place)
         }
         return f
@@ -722,30 +813,44 @@ describeEachProvider(
       await expect(third.ask('writer')).rejects.toMatchObject(WILL_NOT_RERUN)
     })
 
-    test.each([
-      ['a review shows what the node in the wrapper wrote', { shows: 'writer' }],
-      ['the same in a task of an older version', { shows: 'writer', stored: 'as it is' }],
-      ['a review can reject to the wrapper', { sendsBackTo: { rerunnableOnReject: ['box'] } }],
-      [
-        'a review can ask the wrapper for changes',
-        { sendsBackTo: { rerunnableOnIterate: ['box'] } },
-      ],
-      [
-        'a review can reject to a node before it',
-        { sendsBackTo: { rerunnableOnReject: ['planner'] } },
-      ],
-    ] as const)('%s: the node gets its question', async (_, review) => {
+    test.each<[string, Seed]>([
+      ['a review can reject to the loop', { sendsBackTo: { rerunnableOnReject: ['box'] } }],
+      ['a review can ask the loop for changes', { sendsBackTo: { rerunnableOnIterate: ['box'] } }],
+    ])('%s: the node in a used-up loop gets its question', async (_, review) => {
       const f = await seed(review)
       await f.ask('writer')
       expect(await f.targets()).toEqual(['writer'])
     })
 
-    test.each([
-      ['the review only goes back behind the wrapper', {}],
-      ['the review is over', { status: 'done', sendsBackTo: { rerunnableOnReject: ['box'] } }],
-    ] as const)('%s: refused', async (_, review) => {
-      const f = await seed(review)
+    // Nothing starts the loop again for it.
+    test('a review can only reject to a node before the used-up loop: the node in there gets none', async () => {
+      const f = await seed({ sendsBackTo: { rerunnableOnReject: ['planner'] } })
       await expect(f.ask('writer')).rejects.toMatchObject(WILL_NOT_RERUN)
+    })
+
+    test.each<[string, Seed]>([
+      [
+        'a review can reject to a node before it',
+        { sendsBackTo: { rerunnableOnReject: ['planner'] } },
+      ],
+      ['a review shows what comes out of the loop before it', { shows: 'writer' }],
+      ['the same in a task of an older version', { shows: 'writer', stored: 'as it is' }],
+    ])('%s: a node whose branch was not taken gets its question', async (_, review) => {
+      const f = await seedNotTaken(review)
+      await f.ask('asker')
+      expect(await f.targets()).toEqual(['asker'])
+    })
+
+    test.each<[string, Seed]>([
+      ['the review only goes back to a node beside them', {}],
+      ['the review is over', { status: 'done', sendsBackTo: { rerunnableOnReject: ['planner'] } }],
+    ])('%s: both are refused', async (_, review) => {
+      await expect((await seed(review)).ask('writer')).rejects.toMatchObject(WILL_NOT_RERUN)
+      const notTaken = await seedNotTaken(review)
+      await expect(notTaken.ask('asker')).rejects.toMatchObject(WILL_NOT_RERUN)
+      // The loop has finished, and goes on for the writer.
+      await notTaken.ask('writer')
+      expect(await notTaken.targets()).toEqual(['writer'])
     })
 
     test('taken while a review could still send the task back, it can be sent after that has approved', async () => {
@@ -806,27 +911,27 @@ describeEachProvider(
       expect(await f.targets()).toEqual(['asker'])
     })
 
-    test('a question that is still to be sent to the node before the wrapper counts, but not where it was before it is moved', async () => {
-      const f = await seed({})
+    test('a question that is still to be sent to the node before it counts, but not where it was before it is moved', async () => {
+      const f = await seedNotTaken({})
       const first = await f.ask('planner', PLAN_AGAIN)
-      await expect(f.move(first, 'writer')).rejects.toMatchObject(WILL_NOT_RERUN)
-      const second = await f.ask('writer')
+      await expect(f.move(first, 'asker')).rejects.toMatchObject(WILL_NOT_RERUN)
+      const second = await f.ask('asker')
+      await f.move(second, 'helper')
       await f.move(second, 'asker')
-      await f.move(second, 'writer')
-      await f.move(first, 'asker')
-      await expect(f.ask('writer', 'Again.')).rejects.toMatchObject(WILL_NOT_RERUN)
-      expect((await f.targets()).sort()).toEqual(['asker', 'writer'])
+      await f.move(first, 'helper')
+      await expect(f.ask('asker', 'Again.')).rejects.toMatchObject(WILL_NOT_RERUN)
+      expect((await f.targets()).sort()).toEqual(['asker', 'helper'])
     })
 
     test.each([
       ['sent', { dispatchedAt: 1 }],
       ['confirmed', { confirmation: 'confirmed' }],
     ] as const)('one that was %s counts no more', async (_, state) => {
-      const f = await seed({})
+      const f = await seedNotTaken({})
       const first = await f.ask('planner', PLAN_AGAIN)
       const { taskQuestions } = tablesOf(harness.db)
       await harness.db.update(taskQuestions).set(state).where(eq(taskQuestions.id, first))
-      await expect(f.ask('writer')).rejects.toMatchObject(WILL_NOT_RERUN)
+      await expect(f.ask('asker')).rejects.toMatchObject(WILL_NOT_RERUN)
     })
   },
 )

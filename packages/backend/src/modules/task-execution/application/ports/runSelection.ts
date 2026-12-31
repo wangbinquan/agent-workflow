@@ -105,6 +105,8 @@ export interface ShardRequest {
 
 export interface WrapperSlotRef {
   readonly wrapperRunId: string
+  /** Runs of the fan-out: only what these have started counts. Without it all that was started in the round does. */
+  readonly generations?: readonly string[]
   readonly iteration: number
   /** 调用方给出今天实际参与聚合的 source/shard；不能从历史行猜当前拓扑。 */
   readonly shards: readonly ShardRequest[]

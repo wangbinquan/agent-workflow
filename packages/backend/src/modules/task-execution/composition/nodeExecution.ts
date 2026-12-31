@@ -50,6 +50,7 @@ export interface OneNodeArgs {
   containerRunId: string | null
   iteration: number
   log: Logger
+  handOver?: true
 }
 
 function buildGateway(
@@ -105,6 +106,7 @@ export function executeNode(
     containerRunId: args.containerRunId,
     iteration: args.iteration,
     execution: { ...(state.opts.signal === undefined ? {} : { signal: state.opts.signal }) },
+    ...(args.handOver === undefined ? {} : { handOver: args.handOver }),
   })
 }
 

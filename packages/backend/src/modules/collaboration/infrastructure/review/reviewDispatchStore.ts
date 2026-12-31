@@ -66,12 +66,10 @@ export function createReviewDispatchReads(
     sourcePort(sourceRunId, portName) {
       return taskExecutionParticipants.createNodeOutputQueries(db).readPort(sourceRunId, portName)
     },
-    reviewRuns({ taskId, nodeId, iteration }) {
-      return taskExecutionParticipants.createNodeRunQueries(db).list({
-        taskId: taskId,
-        nodeId: nodeId,
-        iteration: iteration,
-      })
+    reviewRuns({ taskId, nodeId, containerRunId, iteration }) {
+      return taskExecutionParticipants
+        .createNodeRunQueries(db)
+        .list({ taskId, nodeId, containerRunId, iteration })
     },
     consumed(nodeRunId) {
       return taskExecutionParticipants.createRunSelectionReader(db).consumed(nodeRunId)
@@ -88,15 +86,10 @@ export function createReviewDispatchReads(
           ),
         )
     },
-    priorRunIds({ taskId, nodeId, iteration }) {
-      return taskExecutionParticipants.createNodeRunQueries(db).listFields(
-        {
-          taskId: taskId,
-          nodeId: nodeId,
-          iteration: iteration,
-        },
-        ['id'],
-      )
+    priorRunIds({ taskId, nodeId, containerRunId, iteration }) {
+      return taskExecutionParticipants
+        .createNodeRunQueries(db)
+        .listFields({ taskId, nodeId, containerRunId, iteration }, ['id'])
     },
     priorRoundDocuments(reviewNodeId, reviewNodeRunIds) {
       const { docVersions } = tablesOf(db)

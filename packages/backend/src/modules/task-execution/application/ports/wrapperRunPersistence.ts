@@ -10,6 +10,7 @@ export interface ResumableWrapperRunSnapshot {
 }
 
 export interface WrapperRunPersistence {
+  /** The newest run in the place, when a wrapper can take it up: an open one, or `isTakenUpAfterFailure`. */
   findResumable(input: {
     readonly taskId: string
     readonly nodeId: string

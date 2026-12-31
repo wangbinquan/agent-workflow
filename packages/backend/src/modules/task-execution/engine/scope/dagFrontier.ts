@@ -2,7 +2,7 @@
 // RFC-409: moved verbatim from composition/dagFrontier.ts into the scope interpreter layer.
 
 import type { MergeStateOrNull, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
-import { isMergeStateSettled } from '@agent-workflow/shared'
+import { buildWorkflowScopeParentMap, isMergeStateSettled } from '@agent-workflow/shared'
 import {
   areTransitiveUpstreamsCompleted,
   buildFreshestSettledPerNode,
@@ -12,6 +12,10 @@ import {
 import { createRunHistorySnapshot } from '../../application/runHistory'
 import { decodeConsumedEdges } from '../../domain/consumedInputs'
 import type { Frame } from '../../application/ports/runSelection'
+import { runsByPlace, type RunsByPlace } from '../../domain/runsByPlace'
+import { holdsWork, wrappersInTheWay } from '../../domain/steppingAside'
+import { unfinishedBodyRun } from '../../domain/wrapperBody'
+import { wrapperInnerDescendants } from '../../domain/wrapperGraph'
 import {
   isDispatchable,
   isReviewSupersededRow,
@@ -24,6 +28,12 @@ export interface Frontier {
   completed: Set<string>
   /** transitive upstreams completed ∧ isDispatchable ∧ ∉ inFlight ∧ ∉ dispatchedThisInvocation. */
   ready: string[]
+  /**
+   * Open wrappers (node id → its run) that bring back what they have before a node in front of them runs, which would be in
+   * `ready` otherwise and waits (`domain/steppingAside.ts`); or before they go on themselves, when what they read has run
+   * again.
+   */
+  stepsAside: Map<string, string>
   /**
    * RFC-092 (audit S-1): for every `ready` node whose latest row is `pending`,
    * that row's id. The caller records these into its per-invocation
@@ -60,26 +70,6 @@ export interface Frontier {
 }
 
 /**
- * @param rows                     all node_runs for the task (filtered inside)
- * @param openClarifyNodeIds       clarify / clarify-cross-agent node ids with an
- *   UNANSWERED session (N6 positive evidence — caller queries clarify_sessions /
- *   cross_clarify_sessions). A no-row clarify leaf only settles when NOT here,
- *   closing the "agent done, createClarifyRound(kind='self') not yet written" window.
- * @param dispatchedThisInvocation nodes already dispatched this runScope call
- *   (N3 — recovers the old remaining.delete per-invocation dedup; pure status
- *   read can't tell "already-dispatched parked wrapper" from "fresh resume").
- * @param openClarifyNodeIds       clarify / cross-clarify NODE ids with an open
- *   session (N6 — see loadOpenClarify).
- * @param askingRunIds             node_run ids of asking agent / questioner runs
- *   with an open clarify session. Their `done` row is a clarify park, NOT a
- *   completion: excluded from `completed` and bucketed awaitingHuman until the
- *   answer mints a rerun (S12). See loadOpenClarify.
- * @param dispatchedPendingRowIds  pending row ids already released through the
- *   RFC-092 pending-anchor bypass this invocation (caller records
- *   `Frontier.pendingAnchors` of every dispatch). Bounds the bypass to one
- *   release per row — see Frontier.pendingAnchors.
- */
-/**
  * RFC-306 (design-gate P1#7) — the upstream run that makes a stale skip stale.
  *
  * Returns the freshest settled run id among this node's structural upstreams
@@ -110,13 +100,97 @@ async function freshestUpstreamEvidenceId(
  *  those columns instead of dragging prompt_text / iso JSON along. */
 export type FrontierRunRow = NodeRunRow
 
+interface CurrentRuns {
+  currentInFrame(
+    taskId: string,
+    frame: Frame,
+  ): Promise<ReadonlyMap<string, { readonly id: string }>>
+}
+
+/** Each node's newest run in one round of the wrapper run around it, in the order in which the nodes have run there. */
+export async function latestRunPerNode(
+  selection: CurrentRuns,
+  taskId: string,
+  rows: ReadonlyArray<FrontierRunRow>,
+  scopeIds: ReadonlySet<string>,
+  frame: Frame,
+  runs: RunsByPlace<FrontierRunRow> = runsByPlace(rows),
+): Promise<ReadonlyMap<string, FrontierRunRow>> {
+  const current = await selection.currentInFrame(taskId, frame)
+  const latestPerNode = new Map<string, FrontierRunRow>()
+  for (const row of rows) {
+    if (
+      !scopeIds.has(row.nodeId) ||
+      latestPerNode.has(row.nodeId) ||
+      row.parentNodeRunId !== null ||
+      (row.containerRunId ?? null) !== frame.containerRunId ||
+      row.iteration !== frame.iteration
+    )
+      continue
+    const selectedId = current.get(row.nodeId)?.id
+    if (selectedId === undefined) continue
+    // The selection is read after the rows: a run that has come in between is not among them.
+    const latest = runs.byId(selectedId) ?? runs.newestAt(row)
+    if (latest !== undefined) latestPerNode.set(row.nodeId, latest)
+  }
+  return latestPerNode
+}
+
+/**
+ * The settled runs that a node here can have read: those of its own round, and those around each wrapper that it is in.
+ * What is around a wrapper only changes while the wrapper stands aside, or when it has finished and goes on later. What
+ * its body has read there and was run again since is out of date like anything else.
+ */
+async function freshestVisible(
+  rows: ReadonlyArray<FrontierRunRow>,
+  runs: RunsByPlace<FrontierRunRow>,
+  definition: WorkflowDefinition,
+  scopeIds: ReadonlySet<string>,
+  frame: Frame,
+): Promise<ReadonlyMap<string, FrontierRunRow>> {
+  const visible = new Map(await buildFreshestSettledPerNode(rows, scopeIds, frame, runs))
+  const parents = buildWorkflowScopeParentMap(definition)
+  for (let at = frame.containerRunId; at !== null; ) {
+    const around = runs.byId(at)
+    if (around === undefined) break
+    // Not the wrapper itself: a run of it that has ended says nothing about what is in the body of the one at work.
+    const beside = new Set(
+      definition.nodes
+        .map(({ id }) => id)
+        .filter((id) => id !== around.nodeId && parents.get(id) === parents.get(around.nodeId)),
+    )
+    for (const [id, run] of await buildFreshestSettledPerNode(rows, beside, around, runs))
+      if (!visible.has(id)) visible.set(id, run)
+    at = around.containerRunId
+  }
+  return visible
+}
+
+/**
+ * @param rows                     all node_runs for the task (filtered inside)
+ * @param openClarifyNodeIds       clarify / clarify-cross-agent node ids with an
+ *   UNANSWERED session (N6 positive evidence — caller queries clarify_sessions /
+ *   cross_clarify_sessions). A no-row clarify leaf only settles when NOT here,
+ *   closing the "agent done, createClarifyRound(kind='self') not yet written" window.
+ * @param dispatchedThisInvocation nodes already dispatched this runScope call
+ *   (N3 — recovers the old remaining.delete per-invocation dedup; pure status
+ *   read can't tell "already-dispatched parked wrapper" from "fresh resume").
+ * @param openClarifyNodeIds       clarify / cross-clarify NODE ids with an open
+ *   session (N6 — see loadOpenClarify).
+ * @param askingRunIds             node_run ids of asking agent / questioner runs
+ *   with an open clarify session. Their `done` row is a clarify park, NOT a
+ *   completion: excluded from `completed` and bucketed awaitingHuman until the
+ *   answer mints a rerun (S12). See loadOpenClarify.
+ * @param dispatchedPendingRowIds  pending row ids already released through the
+ *   RFC-092 pending-anchor bypass this invocation (caller records
+ *   `Frontier.pendingAnchors` of every dispatch). Bounds the bypass to one
+ *   release per row — see Frontier.pendingAnchors.
+ * @param stayedInTheWay           wrappers that were to step aside in this
+ *   invocation and could not: they are not asked again, and what is in front of
+ *   them keeps waiting (Frontier.stepsAside).
+ */
 export async function deriveFrontier(
-  selection: {
-    currentInFrame(
-      taskId: string,
-      frame: Frame,
-    ): Promise<ReadonlyMap<string, { readonly id: string }>>
-  },
+  selection: CurrentRuns,
   taskId: string,
   rows: ReadonlyArray<FrontierRunRow>,
   definition: WorkflowDefinition,
@@ -139,39 +213,12 @@ export async function deriveFrontier(
   // and parked awaiting_human until batch-dispatch mints its rerun. Empty for
   // every non-deferred task → byte-for-byte today's frontier (golden-lock).
   deferredHandlerNodeIds: ReadonlySet<string> = new Set(),
+  stayedInTheWay: ReadonlySet<string> = new Set(),
 ): Promise<Frontier> {
-  const current = await selection.currentInFrame(taskId, frame)
-  const latestPerNode = new Map<string, FrontierRunRow>()
-  for (const nodeId of new Set(
-    rows
-      .filter(
-        (row) =>
-          scopeIds.has(row.nodeId) &&
-          row.parentNodeRunId === null &&
-          (row.containerRunId ?? null) === frame.containerRunId &&
-          row.iteration === frame.iteration,
-      )
-      .map((row) => row.nodeId),
-  )) {
-    const selectedId = current.get(nodeId)?.id
-    const row =
-      selectedId === undefined
-        ? undefined
-        : (rows.find((row) => row.id === selectedId) ??
-          rows
-            .filter(
-              (row) =>
-                row.nodeId === nodeId &&
-                row.parentNodeRunId === null &&
-                row.containerRunId === frame.containerRunId &&
-                row.iteration === frame.iteration,
-            )
-            .reduce<
-              FrontierRunRow | undefined
-            >((latest, row) => (latest === undefined || row.seq > latest.seq ? row : latest), undefined))
-    if (row !== undefined) latestPerNode.set(nodeId, row)
-  }
-  const freshestSettled = await buildFreshestSettledPerNode(rows, scopeIds, frame)
+  // Sorted once: what follows asks for every wrapper of the scope which runs are where.
+  const runs = runsByPlace(rows)
+  const latestPerNode = await latestRunPerNode(selection, taskId, rows, scopeIds, frame, runs)
+  const freshestSettled = await freshestVisible(rows, runs, definition, scopeIds, frame)
 
   // Pass 1 — done∧fresh (old seed口径) + exhausted (loop-max true terminal,
   // HIGH-2). An asking agent's `done` run with an OPEN clarify session is NOT a
@@ -179,6 +226,10 @@ export async function deriveFrontier(
   // here, bucketed awaitingHuman below (S12: matches the old batch model keeping
   // the asking agent out of `completed` via runOneNode's awaiting_human return).
   const completed = new Set<string>()
+  // A wrapper that had finished, by the run in its body that is still to end: it goes on, and what is behind it waits.
+  const goesOn = new Map<string, FrontierRunRow>()
+  // A wrapper that had finished, and a question for a node in it is not sent yet: it waits, as that node would.
+  const holdsUnsent = new Set<string>()
   const exhausted: string[] = []
   for (const [nodeId, r] of latestPerNode) {
     if (askingRunIds.has(r.id)) continue
@@ -201,7 +252,16 @@ export async function deriveFrontier(
       // 'abandoned') are gated out; null/'merged' pass (legacy golden-lock).
       isMergeStateSettled(r.mergeState)
     ) {
-      completed.add(nodeId)
+      const unfinished = unfinishedBodyRun(r, runs, definition)
+      if (unfinished !== null) goesOn.set(nodeId, unfinished)
+      else if (
+        deferredHandlerNodeIds.size > 0 &&
+        [...wrapperInnerDescendants(nodeId, definition)].some((id) =>
+          deferredHandlerNodeIds.has(id),
+        )
+      )
+        holdsUnsent.add(nodeId)
+      else completed.add(nodeId)
     }
     // RFC-306: a fresh `skipped` row completes its node. The node did not run —
     // by design — and holding the scope open for it would turn every closed
@@ -243,12 +303,23 @@ export async function deriveFrontier(
     }
   }
 
+  // A question that a run of an earlier wrapper generation asked parks nothing in this one.
+  const openHere =
+    askingRunIds.size === 0 ||
+    rows.some(
+      (row) =>
+        askingRunIds.has(row.id) &&
+        (row.containerRunId ?? null) === frame.containerRunId &&
+        row.iteration === frame.iteration,
+    )
+
   const awaitingReview: string[] = []
   const awaitingHuman: string[] = []
   const failed: string[] = []
   const blocked: Array<{ nodeId: string; status: string; reason: string }> = []
   const ready: string[] = []
   const pendingAnchors = new Map<string, string>()
+  const inTheirOwnWay = new Set<string>()
   let remainingCount = 0
   for (const n of scopeNodes) {
     if (completed.has(n.id)) continue
@@ -258,7 +329,7 @@ export async function deriveFrontier(
     // done draft is not (re-)dispatchable here — dispatchTaskQuestions stamps
     // trigger_run_id + mints the pending rerun, which the next tick picks up once
     // this node leaves the deferred set.
-    if (deferredHandlerNodeIds.has(n.id)) {
+    if (deferredHandlerNodeIds.has(n.id) || holdsUnsent.has(n.id)) {
       awaitingHuman.push(n.id)
       continue
     }
@@ -312,12 +383,12 @@ export async function deriveFrontier(
       latest !== undefined &&
       (latest.status === 'awaiting_human' || latest.status === 'awaiting_review') &&
       WRAPPER_KINDS.has(n.kind)
-        ? await wrapperRevivalEvidence(latest, rows, definition)
+        ? await wrapperRevivalEvidence(latest, rows, definition, runs)
         : null
     const wrapperAnchorReleasable =
       wrapperEvidence !== null &&
       !dispatchedPendingRowIds.has(wrapperEvidence.rowId) &&
-      !openAskingNodeIds.has(wrapperEvidence.nodeId)
+      (wrapperEvidence.retried === true || !openAskingNodeIds.has(wrapperEvidence.nodeId))
     // RFC-306 (design-gate P1#7) — a STALE skip gets the same one-shot release.
     //
     // Without it: `N` is skipped early in an invocation; later in the SAME
@@ -332,6 +403,8 @@ export async function deriveFrontier(
     // (layer ① of the RFC-092 no-busy-loop argument): the same upstream row can
     // release this node at most once per invocation, and a further release needs
     // a genuinely newer upstream run.
+    const goesOnFor = goesOn.get(n.id)
+    const goesOnReleasable = goesOnFor !== undefined && !dispatchedPendingRowIds.has(goesOnFor.id)
     const staleSkipEvidenceId =
       latest !== undefined &&
       latest.status === 'skipped' &&
@@ -348,20 +421,32 @@ export async function deriveFrontier(
     // session is already open / imminent is NOT dispatched — the park row is
     // about to be minted by collaboration; visiting it now would settle it
     // idle (`skipped`) against a question that is being asked.
-    const clarifyWindowOpen = latest === undefined && openClarifyNodeIds.has(n.id)
+    const clarifyWindowOpen = latest === undefined && openHere && openClarifyNodeIds.has(n.id)
+    // What an open wrapper reads has run again, and its folder lacks what that has changed: it is in its own way.
+    const isInItsOwnWay =
+      latest !== undefined &&
+      WRAPPER_KINDS.has(n.kind) &&
+      holdsWork(latest) &&
+      !(await isNodeRunFresh(latest, freshestSettled))
     const dispatchable =
       !clarifyWindowOpen &&
+      !(isInItsOwnWay && stayedInTheWay.has(n.id)) &&
       areTransitiveUpstreamsCompleted(n.id, upstreamsOf, completed) &&
       !inFlight.has(n.id) &&
       (pendingAnchorReleasable ||
         wrapperAnchorReleasable ||
         staleSkipReleasable ||
+        goesOnReleasable ||
         !dispatchedThisInvocation.has(n.id)) &&
-      (await isDispatchable(latest, n.kind, freshestSettled, rows, definition))
+      (goesOnFor !== undefined ||
+        (await isDispatchable(latest, n.kind, freshestSettled, rows, definition, runs)))
     if (dispatchable) {
       ready.push(n.id)
+      if (isInItsOwnWay) inTheirOwnWay.add(n.id)
       if (latest !== undefined && latest.status === 'pending') {
         pendingAnchors.set(n.id, latest.id)
+      } else if (goesOnFor !== undefined) {
+        pendingAnchors.set(n.id, goesOnFor.id)
       } else if (staleSkipEvidenceId !== null) {
         // Record the evidence on EVERY ready pass (same reasoning as the wrapper
         // anchor below): a re-skip against the same upstream generation must not
@@ -503,9 +588,25 @@ export async function deriveFrontier(
       }
     }
   }
+  // What an open wrapper has changed is not there yet for a node in front of it, and that node needs the complete code.
+  const inTheWay = wrappersInTheWay(latestPerNode, definition, inFlight)
+  const stepsAside = new Map<string, string>()
+  const starts = ready.filter((nodeId) => {
+    const waitsFor = inTheWay.filter(
+      ({ nodeId: wrapperId, before }) =>
+        before.has(nodeId) || (wrapperId === nodeId && inTheirOwnWay.has(nodeId)),
+    )
+    if (waitsFor.length === 0) return true
+    pendingAnchors.delete(nodeId)
+    for (const wrapper of waitsFor)
+      if (wrapper.because === 'holds-work' && !stayedInTheWay.has(wrapper.nodeId))
+        stepsAside.set(wrapper.nodeId, wrapper.run.id)
+    return false
+  })
   return {
     completed,
-    ready,
+    ready: starts,
+    stepsAside,
     pendingAnchors,
     awaitingReview,
     awaitingHuman,

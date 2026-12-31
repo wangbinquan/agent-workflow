@@ -96,6 +96,17 @@ describe('RFC-210 git_diff submodule path expansion', () => {
     expect(changed).not.toContain('vendor/b.txt') // untouched
   }, 120_000)
 
+  // RFC-751: as outside of submodules (wrapper-git-list-path.test.ts).
+  test('a file renamed in the submodule counts with both names', async () => {
+    const { parent, baseline } = await parentWithSubmodule()
+    const vendor = join(parent, 'vendor')
+    await runGit(vendor, ['mv', 'a.txt', 'z.txt'])
+    await commitIn(vendor, 'node renamed a file')
+
+    const changed = await gitChangedFiles(parent, baseline)
+    expect(changed.sort()).toEqual(['vendor/a.txt', 'vendor/z.txt'])
+  }, 120_000)
+
   test('parent-level files still come through untouched', async () => {
     const { parent, baseline } = await parentWithSubmodule()
     writeFileSync(join(parent, 'README.md'), 'edited\n')

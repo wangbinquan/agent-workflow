@@ -28,6 +28,7 @@ import { WrapperRuntime } from '../src/modules/task-execution/engine/wrapper/wra
 import type { TaskMechanicsState } from '../src/modules/task-execution/composition/taskMechanicsState'
 import { createLogger } from '../src/platform/logging/logger'
 import { describeEachProvider } from './helpers/eachProvider'
+import { neverHandsOver, openedRun } from './helpers/wrapperGeneration'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 
 function unexpected(operation: string): never {
@@ -72,6 +73,7 @@ function strategyPorts(value: WorkflowDefinition, events: string[]) {
     resolveFanoutAgent: async () => ({ kind: 'missing' }),
     sourcePortKind: async () => null,
     consumedProvenanceMatches: () => true,
+    newestRunSeq: () => unexpected('newestRunSeq'),
     reportDiagnostic() {},
     async persistProgress(runId, progress) {
       events.push(`progress:${runId}:${progress.kind}`)
@@ -84,6 +86,9 @@ function strategyPorts(value: WorkflowDefinition, events: string[]) {
     },
     async recordConsumed() {
       return unexpected('recordConsumed')
+    },
+    async fanoutRuns() {
+      return unexpected('fanoutRuns')
     },
     async priorFanoutConsumed() {
       return unexpected('priorFanoutConsumed')
@@ -118,7 +123,7 @@ function ledger(
 ): WrapperRunLedgerPort {
   return {
     async openGeneration(kind, request) {
-      return { kind, runId: request.node.id, resumed: false, enteredRunning: true, previous: null }
+      return openedRun(kind, request.node.id)
     },
     async settle(generation, settlement) {
       events.push(`settle-enter:${generation.runId}:${settlement.rowStatus}`)
@@ -339,6 +344,7 @@ for (const autoCommitPush of [false, true]) {
             async execute() {
               return { rowStatus: 'interrupted', outcome: { kind: 'handoff' } }
             },
+            handOver: neverHandsOver,
           }
         },
       },
@@ -352,6 +358,7 @@ for (const autoCommitPush of [false, true]) {
               await release.promise
               return { rowStatus: 'done', outcome: { kind: 'ok', summary: '', message: '' } }
             },
+            handOver: neverHandsOver,
           }
         },
       },
@@ -419,6 +426,7 @@ test('an ordinary rejection after handoff waits for every admitted sibling ACK b
           async execute() {
             return { rowStatus: 'interrupted', outcome: { kind: 'handoff' } }
           },
+          handOver: neverHandsOver,
         }
       },
     },
@@ -435,6 +443,7 @@ test('an ordinary rejection after handoff waits for every admitted sibling ACK b
             await releaseHeld.promise
             return { rowStatus: 'done', outcome: { kind: 'ok', summary: '', message: '' } }
           },
+          handOver: neverHandsOver,
         }
       },
     },
@@ -565,6 +574,8 @@ describeEachProvider('RFC-370 wrapper handoff durable generation', (harness) => 
     })
     const state = {
       taskId,
+      definition: nestedDefinition,
+      containerOf: new Map(createExecutionScopeIndex(nestedDefinition).parentOf),
       opts: {
         persistence: createTaskExecutionPersistence(harness.db, {
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
@@ -577,13 +588,10 @@ describeEachProvider('RFC-370 wrapper handoff durable generation', (harness) => 
       },
     } as unknown as TaskMechanicsState
     const value = createWrapperRunLedger(createWrapperRunLedgerPorts(state))
-    await value.settle(
-      { kind: 'wrapper-loop', runId, resumed: false, enteredRunning: true, previous: null },
-      {
-        rowStatus: 'interrupted',
-        outcome: { kind: 'handoff' },
-      },
-    )
+    await value.settle(openedRun('wrapper-loop', runId), {
+      rowStatus: 'interrupted',
+      outcome: { kind: 'handoff' },
+    })
     const interrupted = (await readNodeRunFixtures(harness.db, { id: runId }))[0]!
     expect(interrupted.status).toBe('interrupted')
     expect(interrupted.wrapperProgressJson).toBe(progress)

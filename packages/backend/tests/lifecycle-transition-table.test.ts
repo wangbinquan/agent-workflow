@@ -53,6 +53,8 @@ const LEGAL: Array<[NodeRunStatus, NodeRunTransitionEvent['kind'], NodeRunStatus
   // skip / exhaust
   ['pending', 'mark-skipped', 'skipped'],
   ['running', 'mark-exhausted', 'exhausted'],
+  // RFC-751: an open wrapper has brought back what it has, and waits for what runs before it
+  ['running', 'step-aside', 'pending'],
 ]
 
 function makeEvent(kind: NodeRunTransitionEvent['kind']): NodeRunTransitionEvent {
@@ -92,6 +94,7 @@ describe('RFC-053 PR-B — nextNodeRunStatus() transition table', () => {
       'cancel-by-supersede',
       'mark-skipped',
       'mark-exhausted',
+      'step-aside',
     ]
     for (const terminal of TERMINAL_NODE_RUN_STATUSES) {
       for (const kind of EVENTS) {
@@ -123,6 +126,7 @@ describe('RFC-053 PR-B — nextNodeRunStatus() transition table', () => {
       'cancel-by-supersede',
       'mark-skipped',
       'mark-exhausted',
+      'step-aside',
     ]
     for (const from of NODE_RUN_STATUS) {
       if (isTerminalNodeRunStatus(from)) continue // covered by the terminal test

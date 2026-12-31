@@ -30,6 +30,8 @@ const asker = (over: Partial<TaskQuestionEntry> = {}): TaskQuestionEntry => ({
   confirmation: 'open',
   staged: false,
   autoDispatchDeferred: false,
+  goesOn: null,
+  stepsAside: [],
   sealed: false,
   answerSummary: null,
   ...over,

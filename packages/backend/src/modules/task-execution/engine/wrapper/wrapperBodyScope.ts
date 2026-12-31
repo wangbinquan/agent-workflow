@@ -88,6 +88,7 @@ export function createWrapperScopeDriver<S>(
             scopeIds: new Set(input.scope.directNodeIds),
             containerRunId: input.containerRunId,
             iteration: input.iteration,
+            ...(input.handOver === true ? { handOver: true as const } : {}),
             log: scopeLog,
           }),
         )

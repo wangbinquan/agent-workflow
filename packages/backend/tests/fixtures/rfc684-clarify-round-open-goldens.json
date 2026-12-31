@@ -96,24 +96,25 @@
         "steps": [
           [0, "participant.createTaskGateQueries.listDispatchContexts"],
           [3, "participant.createNodeRunQueries.listFields"],
-          [16, "participant.createNodeRunQueries.listFields"],
-          [19, "participant.createNodeRunQueries.listWithCheckpoints"],
-          [25, "id"],
-          [25, "clock"],
-          [26, "participant.createTaskGateQueries.listContexts"],
-          [28, "participant.createNodeRunQueries.listDispatchFacts"],
-          [32, "clock"],
-          [34, "clock"],
-          [37, "clock"],
-          [48, "clock"],
-          [50, "id"]
+          [4, "participant.createNodeRunQueries.listFields"],
+          [17, "participant.createNodeRunQueries.listFields"],
+          [20, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [26, "id"],
+          [26, "clock"],
+          [27, "participant.createTaskGateQueries.listContexts"],
+          [29, "participant.createNodeRunQueries.listDispatchFacts"],
+          [33, "clock"],
+          [35, "clock"],
+          [38, "clock"],
+          [49, "clock"],
+          [51, "id"]
         ],
-        "stepDetails": "1edc9acea621ccb8c283b824",
-        "statementCount": 58,
-        "statements": "12b91fabf638b8e894a38657",
+        "stepDetails": "5960fd028ee0b6cffaae6c66",
+        "statementCount": 59,
+        "statements": "404a3f71cb4e5616d297b31c",
         "rows": "d25cba64d7631d3d158605d7",
         "logs": [
-          "58 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+          "59 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
         ]
       }
     ],
@@ -126,24 +127,25 @@
         "steps": [
           [0, "participant.createTaskGateQueries.listDispatchContexts"],
           [3, "participant.createNodeRunQueries.listFields"],
-          [16, "participant.createNodeRunQueries.listFields"],
-          [19, "participant.createNodeRunQueries.listWithCheckpoints"],
-          [25, "id"],
-          [25, "clock"],
-          [26, "participant.createTaskGateQueries.listContexts"],
-          [28, "participant.createNodeRunQueries.listDispatchFacts"],
-          [32, "clock"],
-          [34, "clock"],
-          [37, "clock"],
-          [48, "clock"],
-          [50, "id"]
+          [4, "participant.createNodeRunQueries.listFields"],
+          [17, "participant.createNodeRunQueries.listFields"],
+          [20, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [26, "id"],
+          [26, "clock"],
+          [27, "participant.createTaskGateQueries.listContexts"],
+          [29, "participant.createNodeRunQueries.listDispatchFacts"],
+          [33, "clock"],
+          [35, "clock"],
+          [38, "clock"],
+          [49, "clock"],
+          [51, "id"]
         ],
-        "stepDetails": "1edc9acea621ccb8c283b824",
-        "statementCount": 58,
-        "statements": "b80f06d56bd8050983f8dec9",
+        "stepDetails": "5960fd028ee0b6cffaae6c66",
+        "statementCount": 59,
+        "statements": "721303c4acecdb648b3dcc3e",
         "rows": "cf114718101ec3c1c9052868",
         "logs": [
-          "58 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+          "59 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
         ]
       }
     ],
@@ -548,23 +550,24 @@
           [0, "participant.createTaskGateQueries.listDispatchContexts"],
           [3, "participant.createNodeRunQueries.listFields"],
           [4, "participant.createNodeRunQueries.listFields"],
-          [7, "participant.createNodeRunQueries.listWithCheckpoints"],
-          [13, "id"],
-          [13, "clock"],
-          [14, "participant.createTaskGateQueries.listContexts"],
-          [16, "participant.createNodeRunQueries.listDispatchFacts"],
-          [20, "clock"],
-          [22, "clock"],
-          [25, "clock"],
-          [36, "clock"],
-          [38, "id"]
+          [5, "participant.createNodeRunQueries.listFields"],
+          [8, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [14, "id"],
+          [14, "clock"],
+          [15, "participant.createTaskGateQueries.listContexts"],
+          [17, "participant.createNodeRunQueries.listDispatchFacts"],
+          [21, "clock"],
+          [23, "clock"],
+          [26, "clock"],
+          [37, "clock"],
+          [39, "id"]
         ],
-        "stepDetails": "757235dce5bd3fbd1220570a",
-        "statementCount": 46,
-        "statements": "ee12886b4a4db396afcadbc8",
+        "stepDetails": "845066b25a5757f67d8cb333",
+        "statementCount": 47,
+        "statements": "6da3b5481d807be6975bcb3b",
         "rows": "5644cf1f4213e718c5380584",
         "logs": [
-          "46 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+          "47 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
         ]
       }
     ],
@@ -649,11 +652,12 @@
         },
         "steps": [
           [0, "participant.createTaskGateQueries.listDispatchContexts"],
-          [3, "participant.createNodeRunQueries.listFields"]
+          [3, "participant.createNodeRunQueries.listFields"],
+          [4, "participant.createNodeRunQueries.listFields"]
         ],
-        "stepDetails": "b306dd21410a6c626a5908a8",
-        "statementCount": 15,
-        "statements": "8df0256ab1d17c7dc7a6bf28",
+        "stepDetails": "dd681bb8d4103f4eed38324b",
+        "statementCount": 16,
+        "statements": "9bff6a71b401deb00bf97f57",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       }
@@ -1551,26 +1555,27 @@
         "steps": [
           [0, "participant.createTaskGateQueries.listDispatchContexts"],
           [3, "participant.createNodeRunQueries.listFields"],
-          [16, "participant.createNodeRunQueries.listFields"],
-          [19, "participant.createNodeRunQueries.listWithCheckpoints"],
-          [19, "clock"],
-          [26, "id"],
-          [26, "clock"],
-          [26, "clock"],
-          [28, "participant.createTaskGateQueries.listContexts"],
-          [30, "participant.createNodeRunQueries.listDispatchFacts"],
-          [35, "clock"],
-          [37, "clock"],
-          [41, "clock"],
-          [58, "clock"],
-          [62, "id"]
+          [4, "participant.createNodeRunQueries.listFields"],
+          [17, "participant.createNodeRunQueries.listFields"],
+          [20, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [20, "clock"],
+          [27, "id"],
+          [27, "clock"],
+          [27, "clock"],
+          [29, "participant.createTaskGateQueries.listContexts"],
+          [31, "participant.createNodeRunQueries.listDispatchFacts"],
+          [36, "clock"],
+          [38, "clock"],
+          [42, "clock"],
+          [59, "clock"],
+          [63, "id"]
         ],
-        "stepDetails": "1758fa8f81b1b902d2e0c487",
-        "statementCount": 74,
-        "statements": "65404a901abe29ad429cc402",
+        "stepDetails": "67f2ba6ad3bd20609d35cb0b",
+        "statementCount": 75,
+        "statements": "3f48eb9f2722bf6d25ff2d37",
         "rows": "8d39421f43f3d4910cf8327c",
         "logs": [
-          "74 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+          "75 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
         ]
       }
     ],
@@ -1977,25 +1982,26 @@
           [0, "participant.createTaskGateQueries.listDispatchContexts"],
           [3, "participant.createNodeRunQueries.listFields"],
           [4, "participant.createNodeRunQueries.listFields"],
-          [7, "participant.createNodeRunQueries.listWithCheckpoints"],
-          [7, "clock"],
-          [14, "id"],
-          [14, "clock"],
-          [14, "clock"],
-          [16, "participant.createTaskGateQueries.listContexts"],
-          [18, "participant.createNodeRunQueries.listDispatchFacts"],
-          [23, "clock"],
-          [25, "clock"],
-          [29, "clock"],
-          [46, "clock"],
-          [50, "id"]
+          [5, "participant.createNodeRunQueries.listFields"],
+          [8, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [8, "clock"],
+          [15, "id"],
+          [15, "clock"],
+          [15, "clock"],
+          [17, "participant.createTaskGateQueries.listContexts"],
+          [19, "participant.createNodeRunQueries.listDispatchFacts"],
+          [24, "clock"],
+          [26, "clock"],
+          [30, "clock"],
+          [47, "clock"],
+          [51, "id"]
         ],
-        "stepDetails": "8084a5539c35b974a4ced4d9",
-        "statementCount": 62,
-        "statements": "6ebf665478db7643502c0784",
+        "stepDetails": "8bce8225774541485b94ec00",
+        "statementCount": 63,
+        "statements": "e18f62efc51ee3e8e65bd1d9",
         "rows": "399403dcbbf82be5b6e1878b",
         "logs": [
-          "62 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+          "63 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
         ]
       }
     ],
@@ -2013,11 +2019,12 @@
         },
         "steps": [
           [0, "participant.createTaskGateQueries.listDispatchContexts"],
-          [3, "participant.createNodeRunQueries.listFields"]
+          [3, "participant.createNodeRunQueries.listFields"],
+          [4, "participant.createNodeRunQueries.listFields"]
         ],
-        "stepDetails": "b306dd21410a6c626a5908a8",
-        "statementCount": 15,
-        "statements": "f5d701d7283b83ca2b757f16",
+        "stepDetails": "dd681bb8d4103f4eed38324b",
+        "statementCount": 16,
+        "statements": "d1ff77102778ae9341487f4b",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       }
@@ -2120,26 +2127,27 @@
         "steps": [
           [0, "participant.createTaskGateQueries.listDispatchContexts"],
           [3, "participant.createNodeRunQueries.listFields"],
-          [16, "participant.createNodeRunQueries.listFields"],
-          [19, "participant.createNodeRunQueries.listWithCheckpoints"],
-          [19, "clock"],
-          [26, "id"],
-          [26, "clock"],
-          [26, "clock"],
-          [28, "participant.createTaskGateQueries.listContexts"],
-          [30, "participant.createNodeRunQueries.listDispatchFacts"],
-          [35, "clock"],
-          [37, "clock"],
-          [41, "clock"],
-          [58, "clock"],
-          [62, "id"]
+          [4, "participant.createNodeRunQueries.listFields"],
+          [17, "participant.createNodeRunQueries.listFields"],
+          [20, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [20, "clock"],
+          [27, "id"],
+          [27, "clock"],
+          [27, "clock"],
+          [29, "participant.createTaskGateQueries.listContexts"],
+          [31, "participant.createNodeRunQueries.listDispatchFacts"],
+          [36, "clock"],
+          [38, "clock"],
+          [42, "clock"],
+          [59, "clock"],
+          [63, "id"]
         ],
-        "stepDetails": "1758fa8f81b1b902d2e0c487",
-        "statementCount": 74,
-        "statements": "027a802e54bbd811bf0f5659",
+        "stepDetails": "67f2ba6ad3bd20609d35cb0b",
+        "statementCount": 75,
+        "statements": "35ad2c2c60e4356f7c189bdb",
         "rows": "c27f346e44c8eee7900b4342",
         "logs": [
-          "74 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+          "75 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
         ]
       }
     ],

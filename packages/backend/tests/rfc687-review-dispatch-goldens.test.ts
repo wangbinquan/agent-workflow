@@ -16,6 +16,12 @@
 // RFC-736 re-recorded: the fence and the park are members of Task Execution's bindings, so a park is no longer handed the
 // prune policy its binding holds, and the write transaction is the platform's own call, which this file does not watch (its
 // statements it does). Checked the same way: the entry of a write and that name of a park are all that moved.
+//
+// RFC-751 re-recorded: a review looks for its runs in the body it is in, no longer by its round alone. Checked the same way: the
+// body in those two reads, and in the list of runs that the lifecycle repair reads, is all that moved.
+//
+// 2026-12-30 re-recorded (D11, D12, D17, D31): who asks for what a run has read, among a few other facts of it, gets it without the whole
+// row. Checked the same way: the run of the review is read with one statement instead of two or three, nothing else moved.
 import { afterAll, describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

@@ -46,7 +46,10 @@ import {
   systemStageOf,
   workflowStageCatalog,
 } from '@/modules/run-observability/domain/process/stages'
-import { stageRowsOf } from '@/modules/run-observability/domain/process/stageSummary'
+import {
+  stageRowsOf,
+  stageWrapperAggregatesOf,
+} from '@/modules/run-observability/domain/process/stageSummary'
 import { apportion, ratio, statOf } from '@/modules/run-observability/domain/process/stats'
 import { splitUnitTime, unionLength } from '@/modules/run-observability/domain/process/timeline'
 import {
@@ -182,9 +185,17 @@ function usageSlice(
 
 /** RFC-630: a wrapper invocation; wrappers now carry their run id, cause and span. */
 function wrapperRunOf(
-  over: Pick<ProcessWrapperRun, 'stageKey' | 'status' | 'rounds' | 'shards' | 'durationMs'>,
+  over: Pick<ProcessWrapperRun, 'stageKey' | 'status' | 'rounds' | 'shards' | 'durationMs'> &
+    Partial<ProcessWrapperRun>,
 ): ProcessWrapperRun {
-  return { id: `w-${over.stageKey}`, cause: 'first', startedAt: null, finishedAt: null, ...over }
+  return {
+    id: `w-${over.stageKey}`,
+    cause: 'first',
+    wentOnLater: false,
+    startedAt: null,
+    finishedAt: null,
+    ...over,
+  }
 }
 
 const numbers = (list: readonly ProcessUnitFacts[]) => list.map((item) => unitNumbers(item, NOW))
@@ -392,6 +403,32 @@ describe('RFC-616 execution causes', () => {
       // A stated reason holds even for the only invocation of its frame.
       H2: 'auto-retry',
     })
+  })
+
+  // A question was given to a node in a finished loop: the loop went another round and opened the
+  // git wrapper in it for the first time there. None of that is a first pass.
+  test('what a wrapper drives after it went on is a rerun, also a wrapper it opens for the first time then', () => {
+    const judged = judgeWrapperInvocations([
+      wrapper('L1', 'loop', null, 0, 1),
+      wrapper('G1', 'git', 'L1', 0, 2),
+      wrapper('L2', 'loop', null, 0, 5, 'wrapper-goes-on'),
+      wrapper('G2', 'git', 'L2', 1, 6),
+      wrapper('L3', 'loop', null, 0, 9, 'wrapper-goes-on'),
+    ])
+    expect(Object.fromEntries(judged.innerCause)).toEqual({
+      L1: 'first',
+      G1: 'first',
+      L2: 'cascade',
+      G2: 'cascade',
+      L3: 'cascade',
+    })
+    const judge = (rerunCause: string, containerRunId: string) =>
+      judgeCause({ rerunCause, stageKey: 'code', containerRunId }, judged).cause
+    expect(judge('initial', 'L1')).toBe('first')
+    expect(judge('initial', 'L2')).toBe('cascade')
+    expect(judge('initial', 'G2')).toBe('cascade')
+    // The node that was given the question says itself why it ran.
+    expect(judge('cross-clarify-answer', 'L1')).toBe('clarify-rerun')
   })
 
   test('a placeholder on a wrapper slot is one manual retry and not an invocation', () => {
@@ -1639,6 +1676,92 @@ describe('RFC-616 stage rows', () => {
       now: NOW,
     })
     expect(row!.loop).toMatchObject({ capRate: 1 / 2, capIncludesFullRuns: true })
+  })
+
+  // Three rows of one loop used to be three loops: twice the limit in rounds, and a cap rate of a third.
+  test('a loop that went on is one loop: all its rounds, the end of its last run, and every span', () => {
+    const list = numbers([
+      facts({
+        unit: unit({ id: 'went-on' }),
+        wrappers: [
+          wrapperRunOf({
+            id: 'first',
+            stageKey: 'loop',
+            status: 'done',
+            wentOnLater: true,
+            rounds: 5,
+            shards: 0,
+            durationMs: 40 * M,
+          }),
+          wrapperRunOf({
+            id: 'second',
+            stageKey: 'loop',
+            status: 'done',
+            wentOnLater: true,
+            rounds: 5,
+            shards: 0,
+            durationMs: 5 * M,
+          }),
+          wrapperRunOf({
+            id: 'last',
+            stageKey: 'loop',
+            status: 'exhausted',
+            rounds: 5,
+            shards: 0,
+            durationMs: 15 * M,
+          }),
+        ],
+      }),
+      facts({
+        unit: unit({ id: 'once' }),
+        wrappers: [
+          wrapperRunOf({ stageKey: 'loop', status: 'done', rounds: 2, shards: 0, durationMs: M }),
+        ],
+      }),
+    ])
+    const [row] = stageRowsOf({
+      stages: [stage('loop', 'wrapper-loop', 0)],
+      numbers: list,
+      loops: new Map([['loop', { maxIterations: 3, continuesAtCap: false }]]),
+      now: NOW,
+    })
+    expect(row).toMatchObject({
+      // The time of a unit's three runs adds up, like that of any stage that ran more than once.
+      durationMs: { n: 2, p50: M, p90: 60 * M },
+      loop: { roundsMean: 3.5, roundsMax: 5, maxIterations: 3, capRate: 1 / 2 },
+    })
+    // The runs before it do not count, however they ended.
+    const ended = (status: string) =>
+      stageWrapperAggregatesOf(
+        numbers([
+          facts({
+            wrappers: [
+              wrapperRunOf({
+                id: 'before',
+                stageKey: 'loop',
+                status,
+                wentOnLater: true,
+                rounds: 3,
+                shards: 0,
+                durationMs: 1,
+              }),
+              wrapperRunOf({
+                stageKey: 'loop',
+                status: 'done',
+                rounds: 3,
+                shards: 0,
+                durationMs: 1,
+              }),
+            ],
+          }),
+        ]),
+        new Map([['loop', { maxIterations: 5, continuesAtCap: true }]]),
+      ).get('loop')?.loop
+    for (const status of ['done', 'exhausted', 'failed'])
+      expect([status, ended(status)]).toEqual([
+        status,
+        { runs: 1, roundsSum: 3, roundsMax: 3, capped: 0 },
+      ])
   })
 
   test('the baseline fills the two compared columns', () => {

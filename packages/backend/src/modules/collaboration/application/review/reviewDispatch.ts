@@ -49,7 +49,7 @@ import type { ReviewUpstreamAgentPort } from '../../composition/required-ports'
 import { rowToDocVersion } from '../../domain/reviewDocumentRows'
 import { requireCommittedReviewArtifactReader } from '../commandContext'
 import { finalizeCommittedHumanGate, prepareReviewGateOpen } from '../commandEntries'
-import type { ReviewDispatchDependencies } from '../ports/reviewDispatch'
+import type { ReviewDispatchDependencies, ReviewPlace } from '../ports/reviewDispatch'
 import type { ReviewGateOpenDocumentDraft } from '../prepareReviewGateOpen'
 
 const log = createLogger('review')
@@ -369,11 +369,8 @@ async function dispatchReviewNodeUnlocked(
   }
 
   // Find / create the review node_run row.
-  const reviewRuns = await dependencies.reads.reviewRuns({
-    taskId: taskId,
-    nodeId: node.id,
-    iteration: iteration,
-  })
+  const place: ReviewPlace = { taskId, nodeId: node.id, ...reviewFrame }
+  const reviewRuns = await dependencies.reads.reviewRuns(place)
   // RFC-074 (T-B4 / T-B9 / T-B10): provenance replaces the RFC-052 "any done
   // short-circuits" + RFC-056 cci-alignment logic. A review row records the
   // exact sourceRun it was produced against in consumed_upstream_runs_json. The
@@ -437,11 +434,7 @@ async function dispatchReviewNodeUnlocked(
     const reviewIteration = reuse?.reviewIteration ?? 0
     const drafts: ReviewGateOpenDocumentDraft[] = []
     if (isMultiDoc) {
-      const prior = await loadPriorRound(dependencies, {
-        taskId,
-        reviewNodeId: node.id,
-        iteration,
-      })
+      const prior = await loadPriorRound(dependencies, place)
       const priorLookup = buildPriorSelectionLookup(prior.members)
       const itemCount = itemsInline ? inlineBodies.length : itemPaths.length
       for (let i = 0; i < itemCount; i++) {
@@ -787,11 +780,7 @@ async function dispatchReviewNodeUnlocked(
       // flagging any whose content changed since the human last judged it. This
       // is the single injection point — iterate / reject / refresh / US-2 all
       // re-mint here (design §5). Empty on the first round → all unselected.
-      const prior = await loadPriorRound(dependencies, {
-        taskId,
-        reviewNodeId: node.id,
-        iteration,
-      })
+      const prior = await loadPriorRound(dependencies, place)
       const priorLookup = buildPriorSelectionLookup(prior.members)
       // RFC-129: one generation stamp shared by every member minted in THIS round —
       // a strictly-monotonic counter (prev max + 1, immune to clock ties/rewinds;
@@ -1090,8 +1079,8 @@ async function createDocVersion(
 /**
  * RFC-129: load the IMMEDIATELY-PREVIOUS multi-document review round's members
  * for a review node (design §3) AND the next generation stamp to mint with.
- * Spans node_runs (covers US-2's fresh run) but is scoped to one workflow
- * `iteration` so loop passes stay independent.
+ * Spans node_runs (covers US-2's fresh run) but is scoped to the review's place,
+ * so that loop passes and the bodies of a wrapper stay independent.
  *
  * The prior generation is the rows with the MAX `round_generation` — a per-mint
  * strictly-monotonic counter (this function returns `nextGeneration = maxGen + 1`,
@@ -1107,28 +1096,18 @@ async function createDocVersion(
  */
 async function loadPriorRound(
   dependencies: ReviewDispatchDependencies,
-  args: {
-    taskId: string
-    reviewNodeId: string
-    iteration: number
-  },
+  place: ReviewPlace,
 ): Promise<{ members: PriorRoundMember[]; nextGeneration: number }> {
-  // Review node_runs at this workflow iteration (spans reruns + US-2 fresh run).
-  const runIds = (
-    await dependencies.reads.priorRunIds({
-      taskId: args.taskId,
-      nodeId: args.reviewNodeId,
-      iteration: args.iteration,
-    })
-  ).map((r) => r.id)
+  // The review's node_runs in this place (spans reruns + US-2 fresh run).
+  const runIds = (await dependencies.reads.priorRunIds(place)).map((r) => r.id)
   if (runIds.length === 0) return { members: [], nextGeneration: 1 }
-  const rows = (await dependencies.reads.priorRoundDocuments(args.reviewNodeId, runIds)).filter(
+  const rows = (await dependencies.reads.priorRoundDocuments(place.nodeId, runIds)).filter(
     (r) => r.itemIndex !== null && r.roundGeneration !== null,
   )
   if (rows.length === 0) return { members: [], nextGeneration: 1 }
   // The immediately-previous generation = rows carrying the max round_generation;
   // the next mint takes maxGen + 1 so the stamp is a strictly-monotonic counter
-  // (no Date.now() ties/rewinds — Codex impl-gate P2). Scoped to this iteration.
+  // (no Date.now() ties/rewinds — Codex impl-gate P2). Scoped to this place.
   const maxGen = Math.max(...rows.map((r) => r.roundGeneration as number))
   // A mint creates each item_index exactly once, so within one generation
   // item_index is unique; dedup by newest id defensively (belt-and-suspenders).

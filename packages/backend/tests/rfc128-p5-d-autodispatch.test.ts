@@ -792,8 +792,8 @@ describeEachProvider(
     // pre-submit 改派 to an upstream node) must NOT quick-dispatch its asker in isolation: the quick
     // path splits self/questioner (step 5) from designer (step 7) into separate frontier plans, so an
     // asker downstream of its new upstream designer would be minted directly, out of order with the
-    // designer. Such an asker is PARKED (sealed, dispatched_at NULL) for the board's UNIFIED
-    // computeUpstreamFrontier dispatch (upstream designer starts, the asker cascades).
+    // designer. Such an asker is PARKED (sealed, dispatched_at NULL) until the board dispatches both
+    // together (upstream designer starts, the asker cascades).
     test('RFC-162: SELF round with a coexisting undispatched designer → asker PARKS (not quick-dispatched)', async () => {
       const db = harness.db
       const taskId = `t_${ulid()}`

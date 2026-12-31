@@ -1,17 +1,43 @@
 import type { WrapperDataPort } from '../../application/ports/wrapperData'
 import type { WrapperScopeDriverPort } from '../../application/ports/wrapperScopeDriver'
-import type { WrapperWorkspacePort } from '../../application/ports/wrapperWorkspace'
-import { decodeWrapperProgress } from '../../domain/wrapperProgress'
+import type {
+  WrapperWorkspacePort,
+  WrapperWorkspaceScene,
+} from '../../application/ports/wrapperWorkspace'
+import {
+  endedList,
+  gitWrapperListProgress,
+  joinedLists,
+  listAtTheEnd,
+  readGitWrapperList,
+  type GitState,
+  type GitWrapperList,
+  type ListedRun,
+} from '../../domain/gitWrapperList'
+import { progressOf, type WrapperProgress } from '../../domain/wrapperProgress'
 import type {
   OpenWrapperGeneration,
   WrapperExecutionRequest,
   WrapperPreparation,
+  WrapperRunSnapshot,
   WrapperSettlement,
   WrapperStrategy,
 } from '../../domain/wrapperExecution'
-import { wrapperSettlement } from './strategySupport'
+import {
+  handOverWrapper,
+  keptProgress,
+  mergeWrapper,
+  wrapperBodyFailed,
+  wrapperSettlement,
+} from './strategySupport'
 
-/** Owns Git-wrapper progress compatibility, diff projection and merge disposition. */
+/** The folder that the wrapper works in, and its list, with the stretch that has begun there. */
+interface OpenStretch {
+  readonly scene: WrapperWorkspaceScene
+  readonly list: GitWrapperList & { readonly start: GitState }
+}
+
+/** Owns the git wrapper's list of changed files (`domain/gitWrapperList.ts`), its progress and its merge. */
 export class GitStrategy implements WrapperStrategy<'wrapper-git'> {
   readonly kind = 'wrapper-git' as const
 
@@ -37,7 +63,109 @@ export class GitStrategy implements WrapperStrategy<'wrapper-git'> {
     return {
       kind: 'ready',
       execute: (generation) => this.executePrepared(request, generation),
+      handOver: (generation) =>
+        handOverWrapper(
+          { data: this.data, scopeDriver: this.scopeDriver, workspace: this.workspace },
+          request,
+          generation,
+          {
+            iteration: request.iteration,
+            open: () => this.open(generation),
+            end: async (upTo, opened) => {
+              if (opened !== null) await this.end(generation, opened, { upTo, handsOver: true })
+              else {
+                const list = await this.endedListOf(generation.previous!)
+                if (list !== null)
+                  await this.keep(generation, list, 'awaiting', { upTo, handsOver: true })
+              }
+            },
+          },
+        ),
     }
+  }
+
+  /** The list in the progress of a run; null when nothing can be read there. */
+  private listOf(run: WrapperRunSnapshot): GitWrapperList | null {
+    const warn = (message: string) => this.data.reportDiagnostic({ level: 'warn', message })
+    return readGitWrapperList(progressOf(run, { warn }))
+  }
+
+  /** The same for a run whose last stretch is over. */
+  private async endedListOf(run: WrapperRunSnapshot): Promise<GitWrapperList | null> {
+    const list = this.listOf(run)
+    return list === null ? null : await this.ended({ runId: run.id, list })
+  }
+
+  private async ended({ runId, list }: ListedRun): Promise<GitWrapperList> {
+    const output = list.listed === null ? await this.data.outputOf(runId, 'git_diff') : null
+    return endedList(list, output?.content ?? null)
+  }
+
+  /** Opens the folder. What is there is written down when a stretch begins with it, and only then. */
+  private async open(generation: OpenWrapperGeneration<'wrapper-git'>): Promise<OpenStretch> {
+    const { previous, body } = generation
+    // The kernel makes a new folder for a run that was merged, and for one that was stopped before its folder was ready.
+    const newFolder =
+      previous === null ||
+      previous.mergeState === 'merged' ||
+      (previous.mergeState === 'isolating' && !previous.hasIsolationBase)
+    const hasWritten = previous !== null && previous.wrapperProgressJson !== null
+    const list = !hasWritten
+      ? joinedLists(await Promise.all(body.listedBefore.map((run) => this.ended(run))))
+      : newFolder
+        ? await this.endedListOf(previous)
+        : this.listOf(previous)
+
+    const scene = await this.workspace.open(generation)
+    if (list !== null && list.start !== null) return { scene, list: { ...list, start: list.start } }
+    // Work of an agent lies in the folder already, and what was there before can no longer be read: rather list too much.
+    const unknownBefore = list === null && hasWritten && !newFolder
+    const { baselines, preDirtyByRepo, primaryMount } = await this.workspace.captureGitEntry(
+      scene,
+      !unknownBefore,
+    )
+    const start = { baselines, preDirtyByRepo }
+    const begun = {
+      ...(list ?? { first: start, mainRepo: primaryMount, listed: null }),
+      start,
+    }
+    await this.keep(generation, begun, 'inner-running')
+    return { scene, list: begun }
+  }
+
+  private keep(
+    generation: OpenWrapperGeneration<'wrapper-git'>,
+    list: GitWrapperList,
+    phase: 'inner-running' | 'awaiting',
+    merging?: WrapperProgress['merging'],
+  ): Promise<void> {
+    return this.data.persistProgress(generation.runId, {
+      kind: 'git',
+      ...gitWrapperListProgress(list),
+      ...keptProgress(generation),
+      ...(merging === undefined ? {} : { merging }),
+      phase,
+    })
+  }
+
+  /**
+   * Ends the stretch, and answers what the wrapper has changed. That holds once it has been merged: if it is not, the
+   * stretch goes on in the same folder, and if the folder is lost, so is what was done in it.
+   */
+  private async end(
+    generation: OpenWrapperGeneration<'wrapper-git'>,
+    { scene, list }: OpenStretch,
+    merge: { readonly upTo: number; readonly handsOver: boolean },
+  ): Promise<readonly string[]> {
+    const changedSince = ({ baselines, preDirtyByRepo }: GitState) =>
+      this.workspace.changedFiles(scene, baselines, preDirtyByRepo)
+    const sinceTheFirstStart = await changedSince(list.first)
+    const listed =
+      list.listed === null
+        ? sinceTheFirstStart
+        : listAtTheEnd(sinceTheFirstStart, list.listed, await changedSince(list.start))
+    await this.keep(generation, list, 'inner-running', { ...merge, listed: [...listed] })
+    return listed
   }
 
   private async executePrepared(
@@ -45,56 +173,13 @@ export class GitStrategy implements WrapperStrategy<'wrapper-git'> {
     generation: OpenWrapperGeneration<'wrapper-git'>,
   ): Promise<WrapperSettlement> {
     const { node, iteration, scope } = request
-    const existing = generation.previous
-    let baseline: string | undefined
-    let preDirty: Record<string, string> = {}
-    let baselines: Record<string, string> = {}
-    let preDirtyByRepo: Record<string, Record<string, string>> = {}
-
-    const freshGeneration =
-      existing !== null &&
-      (existing.mergeState === 'merged' ||
-        (existing.mergeState === 'isolating' && !existing.hasIsolationBase))
-    if (existing !== null) {
-      const progress = decodeWrapperProgress(existing.wrapperProgressJson, (message) =>
-        this.data.reportDiagnostic({ level: 'warn', message }),
-      )
-      if (!freshGeneration && progress?.kind === 'git' && typeof progress.baseline === 'string') {
-        baseline = progress.baseline
-        preDirty = progress.preDirty ?? {}
-        baselines = progress.baselines ?? { '': progress.baseline }
-        preDirtyByRepo = progress.preDirtyByRepo ?? { '': preDirty }
-      }
-    }
-
-    const scene = await this.workspace.open(generation)
-    if (baseline === undefined) {
-      const generationStart =
-        existing === null || freshGeneration || existing.wrapperProgressJson === null
-      const entry = await this.workspace.captureGitEntry(scene, generationStart)
-      baselines = { ...entry.baselines }
-      preDirtyByRepo = Object.fromEntries(
-        Object.entries(entry.preDirtyByRepo).map(([mountPath, paths]) => [mountPath, { ...paths }]),
-      )
-      baseline = baselines[entry.primaryMount] ?? ''
-      preDirty = preDirtyByRepo[entry.primaryMount] ?? {}
-      if (generationStart) {
-        await this.data.persistProgress(generation.runId, {
-          kind: 'git',
-          baseline,
-          preDirty,
-          baselines,
-          preDirtyByRepo,
-          phase: 'inner-running',
-        })
-      }
-    }
+    const opened = await this.open(generation)
 
     const result = await this.scopeDriver.drive({
       scope,
-      containerRunId: generation.runId,
+      containerRunId: generation.body.runId,
       iteration,
-      workspace: scene,
+      workspace: opened.scene,
     })
     if (result.kind === 'handoff') {
       return { rowStatus: 'interrupted', outcome: { kind: 'handoff' } }
@@ -106,25 +191,9 @@ export class GitStrategy implements WrapperStrategy<'wrapper-git'> {
         message: '',
       })
     }
-    if (result.kind === 'failed') {
-      const message = result.detail?.message ?? 'inner failed'
-      return wrapperSettlement(
-        'failed',
-        {
-          kind: 'failed',
-          summary: result.detail?.summary ?? `wrapper-git ${node.id} inner failed`,
-          message,
-        },
-        message,
-      )
-    }
+    if (result.kind === 'failed') return wrapperBodyFailed(node, result)
     if (result.kind === 'awaiting_human' || result.kind === 'awaiting_review') {
-      await this.data.persistProgress(generation.runId, {
-        kind: 'git',
-        baseline,
-        preDirty,
-        phase: 'awaiting',
-      })
+      await this.keep(generation, opened.list, 'awaiting')
       return wrapperSettlement(result.kind, {
         kind: result.kind,
         summary: result.detail?.summary ?? '',
@@ -132,68 +201,34 @@ export class GitStrategy implements WrapperStrategy<'wrapper-git'> {
       })
     }
 
-    // A restart can come between the merge and the end of the wrapper. The wrapper is then opened again, on a tree that
-    // already holds what it merged; its body has nothing left to do, and the list written before the merge stands.
-    const listed =
-      freshGeneration && result.idle === true
-        ? await this.data.outputOf(generation.runId, 'git_diff')
-        : null
-    if (listed === null) {
-      let paths: readonly string[]
-      try {
-        paths = await this.workspace.changedFiles(scene, baselines, preDirtyByRepo)
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
-        return wrapperSettlement(
-          'failed',
-          {
-            kind: 'failed',
-            summary: `git diff failed: ${message}`,
-            message: 'git-diff-failed',
-          },
-          `git-diff-failed:${message}`,
-        )
-      }
-      await this.data.upsertOutput({
-        runId: generation.runId,
-        portName: 'git_diff',
-        content: paths.join('\n'),
-      })
+    const upTo = await this.data.newestRunSeq()
+    let paths: readonly string[]
+    try {
+      paths = await this.end(generation, opened, { upTo, handsOver: false })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      return wrapperSettlement(
+        'failed',
+        {
+          kind: 'failed',
+          summary: `git diff failed: ${message}`,
+          message: 'git-diff-failed',
+        },
+        `git-diff-failed:${message}`,
+      )
     }
+    await this.data.upsertOutput({
+      runId: generation.runId,
+      portName: 'git_diff',
+      content: paths.join('\n'),
+    })
 
-    if (!scene.passthrough) {
-      const merge = await this.workspace.merge({
-        scene,
-        runId: generation.runId,
-        node,
-        iteration,
-      })
-      if (merge.kind === 'interrupted') {
-        return wrapperSettlement('canceled', {
-          kind: 'canceled',
-          summary: 'wrapper canceled',
-          message: 'merge interrupted',
-        })
-      }
-      if (merge.kind === 'conflict-human') {
-        return wrapperSettlement('awaiting_human', {
-          kind: 'awaiting_human',
-          summary: `wrapper merge conflict: ${merge.detail}`,
-          message: 'merge-conflict',
-        })
-      }
-      if (merge.kind === 'merge-failed') {
-        return wrapperSettlement(
-          'failed',
-          {
-            kind: 'failed',
-            summary: `wrapper merge-back failed: ${merge.message}`,
-            message: 'wrapper-merge-failed',
-          },
-          `wrapper-merge-failed:${merge.message}`,
-        )
-      }
-    }
-    return wrapperSettlement('done', { kind: 'ok', summary: '', message: '' })
+    const unmerged = await mergeWrapper(this.workspace, {
+      scene: opened.scene,
+      runId: generation.runId,
+      node,
+      iteration,
+    })
+    return unmerged ?? wrapperSettlement('done', { kind: 'ok', summary: '', message: '' })
   }
 }

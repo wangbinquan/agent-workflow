@@ -16,7 +16,7 @@ import {
 } from '@tanstack/react-router'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { api } from '@/api/client'
+import { api, ApiError } from '@/api/client'
 import { TaskQuestionList, type TaskQuestionEntry } from '../src/components/tasks/TaskQuestionList'
 import { QuestionAuthorForm } from '../src/components/tasks/QuestionAuthorForm'
 
@@ -42,6 +42,8 @@ const entry = (over: Partial<TaskQuestionEntry>): TaskQuestionEntry => ({
   confirmation: 'open',
   staged: false,
   autoDispatchDeferred: false,
+  goesOn: null,
+  stepsAside: [],
   sealed: false,
   answerSummary: null,
   ...over,
@@ -64,6 +66,7 @@ async function wrapBoard(entries: TaskQuestionEntry[], _deferred = true) {
             { id: 'designer', label: 'designer' },
             { id: 'fixer', label: 'fixer' },
           ]}
+          workflowSnapshot={undefined}
         />
       </QueryClientProvider>
     ),
@@ -89,10 +92,12 @@ function wrapForm(props: Partial<React.ComponentProps<typeof QuestionAuthorForm>
         open
         onClose={props.onClose ?? (() => {})}
         taskId="task-1"
-        nodeOptions={[
-          { id: 'designer', label: 'designer' },
-          { id: 'fixer', label: 'fixer' },
-        ]}
+        nodeOptions={
+          props.nodeOptions ?? [
+            { id: 'designer', label: 'designer' },
+            { id: 'fixer', label: 'fixer' },
+          ]
+        }
         onCreated={props.onCreated}
       />
     </QueryClientProvider>,
@@ -149,6 +154,23 @@ describe('QuestionAuthorForm', () => {
       }),
     )
   })
+})
+
+// The form offers every agent of the workflow, also one that has not run: a refusal has to say which one it is about.
+test('a refusal names the node that was chosen, as the picker does', async () => {
+  vi.spyOn(api, 'post').mockRejectedValue(
+    new ApiError(422, 'manual-question-target-never-run', 'never ran', {
+      nodeId: 'agent-single_7f3a',
+    }),
+  )
+  wrapForm({ nodeOptions: [{ id: 'agent-single_7f3a', label: 'Fixer of tests' }] })
+  fireEvent.change(screen.getByTestId('question-author-title'), { target: { value: 'T' } })
+  fireEvent.change(screen.getByTestId('question-author-body'), { target: { value: 'B' } })
+  selectHandler('Fixer of tests')
+  fireEvent.click(saveBtn())
+  expect((await screen.findByTestId('question-author-error')).textContent).toContain(
+    '"Fixer of tests" has not run yet',
+  )
 })
 
 describe('TaskQuestionList — manual question entry points (§15)', () => {

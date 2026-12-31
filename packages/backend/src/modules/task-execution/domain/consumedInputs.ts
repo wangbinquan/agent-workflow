@@ -27,6 +27,28 @@ export function parseConsumedJson(json: string | null | undefined): Record<strin
   return out
 }
 
+/**
+ * The nodes that have run again since a run has read them; `newestOf`: the newest settled run of a node where the reader
+ * looks for it. A node without one there does not count: nothing newer has taken the place of what was read.
+ */
+export function readsOutdated(
+  consumedJson: string | null | undefined,
+  newestOf: (nodeId: string) => string | undefined,
+): readonly string[] {
+  return Object.entries(parseConsumedJson(consumedJson)).flatMap(([nodeId, runId]) => {
+    const newest = newestOf(nodeId)
+    return newest === undefined || newest === runId ? [] : [nodeId]
+  })
+}
+
+/** Whether nothing that a run has read ran again since. */
+export function readsAreCurrent(
+  consumedJson: string | null | undefined,
+  newestOf: (nodeId: string) => string | undefined,
+): boolean {
+  return readsOutdated(consumedJson, newestOf).length === 0
+}
+
 export function decodeConsumedEdges(json: string | null | undefined): readonly ConsumedEdge[] {
   return Object.entries(parseConsumedJson(json)).map(([producerNodeId, producerRunId]) => ({
     producerNodeId,

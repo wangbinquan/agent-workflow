@@ -1,8 +1,6 @@
 // A question that nobody would hear is refused with the reason, where a person gives it to a node: another one can be
 // chosen at once. It is not refused any more where it is sent. The task may have gone on since then, past the last chance
 // of that node, and a question that can neither be sent nor taken back would hold the task for good.
-//
-// What is refused where questions are sent is a rerun that would leave another one of the batch behind.
 import {
   resolveWorkflowSourceRef,
   reviewInputSource,
@@ -58,12 +56,33 @@ export async function assertQuestionWillBeHeard(
     found = reach.outOfReach({ ...batch, startable })
   }
   if (found !== null) throw refusal(found)
+  // Its question cannot be sent before the node has run once, and it runs only behind another one that has a question.
+  if (reach.isNewInAFinishedWrapper(target)) {
+    const asked = await nodesWithAQuestion(reads, taskId, about.moved)
+    if (reach.needARerun(new Set([...batch.nodes, ...asked])).has(target)) {
+      throw new ValidationError(
+        'manual-question-target-never-run',
+        `node '${target}' has not run yet, and nothing before it is to run again. Give the question to a node that has run.`,
+        { nodeId: target },
+      )
+    }
+  }
 }
 
-/** Throws when one of the nodes that are to run again would leave another one behind. */
-export function assertNoneIsLeftBehind(reach: RerunReach, nodes: ReadonlySet<string>): void {
-  const found = reach.outOfReach({ nodes, given: NOBODY, startable: NOBODY })
-  if (found !== null) throw refusal(found)
+/**
+ * Those of the nodes that need a rerun which wait for another one of them all the same: it is before them, or before a
+ * wrapper around them. A rerun that such a node has got already has not started, and will not before the other one is done.
+ */
+export function waitingForAnother(
+  started: ReadonlySet<string>,
+  reach: RerunReach,
+): readonly string[] {
+  // Without those whose rerun waits until a wrapper around them starts anew.
+  const others = [...started].filter((nodeId) => !reach.waitsForItsWrapper(nodeId))
+  return [...started].filter((nodeId) => {
+    const before = reach.waitsFor(nodeId)
+    return others.some((other) => before.has(other))
+  })
 }
 
 /** What the task's runs say about reruns in it. */
@@ -85,31 +104,20 @@ function refusal(
       found,
     )
   }
-  if (found.reason === 'will-not-rerun') {
-    return new ConflictError(
-      TASK_QUESTION_CONFLICT.targetWillNotRerun,
-      found.wrapperNodeId === null
-        ? `node '${found.nodeId}' will not run again: its branch was not taken. Give the question to another node.`
-        : `node '${found.nodeId}' will not run again: the wrapper '${found.wrapperNodeId}' around it has finished, and nothing starts it anew. Give the question to another node.`,
-      found,
-    )
-  }
   return new ConflictError(
-    TASK_QUESTION_CONFLICT.openWrapperBehindTarget,
-    `node '${found.nodeId}' waits inside the wrapper '${found.wrapperNodeId}', which has not finished: node '${found.beforeNodeId}' before the wrapper cannot run again together with it. Give the question to a node inside the wrapper, or back to the node that asked it.`,
+    TASK_QUESTION_CONFLICT.targetWillNotRerun,
+    `node '${found.nodeId}' will not run again: its branch was not taken, or the loop around it has used up its rounds. Give the question to another node.`,
     found,
   )
 }
 
-/** Those with a question on the board that is not sent yet, and those that an open review can send its document back to. */
-async function nodesSomebodyCanStart(
+/** Those with a question on the board that is not sent yet. */
+async function nodesWithAQuestion(
   reads: Pick<TaskQuestionBoardReads, 'entries'>,
   taskId: string,
-  definition: WorkflowDefinition,
-  rows: readonly TaskRunPlace[],
   moved: TaskQuestionKey | undefined,
 ): Promise<Set<string>> {
-  const startable = new Set<string>()
+  const asked = new Set<string>()
   for (const card of await reads.entries(taskId)) {
     const target = effectiveTarget(card)
     if (target === null || card.dispatchedAt !== null || card.confirmation !== 'open') continue
@@ -119,8 +127,20 @@ async function nodesSomebodyCanStart(
       card.questionId === moved.questionId
     )
       continue
-    startable.add(target)
+    asked.add(target)
   }
+  return asked
+}
+
+/** Those, and the ones that an open review can send its document back to. */
+async function nodesSomebodyCanStart(
+  reads: Pick<TaskQuestionBoardReads, 'entries'>,
+  taskId: string,
+  definition: WorkflowDefinition,
+  rows: readonly TaskRunPlace[],
+  moved: TaskQuestionKey | undefined,
+): Promise<Set<string>> {
+  const startable = await nodesWithAQuestion(reads, taskId, moved)
   const statuses = new Map(rows.map((run) => [run.nodeId, run.status]))
   for (const review of definition.nodes) {
     if (review.kind !== 'review' || statuses.get(review.id) !== 'awaiting_review') continue

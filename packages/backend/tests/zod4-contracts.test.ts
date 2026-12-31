@@ -124,6 +124,10 @@ describe('Zod 4 API and schema contracts', () => {
       // RFC-490 (proposal C9): `decision.status` gains "deferred" and "not-applicable", and the
       // field now describes them. The Zod 3 digest of this tool is superseded on purpose.
       'tool/save_clarify_draft': 'd0f51cd3196360d92afb8a80ef5b6b595648f6f89a225edb7d3b5c1c66b0b777',
+      // RFC-751: `targetNodeId` is required now, as the server always required it. The Zod 3 digest of this tool is
+      // superseded on purpose.
+      'tool/raise_task_question':
+        '7847daf18a88d2e649b5e5455c228a2d0a017cc2eea28798c6e4f39c91c56284',
       // RFC-746: the two limits of this tool say that without them there is none; one used to promise
       // a global setting instead. Only these texts changed.
       'tool/launch_task': '5ee3adbe2580ff229e43c41fed70e7d5c22e2cb978640e09ffd3fa35c000828b',

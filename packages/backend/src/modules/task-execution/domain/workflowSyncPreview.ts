@@ -20,14 +20,12 @@ import {
   type WorkflowDefinition,
   type WorkflowSyncPreview,
 } from '@agent-workflow/shared'
+import { runsByPlace } from './runsByPlace'
+import { isWhereItsNodeRunsNow, type RunWithRound } from './wrapperBody'
 
 /** What the sync summary reads of one node run. */
-export interface SyncedNodeRun {
-  readonly id: string
-  readonly nodeId: string
-  readonly parentNodeRunId: string | null
+export interface SyncedNodeRun extends RunWithRound {
   readonly status: string
-  readonly wrapperProgressJson: string | null
 }
 
 /** 一个不可同步的任务的完整预览：理由是唯一变量，其余字段是这个形态的常量。 */
@@ -92,51 +90,55 @@ export function parseSnapshotDefinition(snapshot: unknown): WorkflowDefinition {
 }
 
 /**
- * RFC-109 (Codex impl-gate re-review P2) — the wrapper top-level statuses after
- * which `wrapper_progress_json` is a pure debug breadcrumb the runtime never
- * re-reads. Mirrors `wrapperRuns.findResumable` (infrastructure/wrapperRunPersistence.ts) exactly, which
- * returns null (→ fresh wrapper row, no progress decode) for these and resumes
- * from progress for everything else (RFC-095 keeps canceled/interrupted live).
+ * The statuses in which a wrapper run holds up no sync. One that has finished or failed may still go on with its body, and
+ * then its progress is read again (`wrapperBody.ts`). But that compares the structure of the wrapper first: when the sync
+ * has changed it, the wrapper starts anew (`wrapperOpening.ts`). Every other run is in the middle of a round.
  */
-const WRAPPER_BREADCRUMB_TERMINAL: ReadonlySet<string> = new Set(['done', 'failed', 'exhausted'])
+const WRAPPER_RUN_OVER: ReadonlySet<string> = new Set(['done', 'failed', 'exhausted'])
+
+/**
+ * The wrappers in the middle of a round, whose structure a sync must not change (`definition`: the one that they run with).
+ * A run with progress that is not over, or a fan-out with a part at work. Only one that the scheduler comes back to: the
+ * newest in its place, in the newest runs around it. One in a body that was given up keeps its progress too, and would hold
+ * up every sync of the task from then on, also of a finished one.
+ */
+export function wrappersInTheMiddle(
+  runs: readonly SyncedNodeRun[],
+  definition: WorkflowDefinition,
+): ReadonlySet<string> {
+  const placed = runsByPlace(runs)
+  const busy = runs.flatMap((run) => {
+    if (run.parentNodeRunId !== null)
+      return isTerminalNodeRunStatus(run.status as NodeRunStatus)
+        ? []
+        : (placed.byId(run.parentNodeRunId) ?? [])
+    return run.wrapperProgressJson === null || WRAPPER_RUN_OVER.has(run.status) ? [] : run
+  })
+  return new Set(
+    busy
+      .filter(
+        (run) => placed.newestAt(run) === run && isWhereItsNodeRunsNow(run, placed, definition),
+      )
+      .map((run) => run.nodeId),
+  )
+}
 
 /**
  * RFC-109 — assemble the per-node `NodeRunSyncSummary` the sync diff consumes,
  * from a task's node_runs. `hasCompletedRun` / `hasLiveWrapperState` come from
  * the rows alone; `producedPorts` (the preserved run's actual output ports, used
  * only by the preview's data-loss warnings) is supplied by the caller when it
- * has queried node_run_outputs — the sync SERVICE leaves it empty because it
- * only acts on `differs` + `blockers`, neither of which reads producedPorts.
+ * has queried node_run_outputs.
  */
 export function buildSyncRunSummary(
   runs: readonly SyncedNodeRun[],
+  definition: WorkflowDefinition,
   producedPortsByNode?: ReadonlyMap<string, ReadonlySet<string>>,
 ): Map<string, NodeRunSyncSummary> {
-  const runIdToNode = new Map(runs.map((r) => [r.id, r.nodeId]))
-  const completed = new Set<string>()
-  const liveWrapper = new Set<string>()
-  for (const r of runs) {
-    if (r.parentNodeRunId === null && r.status === 'done') completed.add(r.nodeId)
-    // Live wrapper state = state WrapperRuntime would actually RE-READ on resume.
-    // Codex impl-gate re-review P2: `wrapper_progress_json` is left in place after
-    // a TERMINAL wrapper transition as a debug breadcrumb and is never read again
-    // (task-execution/engine/wrapper/wrapperRunLedger.ts). Mirror findResumable's gate exactly — it
-    // resumes (and decodes progress for) every status EXCEPT done/failed/exhausted
-    // (RFC-095 keeps canceled/interrupted resumable). So a done/failed/exhausted
-    // wrapper with a leftover breadcrumb must NOT count as live (else a completed
-    // task false-blocks). A non-terminal child row is an in-progress shard.
-    if (
-      r.parentNodeRunId === null &&
-      r.wrapperProgressJson != null &&
-      !WRAPPER_BREADCRUMB_TERMINAL.has(r.status)
-    ) {
-      liveWrapper.add(r.nodeId) // parked / resumable wrapper holding real progress
-    }
-    if (r.parentNodeRunId !== null && !isTerminalNodeRunStatus(r.status as NodeRunStatus)) {
-      const parentNode = runIdToNode.get(r.parentNodeRunId)
-      if (parentNode !== undefined) liveWrapper.add(parentNode) // wrapper has an in-progress shard/iteration child
-    }
-  }
+  const completed = new Set(
+    runs.filter((r) => r.parentNodeRunId === null && r.status === 'done').map((r) => r.nodeId),
+  )
+  const liveWrapper = wrappersInTheMiddle(runs, definition)
   const nodeIds = new Set<string>([
     ...runs.map((r) => r.nodeId),
     ...(producedPortsByNode?.keys() ?? []),

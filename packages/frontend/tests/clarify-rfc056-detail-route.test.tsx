@@ -37,7 +37,7 @@ import {
 import type { ClarifyRound } from '@agent-workflow/shared'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import { ClarifyDetailPage } from '../src/routes/clarify.detail'
-import '../src/i18n'
+import i18n from '../src/i18n'
 
 const DETAIL_TSX = resolve(__dirname, '..', 'src', 'routes', 'clarify.detail.tsx')
 
@@ -274,7 +274,10 @@ describe('RFC-056 /clarify/$nodeRunId — cross-clarify branch', () => {
   test('abandoned cross-clarify session renders the abandoned chip', async () => {
     mockApi({ session: crossSession({ status: 'abandoned', directive: 'continue' }) })
     renderRoute('/clarify/nr_cross_1')
-    await waitFor(() => screen.getByTestId('cross-clarify-abandoned-chip'))
+    const chip = await waitFor(() => screen.getByTestId('cross-clarify-abandoned-chip'))
+    // RFC-751: the task may be healthy (the wrapper around the gate started over), so nobody is told to start it again.
+    expect(chip.title).toBe(i18n.t('crossClarify.abandonedTooltip'))
+    expect(chip.title).not.toMatch(/relaunch|重启/i)
   })
 })
 

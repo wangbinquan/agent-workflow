@@ -4,8 +4,8 @@
 // canvas is mounted; that handles the "task page tab + clarify list" case.
 // But the dedicated `/clarify/$nodeRunId` page is not under /tasks and
 // usually doesn't have a task subscription. This hook fills that gap: it
-// subscribes to /ws/tasks/{taskId} for just the clarify.* event types and
-// invalidates the three relevant query keys.
+// subscribes to /ws/tasks/{taskId}. The clarify.* event types invalidate the
+// three clarify query keys, task.status the task and its question board.
 //
 // `taskId` is read from the session payload — pass `null` until the page
 // has loaded the session, then the hook lazily upgrades to the live
@@ -17,7 +17,7 @@
 // keeps a single physical connection. The onDraftUpdated callback rides the
 // rule's side-effect slot.
 
-import { CLARIFY_QUERY_KEYS } from '@/lib/query-keys'
+import { CLARIFY_QUERY_KEYS, TASK_QUERY_KEYS } from '@/lib/query-keys'
 import type { QueryKey } from '@tanstack/react-query'
 import type { TaskActorRole, TaskWsMessage } from '@agent-workflow/shared'
 import { WS_PATHS } from '@agent-workflow/shared'
@@ -70,21 +70,27 @@ const RULES: WsInvalidationRules<TaskWsMessage, UseClarifyWsOpts> = {
   'cross-clarify.created': (_msg, ctx) => clarifySurface(ctx),
   'cross-clarify.answered': (_msg, ctx) => clarifySurface(ctx),
   'cross-clarify.rejected': (_msg, ctx) => clarifySurface(ctx),
-  // RFC-740: this page shows clarify rounds only; none of the other frames of the task
-  // channel refreshes it.
+  // Under the picker of each question the page says what sending it does to the wrappers of the
+  // workflow. A workflow sync changes that, and the nodes that can be picked; it starts no node, so
+  // these frames are all that comes of it.
+  'task.status': (_msg, { taskId }) => [
+    TASK_QUERY_KEYS.detail(taskId),
+    TASK_QUERY_KEYS.questions(taskId),
+  ],
+  // RFC-740: apart from that the page shows clarify rounds only; none of the other frames of the
+  // task channel refreshes it.
   // The workgroup room is not on this page.
   'wg.message.created': NO_REFRESH,
   'wg.assignment.updated': NO_REFRESH,
   'wg.gate.updated': NO_REFRESH,
-  // Known gap: a round still open when the task is done or canceled, or when clarification is
-  // switched off in a workgroup, is closed without a clarify frame, and the page keeps showing
-  // it as waiting for an answer until something else refreshes it
+  // Known gap: a round still open when the task is done or canceled, when clarification is
+  // switched off in a workgroup, or when the wrapper around it starts over is closed without a
+  // clarify frame, and the page keeps showing it as waiting until something else refreshes it
   // (docs/audit-backlog.md, "澄清页：任务结束或工作组关闭澄清后，页面仍显示这一轮在等回答").
-  // A refetch on the frames below would not close it. task.status and task.done are sent before
-  // the round is closed. The node.status of the round's own run follows the closing when the task
-  // is done, but precedes it when the task is canceled, and is not sent when the last human member
-  // is taken out of the workgroup.
-  'task.status': NO_REFRESH,
+  // A refetch of the round on these frames would not close it. task.status and task.done are sent
+  // before the round is closed. The node.status of the round's own run follows the closing when the
+  // task is done, but precedes it when the task is canceled, and is not sent when the last human
+  // member is taken out of the workgroup.
   'task.done': NO_REFRESH,
   'node.status': NO_REFRESH,
   // The output of a running node is not on this page.

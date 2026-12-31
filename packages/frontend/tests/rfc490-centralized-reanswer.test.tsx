@@ -50,6 +50,8 @@ const sealedEntry: TaskQuestionEntry = {
   confirmation: 'open',
   staged: false,
   autoDispatchDeferred: false,
+  goesOn: null,
+  stepsAside: [],
   sealed: true,
   answerSummary: null,
   answerSkip: 'not-applicable',

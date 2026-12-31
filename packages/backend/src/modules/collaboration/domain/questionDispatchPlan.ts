@@ -1,10 +1,9 @@
 // RFC-689 (RFC-294 S15 batch 7b) — the question dispatch's pure rules, moved verbatim from HEAD fdde7a191's
 // `infrastructure/taskQuestionDispatch.ts`: the request payload and the receipt of a decision, the frozen snapshot's
-// parse, an entry's effective target and (RFC-127 借壳) home, the per-origin shard helpers, the upstream frontier, the
-// borrow helpers (home check, agent name / id resolution, the closed ledger and its description) and the dispatch result
-// shapes (the structural twins of RFC-683's `domain/clarifyDispatchMerge.ts`). No IO, no clock, no id.
+// parse, an entry's effective target and (RFC-127 借壳) home, the per-origin shard helpers, the borrow helpers (home check,
+// agent name / id resolution, the closed ledger and its description) and the dispatch result shapes (the structural twins of
+// RFC-683's `domain/clarifyDispatchMerge.ts`). No IO, no clock, no id.
 import {
-  isClarifyChannelEdge,
   migrateWorkflowDefinitionToLatest,
   type NodeRunStatus,
   type WorkflowDefinition,
@@ -129,14 +128,6 @@ export function mapEntryShards(
   return new Map(entries.map((e) => [e.id, entryShard(e, shardByOrigin)]))
 }
 
-// RFC-147: the private fourth variant was byte-equivalent to the shared
-// side-respecting classifier `isClarifyChannelEdge` — replaced. Semantics
-// note kept: dropping channel edges UNIFORMLY (no target-kind nuance) is
-// exact for AGENT ancestry — two agent handler nodes are never connected
-// through a cross-clarify node (both hops are channel edges), so the
-// nuanced keep of questioner→cross that dispatch gating needs never
-// affects agent-to-agent reachability here.
-
 /**
  * Is an open run still to read what is meant for its node? It reads that when it starts. So one that waits is, and one
  * that was cut short, by a restart of the service or by a failure, and starts again; one that is at work, or that waits
@@ -146,45 +137,6 @@ export function isStillToReadItsAnswers(status: NodeRunStatus): boolean {
   return (
     status === 'pending' || status === 'interrupted' || status === 'failed' || status === 'canceled'
   )
-}
-
-/** Does `node` have ANY node in `affected` as a transitive dataflow ancestor? */
-function hasAffectedAncestor(
-  node: string,
-  upstreams: Map<string, string[]>,
-  affected: ReadonlySet<string>,
-  seen: Set<string> = new Set(),
-): boolean {
-  for (const up of upstreams.get(node) ?? []) {
-    if (seen.has(up)) continue
-    seen.add(up)
-    if (affected.has(up)) return true
-    if (hasAffectedAncestor(up, upstreams, affected, seen)) return true
-  }
-  return false
-}
-
-/** RFC-120 §18 — the UPSTREAM FRONTIER of `affected`: the affected nodes with NO affected
- *  node as a transitive dataflow ancestor. Only these get minted; the scheduler cascade
- *  re-dispatches the rest against the frontier's fresh output.
- *  `starting`: those whose rerun starts as soon as it can. The others hold nobody back. */
-export function computeUpstreamFrontier(
-  definition: WorkflowDefinition,
-  affected: ReadonlySet<string>,
-  starting: ReadonlySet<string> = affected,
-): Set<string> {
-  const upstreams = new Map<string, string[]>()
-  for (const e of definition.edges ?? []) {
-    if (isClarifyChannelEdge(e)) continue
-    const list = upstreams.get(e.target.nodeId) ?? []
-    if (!list.includes(e.source.nodeId)) list.push(e.source.nodeId)
-    upstreams.set(e.target.nodeId, list)
-  }
-  const frontier = new Set<string>()
-  for (const n of affected) {
-    if (!hasAffectedAncestor(n, upstreams, starting)) frontier.add(n)
-  }
-  return frontier
 }
 
 /** RFC-127 借壳: a borrowed override entry is "home" on `nodeId` when its run is minted

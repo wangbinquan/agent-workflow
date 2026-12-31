@@ -61,6 +61,8 @@ describe('RFC-616 execution causes', () => {
     expect(PROCESS_CAUSE_OF['process-retry']).toBe('auto-retry')
     expect(PROCESS_CAUSE_OF['wg-protocol-retry']).toBe('auto-retry')
     expect(PROCESS_CAUSE_OF['stale-redispatch']).toBe('cascade')
+    // RFC-751: a finished wrapper that goes on for a node in it is no first execution of the wrapper.
+    expect(PROCESS_CAUSE_OF['wrapper-goes-on']).toBe('cascade')
     expect(PROCESS_CAUSE_OF.revival).toBe('recovery')
     expect(PROCESS_CAUSE_OF['commit-push-session']).toBe('system')
     expect(PROCESS_CAUSE_OF['merge-resolve']).toBe('system')

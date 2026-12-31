@@ -1324,6 +1324,43 @@ describeEachProvider(
       BUDGET_MS,
     )
 
+    // Two engines may agree on a wrong number: each run of a loop that went on used to be a loop of its own.
+    test(
+      'a loop that went on after it had finished is one loop, with all the rounds it went',
+      async () => {
+        const window = { from: NOW - 90 * DAY, to: NOW }
+        const ended = new Set(
+          WORLD.units
+            .filter(
+              ({ capability, status, startedAt }) =>
+                capability === 'wf-review' &&
+                ['done', 'failed', 'canceled'].includes(status) &&
+                startedAt >= window.from,
+            )
+            .map(({ taskId }) => taskId),
+        )
+        const runs = (WORLD.facts.wrappers ?? []).filter(
+          ({ nodeId, taskId }) => nodeId === 'loop' && ended.has(taskId),
+        )
+        const rounds = runs.filter(({ wentOnLater }) => !wentOnLater).map((run) => run.rounds)
+        expect(rounds.length).toBeLessThan(runs.length)
+        const mean = rounds.reduce((sum, count) => sum + count, 0) / rounds.length
+        for (const engine of ['oracle', 'projected'] as const) {
+          const { capability } = await summaryOf(envOf()[engine], admin, {
+            type: 'workflow',
+            capability: 'wf-review',
+            ...window,
+          })
+          const loop =
+            capability !== null && 'stages' in capability
+              ? capability.stages.find(({ key }) => key === 'loop')?.loop
+              : undefined
+          expect([engine, Math.abs((loop?.roundsMean ?? 0) - mean) < 1e-9]).toEqual([engine, true])
+        }
+      },
+      BUDGET_MS,
+    )
+
     test(
       'RFC-633 P1-2: onlyKind=model still produces agent and system candidates matching the in-memory engine',
       async () => {

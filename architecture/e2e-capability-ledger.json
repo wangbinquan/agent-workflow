@@ -10941,6 +10941,20 @@
       ]
     },
     {
+      "id": "HUMAN-54",
+      "domain": "人机交互门：澄清 / 评审 / 反问 / 人工门",
+      "title": "审计的问题交给跑完的 git 包装器里的编码：回答页与看板卡片先说明会再跑什么，从看板下发之后包装器接着跑，运行历史写“接着跑”",
+      "risk": "P1",
+      "tier": "pr",
+      "status": "covered",
+      "evidence": [
+        {
+          "file": "e2e/question-to-finished-wrapper.spec.ts",
+          "test": "a question for the coder in a finished git wrapper: the page says what runs again, and the wrapper goes on"
+        }
+      ]
+    },
+    {
       "id": "IAM-22",
       "domain": "身份、认证、用户与资源权限",
       "title": "平台级令牌清单与调用审计（users:read 只读）",

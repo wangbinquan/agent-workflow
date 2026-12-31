@@ -35,6 +35,10 @@ export function buildTaskSyncRules(taskId: string | null): WsInvalidationRules<T
     TASK_QUERY_KEYS.detail(taskId),
     TASK_QUERY_KEYS.diff(taskId),
     TASK_QUERY_KEYS.nodeRuns(taskId),
+    // Before a question is sent, the board says what that does to the wrappers of the
+    // workflow. A workflow sync changes the answer and starts no node, so these frames
+    // are all that comes of it.
+    TASK_QUERY_KEYS.questions(taskId),
     // RFC-167 PR-3: dynamic-workflow phase transitions (generating →
     // awaiting_confirm → executing) always ride a task-status flip, and the
     // dw slot lives in the room aggregate — refresh it alongside the task

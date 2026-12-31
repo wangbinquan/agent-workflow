@@ -73,6 +73,7 @@ const NODE_EVENT_KINDS: readonly NodeRunTransitionEvent['kind'][] = [
   'cancel-by-supersede',
   'mark-skipped',
   'mark-exhausted',
+  'step-aside',
 ]
 
 /** node 侧没有 `targetForNodeRunEvent`——从转移函数上反推（目标与来源无关）。 */
@@ -283,6 +284,9 @@ interface OffTableDeviation {
  * 「终态没有出边」，而这些站点靠 `allowTerminal: true` 越过那道闸。
  * 本账本记的是**另一半事实**：越过之后它们具体从哪些状态往哪去。
  *
+ * RFC-751：表里多了 `step-aside`（running → pending，开着的 wrapper 交出做过的、等前面的节点），
+ * 所以三个以 pending 为目标的站点（fan-out 分片、聚合、评审兄弟级联）的 `running` 不再是表外边。
+ *
  * 本次**不改任何语义**。修复动作把一条卡住的终态行拉回可续跑、调度器重新认领一条
  * 被打断的 run、评审 supersede 作废一轮已完成的评审——这些都是产品行为，
  * 该不该保留是独立决策。T47 要做的是让「表与生产不一致」这件事**可见且只能减**：
@@ -291,12 +295,12 @@ interface OffTableDeviation {
 const OFF_TABLE_DEVIATIONS: readonly OffTableDeviation[] = [
   {
     site: 'modules/task-execution/engine/node/agent-single/runFanoutShard.ts:pending',
-    offTable: ['canceled', 'failed', 'interrupted', 'pending', 'running'],
+    offTable: ['canceled', 'failed', 'interrupted', 'pending'],
     why: 'RFC-402 将 shard 的原 nodeRuns.set 调用接到具名 ledger 后显式可见：同一 wrapper generation 的残留分片行原地回到 pending 再次执行，原先已有这五个 allowedFrom 与 allowTerminal: true。这里只登记原恢复路径，不增加可恢复状态。RFC-407 只把它随分片装配线从 wrapperMechanics.ts 迁到 engine/node/agent-single/。',
   },
   {
     site: 'modules/task-execution/engine/node/agent-single/runFanoutAggregator.ts:pending',
-    offTable: ['canceled', 'failed', 'interrupted', 'pending', 'running'],
+    offTable: ['canceled', 'failed', 'interrupted', 'pending'],
     why: 'RFC-402 将 aggregator 的原 nodeRuns.set 调用接到具名 ledger 后显式可见：同一 wrapper generation 的残留聚合行原地回到 pending 再次执行，原先已有这五个 allowedFrom 与 allowTerminal: true。RFC-407 只把它随聚合装配线从 wrapperMechanics.ts 迁到 engine/node/agent-single/。',
   },
   {
@@ -311,8 +315,8 @@ const OFF_TABLE_DEVIATIONS: readonly OffTableDeviation[] = [
   },
   {
     site: 'modules/task-execution/engine/wrapper/wrapperRunLedger.ts:running',
-    offTable: ['awaiting_human', 'awaiting_review', 'canceled', 'interrupted'],
-    why: 'wrapper 的同一代行被重新认领：停在人工门、被取消或被打断的 git / loop / fanout wrapper 续跑时原地回到 running（allowTerminal 账本里同址那一条）。RFC-734 之前就在生产里，只是写成端口的 `nodeRuns.set`，扫描器看不见；这里登记既有恢复路径，不增加可恢复状态。',
+    offTable: ['awaiting_human', 'awaiting_review', 'canceled', 'failed', 'interrupted'],
+    why: 'wrapper 的同一代行被重新认领：停在人工门、被取消或被打断的 git / loop / fanout wrapper 续跑时原地回到 running（allowTerminal 账本里同址那一条）。RFC-734 之前就在生产里，只是写成端口的 `nodeRuns.set`，扫描器看不见。RFC-751 加上 failed：跑完之后又接着跑、或让过路的 git / loop wrapper 失败之后，做过的只在它自己的目录里，所以从停下的地方继续（isTakenUpAfterFailure）；别的失败仍然另开一条。',
   },
   {
     site: 'modules/task-execution/application/taskRepair.ts:interrupted',
@@ -348,7 +352,7 @@ const OFF_TABLE_DEVIATIONS: readonly OffTableDeviation[] = [
   },
   {
     site: 'modules/collaboration/application/review/reviewDecision.ts:pending',
-    offTable: ['awaiting_human', 'done', 'pending', 'running'],
+    offTable: ['awaiting_human', 'done', 'pending'],
     why: '评审兄弟级联：一条被打回时，同批兄弟 run 一并重置为 pending，无论它们当前处在哪一态。RFC-685 只把站点随评审决定的用例迁到 application。',
   },
 ]

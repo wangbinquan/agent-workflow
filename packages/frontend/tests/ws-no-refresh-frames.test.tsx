@@ -1,16 +1,17 @@
-// RFC-740 F7 (design/RFC-740-closed-set-exhaustiveness-and-editor-fixes) — the seventeen frames four
+// RFC-740 F7 (design/RFC-740-closed-set-exhaustiveness-and-editor-fixes) — the sixteen frames four
 // live surfaces answer with NO_REFRESH.
 //
-// Since RFC-740 every rules table names every frame type of its channel. Until then these seventeen had
-// no rule and were ignored; this file locks that naming them changed nothing: the surface refreshes no
-// query when one arrives. A frame that starts to refresh must leave this list on purpose.
+// Since RFC-740 every rules table names every frame type of its channel. Until then these had no rule and
+// were ignored; this file locks that naming them changed nothing: the surface refreshes no query when one
+// arrives. A frame that starts to refresh must leave this list on purpose. (useClarifyWs `task.status` did:
+// it refreshes what the page says about sending a question, tests/use-clarify-ws.test.tsx.)
 //
 // These are known gaps, not decisions (docs/audit-backlog.md); take the entry out when the gap is closed:
 //   - useTaskSync `clarify.draft.updated`: the centralized answer pane of the task page does not pick
 //     up a draft someone else saved;
 //   - useTaskOperationsSync `employee-case.changed`: the case rows of the task list may change later;
-//   - useClarifyWs `task.status`, `task.done`, `node.status`: a round closed because the task ended, or
-//     because a workgroup switched clarification off, still looks open;
+//   - useClarifyWs `task.done`, `node.status`: a round closed because the task ended, or because a
+//     workgroup switched clarification off, still looks open;
 //   - useWorkflowSync `workflow.acl.updated`: a workflow just shared with the user stays out of the list
 //     the connection dialog reads.
 
@@ -68,7 +69,6 @@ const CLARIFY_PAGE_FRAMES: TaskWsMessage[] = [
   { id: 1, type: 'wg.message.created', messageId: 'm1', kind: 'chat' },
   { id: 2, type: 'wg.assignment.updated', assignmentId: 'a1', status: 'running' },
   { id: 3, type: 'wg.gate.updated', awaitingConfirmation: true },
-  { id: 4, type: 'task.status', status: 'running' },
   { id: 5, type: 'task.done', status: 'done' },
   { id: 6, type: 'node.status', nodeRunId: RUN_ID, nodeId: 'n1', status: 'running' },
   { id: 7, type: 'node.event', nodeRunId: RUN_ID, ts: 1, kind: 'text' },

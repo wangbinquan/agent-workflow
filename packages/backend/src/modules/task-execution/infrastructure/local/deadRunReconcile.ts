@@ -163,12 +163,15 @@ export async function reconcileDeadRunningRuns(deps: ReconcileDeps): Promise<Rec
     }
     const rows: LivenessRunRow[] = (snapshot?.runs ?? []).map((run) => ({
       id: run.id,
+      seq: run.seq,
       nodeId: run.nodeId,
       status: run.status,
       pid: run.pid,
       spawnBinaryPath: run.spawnBinaryPath,
       parentNodeRunId: run.parentNodeRunId,
-      containerRunId: run.containerRunId ?? null,
+      containerRunId: run.containerRunId,
+      iteration: run.iteration,
+      rerunCause: run.rerunCause,
       childTaskId: run.childTaskId,
     }))
 

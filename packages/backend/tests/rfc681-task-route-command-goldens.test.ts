@@ -18,6 +18,10 @@
 // has three columns less, and the resume behind this command — a stand-in, here — now runs the continuation admission's
 // compare-and-set instead of that writer. Checked on the unhashed recordings of both engines: those two things and the statement
 // numbers after them are all that moved; every outcome, row and committed event is as recorded at HEAD.
+//
+// RFC-751 re-recorded R12: a retry with what follows leaves a clarify node out before it looks for the run to build on, not
+// after. Checked on the unhashed recordings of both engines, all scenarios: those two reads and the numbers after them are all
+// that moved; every outcome, row and committed event is as before.
 import { afterAll, describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

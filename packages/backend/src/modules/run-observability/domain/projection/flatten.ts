@@ -449,13 +449,14 @@ export function flattenUnit(input: FlattenInput): ProjectedUnit {
     rows.add('attributed-call', call.callId, { kRef: call.callId, kStage: call.stageKey })
   }
 
-  // Wrappers.
+  // Wrappers. A run that the wrapper went on from later is void as a loop: the last of them counts for all.
   for (const wrapper of facts.wrappers) {
     rows.add('wrapper', wrapper.id, {
       kStage: wrapper.stageKey,
       kCause: wrapper.cause,
       kStatus: wrapper.status,
       kRun: wrapper.id,
+      bVoid: wrapper.wentOnLater ? true : null,
       nRounds: wrapper.rounds,
       nShards: wrapper.shards,
       nDurationMs: wrapper.durationMs,

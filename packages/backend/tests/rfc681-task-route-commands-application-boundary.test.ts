@@ -627,9 +627,10 @@ const ORDER: Readonly<Record<string, readonly [string, readonly string[]]>> = {
       // 2026-12-23: the gate of the resume that ends the retry, asked before anything is written.
       'await dependencies.assertResumableWorkspace(input.taskId)',
       'frozenDefinitionOf(task)',
-      'if (!canceledWrapperRevival) {',
+      // RFC-751: not only a canceled wrapper goes on in its own run.
+      'if (!goesOnInPlace) {',
       'await assertRollbackBaselinesPresent(dependencies, {',
-      'retryNodeIds(definition, target.nodeId, input.cascade)',
+      'retryNodeIds(definition, target.nodeId, input.cascade, (nodeId) => {',
       'const now = dependencies.now?.() ?? Date.now()',
       'const identity = taskCommandEventIdentity(input.context)',
       'await dependencies.store.transactions.serializable(async (session) => {',
@@ -645,7 +646,7 @@ const ORDER: Readonly<Record<string, readonly [string, readonly string[]]>> = {
       'throw new ConflictError(',
       'await dependencies.store.transactions.aggregateWrite(async (session) => {',
       'await session.lockTaskAggregate(input.taskId)',
-      'await inheritanceSourceInFrame(dependencies.store.reads, runs, nodeId, {',
+      'await inheritanceSourceInFrame(dependencies.store.reads, runs, nodeId, frame ?? retried)',
       'await session.mintNodeRun({',
       'nextRetryIndex(nodeRows)',
       'await session.appendNodeStatuses({',
@@ -707,7 +708,7 @@ const ORDER: Readonly<Record<string, readonly [string, readonly string[]]>> = {
       'await dependencies.validateHostWorkflow(workflow.definition)',
       'throw new ValidationError(',
       'frozenDefinitionOf(row)',
-      'await syncRunSummary(dependencies.store.reads, input.taskId)',
+      'await syncRunSummary(dependencies.store.reads, input.taskId, frozenDefinition)',
       'throw new ConflictError(',
       'throw new ConflictError(',
       // 2026-12-23: the gate of the resume that ends the sync, asked before anything is written.
@@ -1027,7 +1028,7 @@ describe('RFC-681 ④ transaction shape', () => {
     expect(transactionCallbacks(sync)[0]!.text).toContain('throw new ConflictError(')
     // The inheritance read stays on the root handle (outside the mint transaction on PostgreSQL), as in HEAD.
     expect(mint!.text).toContain(
-      'await inheritanceSourceInFrame(dependencies.store.reads, runs, nodeId, {',
+      'await inheritanceSourceInFrame(dependencies.store.reads, runs, nodeId, frame ?? retried)',
     )
     expect(mint!.text).not.toContain('inheritanceSourceInFrame(session')
     // Negative controls: a named callback; the publish moved into the admission; the 409 moved out of the admission.

@@ -16,6 +16,10 @@
 // RFC-736 re-recorded: the fence and the park are members of Task Execution's bindings, so a park is no longer handed the
 // prune policy its binding holds, and the write transaction is the platform's own call, which this file does not watch (its
 // statements it does). Checked the same way: those two entries of a write and that member of a park are all that moved.
+//
+// RFC-751 re-recorded (2026-12-30): a dispatch reads where the runs of the task are and what each of them has read, to say who follows the
+// nodes that start again. Checked on the unhashed recordings of both engines: that read is all that was added; every outcome, row and
+// committed event is as before.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

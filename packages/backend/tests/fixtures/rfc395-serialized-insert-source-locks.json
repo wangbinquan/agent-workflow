@@ -12,7 +12,7 @@
         },
         {
           "path": "modules/collaboration/application/clarify/sealRound.ts",
-          "sha256": "908f7ad441a5f833323a022182f6c52d0f1404514673b5a1906a5c37d8380228"
+          "sha256": "38a24791afd9632d47ccc31809615650737d96ed07b9bc5f01fffa0d8ae530da"
         },
         {
           "path": "modules/collaboration/infrastructure/clarify/draftStore.ts",

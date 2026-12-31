@@ -27,6 +27,7 @@ import { toContainerRelative } from '@/modules/task-execution/application/portAr
 import { repositoryPublicationOrdinal } from '@/modules/task-execution/domain/repositoryExecutionIdentity'
 import { isoWorktreePathFor } from '@/modules/source-control/infrastructure/local/isolationReferences'
 import { prepareWorkspaceRollbackPlan } from '@/modules/collaboration/application/prepareWorkspaceRollbackPlan'
+import { openedRun } from './helpers/wrapperGeneration'
 
 const member = {
   id: 'run',
@@ -245,6 +246,8 @@ describe('RFC-395 II-a malformed historical checkpoint bytes', () => {
   })
 })
 
+// RFC-751: without a base the wrapper gets a new folder, and still lists from its first start. What is in the new folder is
+// where its next stretch begins (domain/gitWrapperList.ts). Before, it counted from there alone.
 test('Git wrapper reuses progress when either historical base column exists', async () => {
   for (const [scalar, map, fresh] of [
     ['old-scalar', null, false],
@@ -289,6 +292,9 @@ test('Git wrapper reuses progress when either historical base column exists', as
         consumedProvenanceMatches() {
           throw new Error('unused provenance operation')
         },
+        async newestRunSeq() {
+          return 1
+        },
         async readPort() {
           throw new Error('unused input operation')
         },
@@ -298,11 +304,14 @@ test('Git wrapper reuses progress when either historical base column exists', as
         async recordConsumed() {
           throw new Error('unused provenance operation')
         },
+        async fanoutRuns() {
+          throw new Error('unused fanout operation')
+        },
         async priorFanoutConsumed() {
           throw new Error('unused fanout operation')
         },
         async outputOf() {
-          throw new Error('unused output lookup')
+          return null
         },
         reportDiagnostic() {},
         async persistProgress(_id, progress) {
@@ -348,15 +357,10 @@ test('Git wrapper reuses progress when either historical base column exists', as
     } satisfies WrapperExecutionRequest<'wrapper-git'>
     const prepared = await strategy.prepare(request)
     if (prepared.kind !== 'ready') throw new Error('wrapper unexpectedly rejected')
-    await prepared.execute({
-      kind: 'wrapper-git',
-      runId: 'run',
-      resumed: true,
-      enteredRunning: true,
-      previous,
-    })
+    await prepared.execute(openedRun('wrapper-git', 'run', { resumed: true, previous }))
     expect(captured).toEqual(fresh ? [true] : [])
-    expect(persisted).toEqual(fresh ? ['new'] : [])
-    expect(compared).toEqual([{ '': fresh ? 'new' : 'original' }])
+    // Where the stretch begins, and the list when it ends.
+    expect(persisted).toEqual(fresh ? ['original', 'original'] : ['original'])
+    expect(compared).toEqual(fresh ? [{ '': 'original' }, { '': 'new' }] : [{ '': 'original' }])
   }
 })

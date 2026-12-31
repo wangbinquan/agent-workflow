@@ -7,6 +7,7 @@ import type {
 } from './nodeRunSnapshot'
 import type { NodeStepOutcome, NodeStepRequest } from './nodeExecution'
 import type { WrapperScopeDescriptor } from './executionScope'
+import type { ListedRun } from './gitWrapperList'
 
 export type WrapperNodeKind = (typeof WRAPPER_NODE_KINDS)[number]
 
@@ -35,6 +36,19 @@ export interface OpenWrapperGeneration<K extends WrapperNodeKind = WrapperNodeKi
   readonly resumed: boolean
   readonly enteredRunning: boolean
   readonly previous: WrapperRunSnapshot | null
+  readonly body: WrapperBody
+}
+
+/** The body that a run of a wrapper works on (`wrapperBody.ts`), and what it takes over from the runs before it. */
+export interface WrapperBody {
+  /** The run whose id the runs in the body carry: this one, unless it goes on from another. */
+  readonly runId: string
+  /** The round that the run began with; only a loop goes further. */
+  readonly firstRound: number
+  /** What the wrapper looks like now (`wrapperStructure`); kept with the progress. */
+  readonly structure: string
+  /** For a git run that has written nothing yet: the lists that it takes over (`gitWrapperList.ts`), the oldest first. */
+  readonly listedBefore: readonly ListedRun[]
 }
 
 export type WrapperRowSettlementStatus =
@@ -45,6 +59,7 @@ export type WrapperRowSettlementStatus =
   | 'awaiting_human'
   | 'awaiting_review'
   | 'interrupted'
+  | 'pending'
 
 export type WrapperSettlement =
   | {
@@ -54,7 +69,8 @@ export type WrapperSettlement =
     }
   | {
       readonly rowStatus: 'interrupted'
-      readonly outcome: Readonly<{ kind: 'handoff' }>
+      readonly outcome: Readonly<{ kind: 'handoff' }> | NodeStepOutcome
+      readonly errorMessage?: string
     }
 
 export type WrapperPreparation<K extends WrapperNodeKind = WrapperNodeKind> =
@@ -62,6 +78,11 @@ export type WrapperPreparation<K extends WrapperNodeKind = WrapperNodeKind> =
   | {
       readonly kind: 'ready'
       execute(generation: OpenWrapperGeneration<K>): Promise<WrapperSettlement>
+      /**
+       * Only brings back what the run has in its folder, with the merge agent and a person as at the end. Ends with
+       * 'pending' then: the same run goes on later, in a new folder.
+       */
+      handOver(generation: OpenWrapperGeneration<K>): Promise<WrapperSettlement>
     }
 
 export interface WrapperStrategy<K extends WrapperNodeKind = WrapperNodeKind> {
@@ -71,6 +92,17 @@ export interface WrapperStrategy<K extends WrapperNodeKind = WrapperNodeKind> {
 
 export type WrapperStrategyMap = {
   readonly [K in WrapperNodeKind]: WrapperStrategy<K>
+}
+
+/**
+ * The folder of an open run is not there any more: the hourly clean-up takes those of ended tasks, or somebody deleted it.
+ * The run is given up, and whoever starts the wrapper next starts it anew.
+ */
+export class WrapperFolderGone extends Error {
+  constructor(readonly runId: string) {
+    super(`the folder of wrapper run ${runId} is gone`)
+    this.name = 'WrapperFolderGone'
+  }
 }
 
 /**

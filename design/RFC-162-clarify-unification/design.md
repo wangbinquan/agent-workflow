@@ -137,6 +137,8 @@ over 工作流 DAG 的祖先关系；单测覆盖上游/下游/并行/环防护�
 它这一轮早已做完、只是又收到一条人工问题的，循环照它已有的输出决定结不结束，结束的它再也听不到。内层是 git 包装器的，从前就是当场接着跑。
 用例见 `rfc128-p5-d-autodispatch.test.ts`、`question-given-to-another-node.test.ts` 与 `rerun-out-of-reach.test.ts`。
 
+**RFC-751 改了上面这几段**：三种拒绝剩两种，`task-question-open-wrapper-behind-target` 去掉，派发时不再另查；`task-question-target-will-not-rerun` 只剩没有走到的分支与用完轮数的循环。处理节点在跑完的 git、循环包装器里的照常可以交，包装器当场接着跑，提问的节点等它；还开着的包装器给前面的节点让路，做完再接着（`design/RFC-751-finished-wrapper-goes-on/design.md` §3.5、§6）。
+
 ## 重跑 cause 归一（Codex 设计门 high-4）
 
 现 cause 由 `roleKind`/`sourceKind` 派生（`clarifyRerunLedger.ts:28-38`），scheduler inline 模式读

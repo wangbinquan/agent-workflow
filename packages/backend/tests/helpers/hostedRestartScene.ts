@@ -37,6 +37,7 @@ import { inheritDatabaseHandle } from '@/platform/persistence/sessionTables'
 import type { ProviderHarness } from './eachProvider'
 import { createEachProviderTaskExecution } from './eachProviderTaskExecution'
 import { eventually } from './eventually'
+import { driveTaskWithLease } from './leasedTaskDrive'
 import {
   answerEnvelope,
   promptNonce,
@@ -54,6 +55,8 @@ export interface HostedRestartService extends RestartService {
   recover(): Promise<readonly string[]>
   /** The daemon goes on with the task. */
   resume(): Promise<void>
+  /** The daemon takes the request that a person's act has left, and drives the task until it has settled. */
+  takeRequest(): Promise<void>
   /** The service is gone without a stop: it crashed, or a new release took over. It writes nothing any more. */
   loseLease(): void
 }
@@ -415,9 +418,15 @@ export const hostedDeployment: RestartDeployment<HostedRestartScene> = {
         })
         const appHome = mkdtempSync(join(tmpdir(), 'aw-hosted-restart-home-'))
         cleanups.push(() => rmSync(appHome, { recursive: true, force: true }))
+        const runConfig = {
+          appHome,
+          defaultRuntime: 'opencode',
+          ...limits,
+          sessionRestartBudget: 0,
+        } as const
         const execution = await createEachProviderTaskExecution(
           { ...harness, db },
-          { appHome, defaultRuntime: 'opencode', ...limits, sessionRestartBudget: 0 },
+          runConfig,
           userId,
           {
             ownExecutionModule: true,
@@ -455,6 +464,17 @@ export const hostedDeployment: RestartDeployment<HostedRestartScene> = {
         const service: HostedRestartService = {
           ...actions,
           resume,
+          async takeRequest() {
+            const { runtimeRegistry } = execution.provider.executionModule
+            // The drive before may still be on its way out when the task has come to rest already.
+            await eventually(
+              async () => runtimeRegistry.hasTask(taskId),
+              (driven) => !driven,
+              { what: 'the drive before lets the task go', timeoutMs: 20_000 },
+            )
+            await runtimeRegistry.awaitReleasedSettled(taskId)
+            await driveTaskWithLease(execution.provider, db, taskId, runConfig)
+          },
           async recover() {
             await recoverExecutions(
               execution,

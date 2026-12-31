@@ -82,6 +82,7 @@ function wrapperPorts(db: PersistenceDb, def = definition) {
 const shardInput = {
   wrapperId: 'wrapper',
   wrapperRunId: 'w-new',
+  generations: ['w-old', 'w-new'],
   innerNode: { id: 'inner', kind: 'agent-single' } as WorkflowNode,
   innerAgent: { id: 'agent' } as Agent,
   iteration: 0,
@@ -230,6 +231,30 @@ describeEachProvider('RFC-395 II-a A3 sites-a decisions', (harness) => {
     ).toHaveLength(3)
   })
 
+  // What it has changed lies in the folder of that body, or went away with it. Used again, a part would say that something
+  // is done which nobody finds in the files. RFC-751.
+  test('G2 a part that a fan-out in another body has done is not used again', async () => {
+    const db = harness.db
+    await seed(db)
+    await run(db, 'w-elsewhere', 'wrapper', { rerunCause: 'wrapper-init' })
+    await run(db, 'w-new', 'wrapper', { rerunCause: 'wrapper-init' })
+    await run(db, 'part', 'inner', {
+      parentNodeRunId: 'w-elsewhere',
+      containerRunId: 'w-elsewhere',
+      shardKey: 'A',
+    })
+    await nodeRunOutputFixture(db, { nodeRunId: 'part', portName: 'out', content: 'elsewhere' })
+    const { fanoutAttempts } = wrapperPorts(db)
+    expect(
+      await fanoutAttempts.dispatchShard({ ...shardInput, generations: ['w-new'] }),
+    ).toMatchObject({ kind: 'failed', message: 'fixture-stop' })
+    const parts = await readNodeRunFixtures(db, { taskId: 'task', nodeId: 'inner' })
+    expect(parts.map((row) => [row.parentNodeRunId, row.status])).toEqual([
+      ['w-elsewhere', 'done'],
+      ['w-new', 'failed'],
+    ])
+  })
+
   test('G2 latest same-generation failed shard reruns in place instead of replaying older done output', async () => {
     const db = harness.db
     await seed(db)
@@ -296,6 +321,7 @@ describeEachProvider('RFC-395 II-a A3 sites-a decisions', (harness) => {
       const result = await wrapperPorts(db, def).fanoutAttempts.dispatchAggregator({
         wrapperId: 'wrapper',
         wrapperRunId: 'w-new',
+        generations: ['w-old', 'w-new'],
         node: { id: 'aggregator', kind: 'agent-single' } as WorkflowNode,
         agent: { id: 'agent' } as Agent,
         iteration: 0,

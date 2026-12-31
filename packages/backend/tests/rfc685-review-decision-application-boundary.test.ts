@@ -87,6 +87,7 @@ const MOVED: Readonly<Record<string, readonly string[]>> = {
     'planMultiDocApprove',
     'readReviewWorkflowSnapshot',
     'planRerun',
+    'runThatAsksAgain',
     'iterateSiblingCascadeApplies',
   ],
   [RULES]: [
@@ -96,6 +97,7 @@ const MOVED: Readonly<Record<string, readonly string[]>> = {
     'ReviewDecisionPayloadInput',
     'canonicalReviewDecisionPayload',
     'readBool',
+    'isOverWithoutResult',
   ],
   [ROWS]: [
     'ReviewDocumentRow',
@@ -143,6 +145,8 @@ const READ_MEMBERS = [
   'isActingMember',
   'pendingDocuments',
   'upstreamPort',
+  // RFC-751: where the runs of the task are; a rerun is placed by them, as the question board places its own.
+  'runPlaces',
   'workspaceRollback',
   'siblingRuns',
   'pendingDocumentIds',

@@ -16,7 +16,9 @@
 //     re-invoked when one is recorded, "another run nobody asked for by name"
 //     (cascade) when the invocation is simply not the first of its frame, and
 //     whatever the enclosing invocation says for a first invocation nested in
-//     a re-invoked one.
+//     a re-invoked one. A wrapper that goes on after it had finished counts as
+//     re-invoked as well: the facts name the run of it that drove a row, so the
+//     rounds it goes on for are no first executions.
 //  3. A placeholder on a wrapper's slot is one manual retry too, and is not an
 //     invocation of the wrapper.
 //  4. A row without a recorded cause counts as a first execution and is tallied
@@ -35,7 +37,7 @@ const REPO_PREP_STAGE = 'system:repo-prep'
 export interface WrapperFrameRow {
   readonly runId: string
   readonly nodeId: string
-  /** The invocation's own enclosing frame. */
+  /** The run of the wrapper around it that drove it. */
   readonly containerRunId: string | null
   readonly iteration: number
   readonly seq: number

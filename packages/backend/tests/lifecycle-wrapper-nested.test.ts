@@ -235,10 +235,23 @@ describeEachProvider('循环 / 扇出 / 包装器嵌套（双引擎）', (harnes
     test('W2 iter scope — iterate at iter=1 mints upstream retry at iter=1, leaves iter=0 alone', async () => {
       const iter0Agent = ulid()
       const { nodeRuns, docVersions } = tablesOf(h.db)
+      // Both rounds hang off the run of the loop, which is open in its second one: that is where the retry has to go.
+      const loopRunId = ulid()
+      await nodeRunFixture(h.db, {
+        id: loopRunId,
+        taskId: h.taskId,
+        nodeId: 'wrap_loop',
+        status: 'awaiting_review',
+        wrapperProgressJson: { kind: 'loop', iteration: 1, phase: 'awaiting' },
+        retryIndex: 0,
+        iteration: 0,
+        startedAt: Date.now() - 1100,
+      })
       await nodeRunFixture(h.db, {
         id: iter0Agent,
         taskId: h.taskId,
         nodeId: 'doc',
+        containerRunId: loopRunId,
         status: 'done',
         retryIndex: 0,
         iteration: 0,
@@ -250,6 +263,7 @@ describeEachProvider('循环 / 扇出 / 包装器嵌套（双引擎）', (harnes
         id: iter1Agent,
         taskId: h.taskId,
         nodeId: 'doc',
+        containerRunId: loopRunId,
         status: 'done',
         retryIndex: 0,
         iteration: 1,
@@ -267,6 +281,7 @@ describeEachProvider('循环 / 扇出 / 包装器嵌套（双引擎）', (harnes
         id: reviewRunId,
         taskId: h.taskId,
         nodeId: 'rev_1',
+        containerRunId: loopRunId,
         status: 'awaiting_review',
         retryIndex: 0,
         iteration: 1,

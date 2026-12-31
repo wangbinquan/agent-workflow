@@ -3,9 +3,15 @@ import { resolve } from 'node:path'
 import { ReactFlowProvider } from '@xyflow/react'
 import { render } from '@testing-library/react'
 import { describe, expect, test } from 'vitest'
-import { __testToFlowEdges as toFlowEdges } from '../src/components/canvas/WorkflowCanvas'
+import {
+  __testToFlowEdges as toFlowEdges,
+  __testToFlowNodes as toFlowNodes,
+} from '../src/components/canvas/WorkflowCanvas'
 import { AgentNode } from '../src/components/canvas/nodes/AgentNode'
+import { GroupWrapperNode } from '../src/components/canvas/nodes/WrapperNodes'
 import type { CanvasNodeData } from '../src/components/canvas/nodes/types'
+import i18n, { setLanguage } from '../src/i18n'
+import { nodeNameInASentence } from '../src/lib/node-names'
 
 function renderAgent(data: CanvasNodeData, selected = false) {
   return render(
@@ -68,6 +74,78 @@ describe('WorkflowCanvas surface isolation', () => {
     expect(css).toMatch(
       /\.canvas-node\[data-surface='editor'\]\s+\.canvas-node__handle:not\(\.canvas-node__handle--catchall\)::after\s*\{[^}]*inset: -8px/s,
     )
+  })
+
+  // Regression: the task page drew every wrapper as "Git Wrapper" or "Loop Wrapper". The question board names the wrapper
+  // that goes on by its title, which nobody could find on that canvas.
+  test('the task page prints the title that a wrapper has, at any depth, and nothing for one without', () => {
+    const wrappers = [
+      { id: 'outer', kind: 'wrapper-loop', title: 'Fix rounds', nodeIds: ['middle'] },
+      { id: 'middle', kind: 'wrapper-git', title: 'Code and check', nodeIds: ['wrapper-loop_9'] },
+      { id: 'wrapper-loop_9', kind: 'wrapper-loop', title: '', nodeIds: ['wrapper-git_7'] },
+      { id: 'wrapper-git_7', kind: 'wrapper-git', nodeIds: ['wrapper-fanout_3'] },
+      { id: 'wrapper-fanout_3', kind: 'wrapper-fanout', nodeIds: [] },
+    ]
+    const printed = (surface: CanvasNodeData['surface']) =>
+      toFlowNodes(
+        wrappers as never,
+        [],
+        [],
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        surface,
+      ).map((node) => {
+        const drawn = render(
+          <ReactFlowProvider>
+            {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+            <GroupWrapperNode {...({ id: node.id, type: node.type, data: node.data } as any)} />
+          </ReactFlowProvider>,
+        )
+        const kind = drawn.container.querySelector('.canvas-node__kind')?.textContent ?? ''
+        const title = drawn.container.querySelector('.canvas-node__title')
+        const row = {
+          // Behind its icon.
+          kind: kind.slice(kind.indexOf(' ') + 1),
+          title: title?.textContent ?? null,
+          tooltip: title?.getAttribute('title') ?? null,
+        }
+        drawn.unmount()
+        return row
+      })
+
+    setLanguage('en-US')
+    expect(printed('task')).toEqual([
+      { kind: 'Loop Wrapper', title: 'Fix rounds', tooltip: 'Fix rounds' },
+      { kind: 'Git Wrapper', title: 'Code and check', tooltip: 'Code and check' },
+      { kind: 'Loop Wrapper', title: null, tooltip: null },
+      { kind: 'Git Wrapper', title: null, tooltip: null },
+      { kind: 'Fanout Wrapper', title: null, tooltip: null },
+    ])
+    // What a sentence calls each of them stands on it, in either language.
+    for (const language of ['zh-CN', 'en-US'] as const) {
+      setLanguage(language)
+      expect(
+        wrappers.map(({ id }) =>
+          nodeNameInASentence({ nodes: wrappers }, id, (key) => i18n.t(key)),
+        ),
+      ).toEqual(printed('task').map((row) => row.title ?? row.kind))
+    }
+    // The editor goes on printing the id where there is no title, and a preview prints neither.
+    expect(printed('editor').map((row) => row.title)).toEqual([
+      'Fix rounds',
+      'Code and check',
+      'wrapper-loop_9',
+      'wrapper-git_7',
+      'wrapper-fanout_3',
+    ])
+    expect(printed('workgroup-preview').map((row) => row.title)).toEqual(wrappers.map(() => null))
+    expect(printed('intent-preview').map((row) => row.title)).toEqual(wrappers.map(() => null))
   })
 
   // Regression: task execution reused the editor edge projection and therefore

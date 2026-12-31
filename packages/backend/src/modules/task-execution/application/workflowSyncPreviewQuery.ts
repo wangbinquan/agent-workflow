@@ -137,7 +137,11 @@ export async function computeWorkflowSyncPreview(
     producedPortsByNode.set(nodeId, portsByRun.get(runId) ?? new Set<string>())
   }
 
-  const diff = diffWorkflowForSync(oldDef, newDef, buildSyncRunSummary(runs, producedPortsByNode))
+  const diff = diffWorkflowForSync(
+    oldDef,
+    newDef,
+    buildSyncRunSummary(runs, oldDef, producedPortsByNode),
+  )
   const validation = await validateHostWorkflow(newDef, {
     definition: newDef,
     currentWorkflow: { id: workflow.id, name: workflow.name },

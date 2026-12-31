@@ -6,8 +6,8 @@
 //   ① LEGAL 网格穷举全部合法 (from, event, to) 三元组——转移图的字节级意图锁；
 //   ② property：任意 (from, event) 要么返回 targetForMergeEvent(event)、要么抛
 //      IllegalMergeStateTransition，且与 allowedFromForMergeEvent 完全自洽；
-//   ③ 终态（merged / merge-failed / abandoned）× 全事件笛卡尔积全拒——终态无出边、
-//      无 fixup 逃生门；
+//   ③ 终态（abandoned）× 全事件笛卡尔积全拒——终态无出边、无 fixup 逃生门；
+//      merged 与 merge-failed 只有 reenter-isolation 一条出边（同一行 wrapper 再开一代）；
 //   ④ NULL 语义锁定：唯一出边是 begin-isolation；abandon 不吃 NULL（golden-lock：
 //      非隔离行永远 NULL，无 delta 可废弃）；
 //   ⑤ TERMINAL_MERGE_STATES / SETTLED_MERGE_STATES / 谓词 ground truth——
@@ -63,6 +63,8 @@ const LEGAL: ReadonlyArray<[MergeStateOrNull, MergeStateTransitionEvent, string]
   // 同行 wrapper 复活开启新一代隔离（Codex 实现门 P2）：merged 是「代终点」非「行终点」。
   ['merged', { kind: 'reenter-isolation' }, 'isolating'],
   ['conflict-human', { kind: 'reenter-isolation' }, 'isolating'],
+  // RFC-751：合并时出错的 wrapper，目录还在，任务继续时再试一次。普通节点的行没有人再打开。
+  ['merge-failed', { kind: 'reenter-isolation' }, 'isolating'],
   // readonly script 成功收口（RFC-276 回归修复）：iso 按设计废弃、零 delta 直接
   // 落代终点 merged——不经 pending-merge，杜绝 entry replay 把只读写入合回 canonical。
   ['isolating', { kind: 'discard-readonly' }, 'merged'],
@@ -91,7 +93,7 @@ describe('RFC-144 nextMergeState — 转移表 oracle', () => {
     }
   })
 
-  test('终态 × 全事件笛卡尔积全拒（merge-failed / abandoned 无出边、无逃生门）', () => {
+  test('终态 × 全事件笛卡尔积全拒（abandoned 无出边、无逃生门）', () => {
     for (const terminal of TERMINAL_MERGE_STATES) {
       for (const event of EVENTS) {
         expect(() => nextMergeState(terminal, event)).toThrow(IllegalMergeStateTransition)
@@ -111,10 +113,11 @@ describe('RFC-144 nextMergeState — 转移表 oracle', () => {
   })
 
   test('NULL 语义：唯一出边 begin-isolation；abandon 不吃 NULL（golden-lock）', () => {
-    // merged 非终态但出边唯一（reenter-isolation）——其余事件在 merged 上全拒。
+    // merged 与 merge-failed 非终态但出边唯一（reenter-isolation）——其余事件全拒。
     for (const event of EVENTS) {
       if (event.kind === 'reenter-isolation') continue
       expect(() => nextMergeState('merged', event)).toThrow(IllegalMergeStateTransition)
+      expect(() => nextMergeState('merge-failed', event)).toThrow(IllegalMergeStateTransition)
     }
     expect(nextMergeState(null, { kind: 'begin-isolation' })).toBe('isolating')
     for (const event of EVENTS) {
@@ -143,6 +146,7 @@ describe('RFC-144 nextMergeState — 转移表 oracle', () => {
     expect(allowedFromForMergeEvent({ kind: 'reenter-isolation' })).toEqual([
       'merged',
       'conflict-human',
+      'merge-failed',
     ])
     expect(allowedFromForMergeEvent({ kind: 'discard-readonly' })).toEqual(['isolating'])
   })
@@ -174,14 +178,14 @@ describe('RFC-144 集合常量与谓词 ground truth', () => {
     ])
   })
 
-  test('终态集 = merge-failed / abandoned；merged 是代终点非行终点（同行 wrapper 多代）', () => {
-    expect([...TERMINAL_MERGE_STATES].sort()).toEqual(['abandoned', 'merge-failed'])
+  test('终态集 = abandoned；merged 与 merge-failed 是代终点非行终点（同行 wrapper 多代）', () => {
+    expect([...TERMINAL_MERGE_STATES]).toEqual(['abandoned'])
     expect(isTerminalMergeState(null)).toBe(false)
     expect(isTerminalMergeState('isolating')).toBe(false)
     expect(isTerminalMergeState('pending-merge')).toBe(false)
     expect(isTerminalMergeState('conflict-human')).toBe(false)
     expect(isTerminalMergeState('merged')).toBe(false) // reenter-isolation 唯一出边
-    expect(isTerminalMergeState('merge-failed')).toBe(true)
+    expect(isTerminalMergeState('merge-failed')).toBe(false) // 同上
     expect(isTerminalMergeState('abandoned')).toBe(true)
   })
 

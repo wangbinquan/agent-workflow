@@ -172,6 +172,9 @@ commit 是否有净改动"，而非"agent 写没写"。
 - 节点是**顶层**（不在任何 wrapper 内部——内部节点完成不触发，由 wrapper 的
   done 统一触发，满足 §4.3 / AC-20）。
 
+**RFC-751 改**：顶层有让过路、还没有收尾的 git 或 loop wrapper 时，哪个节点做完都不提交：它做了一半的
+改动已经在 worktree 里，等它收尾时那一次带上全部（`design/RFC-751-finished-wrapper-goes-on/design.md` §6.4）。
+
 满足后，**对每个仓**（单仓即 1 个；多仓遍历 `task.repos`）：
 1. 计算"上次 commit 以来"的脏状态：`git -C <repoWorktree> status --porcelain`
    非空？（等价地：与上一笔 commit 比对）。空 → 跳过该仓（AC-11）。

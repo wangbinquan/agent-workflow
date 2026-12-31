@@ -215,6 +215,7 @@ describe('/clarify/$nodeRunId detail (RFC-023 T23)', () => {
   test.each([
     ['task-canceled', 'clarify.roundSealedByTaskTerminal'],
     ['wg-clarify-disabled', 'clarify.roundDismissedNoHuman'],
+    ['wrapper-started-anew', 'clarify.roundTakenBack'],
     [undefined, 'clarify.detail.roundSealedFooter'],
   ] as const)('a round closed by %s says so', async (sealedCause, key) => {
     mockApi(

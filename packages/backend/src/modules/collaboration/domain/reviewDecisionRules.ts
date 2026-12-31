@@ -4,6 +4,7 @@
 // config read.
 import {
   cleanText,
+  type NodeRunStatus,
   type ReviewComment,
   type ReviewDecisionKind,
   type WorkflowNode,
@@ -13,6 +14,21 @@ import { canonicalHumanGateValueJson } from './canonicalGateRequest'
 /** RFC-145: human-readable supersede breadcrumb prefix (message builder only —
  *  the machine contract is the superseded_by_review / rolled_back columns). */
 export const REVIEW_SUPERSEDE_MARKER_PREFIX = 'superseded-by-review-'
+
+const OVER_WITHOUT_RESULT: ReadonlySet<NodeRunStatus> = new Set([
+  'failed',
+  'canceled',
+  'interrupted',
+  'exhausted',
+])
+
+/**
+ * Whether a run has ended and left nothing behind. When a decision runs its node again, there is nothing to take back: the
+ * run stays as it is, and the rerun stands beside it, as after a retry.
+ */
+export function isOverWithoutResult(run: { readonly status: NodeRunStatus }): boolean {
+  return OVER_WITHOUT_RESULT.has(run.status)
+}
 
 export interface RenderCommentsForPromptOptions {
   /**

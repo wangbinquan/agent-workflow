@@ -92,6 +92,7 @@ describe('RFC-442 —— 行为', () => {
     }
   })
 
+  // RFC-751 收走了 `task-question-open-wrapper-behind-target`：开着的包装器现在会让路，这种拒绝不再出现。
   test('冲突码字面值不变（REST 合同）', () => {
     expect(TASK_QUESTION_CONFLICT).toEqual({
       alreadyDispatched: 'task-question-already-dispatched',
@@ -102,7 +103,6 @@ describe('RFC-442 —— 行为', () => {
       notAwaitingConfirm: 'task-question-not-awaiting-confirm',
       notFound: 'task-question-not-found',
       notSealed: 'task-question-not-sealed',
-      openWrapperBehindTarget: 'task-question-open-wrapper-behind-target',
       reassignInvalid: 'task-question-reassign-invalid',
       roundMissing: 'task-question-round-missing',
       roundMultiTarget: 'task-question-round-multi-target',

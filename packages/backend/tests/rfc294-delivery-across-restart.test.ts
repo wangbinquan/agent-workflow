@@ -26,17 +26,16 @@ import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import {
-  openSharedDatabase,
   spawnWorkerLife,
   startWorkerLife,
   type FirstLife,
-  type SharedDatabase,
 } from './helpers/committedEventWorkerLife'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { dropAbortTrigger, installAbortTrigger } from './helpers/faultTrigger'
 import { withLogLines } from './helpers/logLines'
 import { clarifyRoundFixture, nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { createProviderHttpApplicationFromBinding } from './helpers/providerHttpApplication'
+import { openSharedDatabase, shareDatabase } from './helpers/sharedDatabase'
 
 // A case takes seconds on PostgreSQL, and the push gate runs a file with Bun's default of five per test.
 setDefaultTimeout(120_000)
@@ -125,20 +124,6 @@ async function openApplication(
     },
     close: () => application.dispose(),
   }
-}
-
-/** The database the two lives share: PostgreSQL's own; for SQLite a file with everything written so far. */
-async function shareDatabase(harness: ProviderHarness, home: string): Promise<SharedDatabase> {
-  const binding = harness.applicationBinding
-  if (binding.provider === 'sqlite') {
-    const path = join(home, 'db.sqlite')
-    binding.db.$client.query('VACUUM INTO ?').run(path)
-    return { provider: 'sqlite', path }
-  }
-  const [row] = await binding.runtime.providerPool().unsafe('SELECT current_database() AS name')
-  const url = new URL(process.env[binding.databaseConfig.urlEnv]!)
-  url.pathname = `/${String(row!['name'])}`
-  return { provider: 'postgresql', url: url.toString(), generationId: binding.runtime.generationId }
 }
 
 async function until(what: string, condition: () => Promise<boolean> | boolean): Promise<void> {

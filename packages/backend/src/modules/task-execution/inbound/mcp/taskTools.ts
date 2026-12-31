@@ -240,7 +240,8 @@ const TASK_TOOLS = [
     name: 'cancel_task',
     title: 'Cancel a task',
     description:
-      'Stop a running task. The worktree is KEPT, so the work done so far stays inspectable and the task can be resumed.',
+      'Stop a running task. The worktree is KEPT, so the work done so far stays inspectable. A canceled task cannot ' +
+      'be resumed; to go on with it, call retry_node on the run that was canceled.',
     permissions: ['tasks:execute'],
     inputSchema: { id: taskId },
     binding: 'direct',
@@ -253,8 +254,13 @@ const TASK_TOOLS = [
     title: 'Retry one node',
     description:
       "Re-run a single node. IMPORTANT: this rolls the worktree back to that node's pre-run snapshot, " +
-      'and by default cascades — every downstream node re-runs too, discarding their results. ' +
-      'The retry becomes a new node run rather than overwriting the old one.',
+      'and by default cascades — every downstream node re-runs too, discarding their results. Only a git or loop ' +
+      'wrapper downstream that has not finished keeps its run: it first merges back what it has changed so far, and ' +
+      'continues once that node is done. ' +
+      'The retry becomes a new node run rather than overwriting the old one — except on a wrapper that was ' +
+      'canceled or interrupted, that waits after it has stepped aside, or that failed after it had continued or ' +
+      'stepped aside: that one goes on in its own run. Any other wrapper starts over; reviews and questions that ' +
+      'still wait for a person in its old runs are withdrawn.',
     permissions: ['tasks:execute'],
     inputSchema: {
       id: taskId,
@@ -273,7 +279,8 @@ const TASK_TOOLS = [
     name: 'resume_task',
     title: 'Resume a task',
     description:
-      'Resume a task that was cancelled or interrupted by a daemon restart. Retried nodes roll back to their pre-run snapshot.',
+      'Resume a task that failed or was interrupted by a daemon restart. A canceled one cannot be resumed; call ' +
+      'retry_node on the run that was canceled. Retried nodes roll back to their pre-run snapshot.',
     permissions: ['tasks:execute'],
     inputSchema: { id: taskId },
     binding: 'direct',

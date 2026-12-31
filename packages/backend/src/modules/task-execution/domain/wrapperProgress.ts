@@ -18,10 +18,11 @@
 //     re-dispatch it — locked by scheduler-audit-s03, fix queued in WP-6c.)
 //
 //   - wrapper-git: the baseline commit we captured before the inner scope
-//     started. We MUST NOT re-capture HEAD on resume — the worktree has
-//     diverged from the baseline while the inner agent was running, and the
-//     final diff is meant to be against the pre-inner state, not the
-//     pre-resume state.
+//     started. We MUST NOT re-capture HEAD on a resume in the same folder —
+//     the worktree has diverged from the baseline while the inner agent was
+//     running, and the final diff is meant to be against the pre-inner state,
+//     not the pre-resume state. In a new folder the wrapper captures again,
+//     beside what it found first (`listed`, `start`; `gitWrapperList.ts`).
 //
 //   - wrapper-fanout (RFC-098 B3, audit S-20): the persisted `reuseDisabled`
 //     gate — see the field doc below. `runFanoutWrapperNode` writes it when
@@ -33,11 +34,11 @@
 // branch on phase today; it always re-enters at the persisted iteration and
 // lets runScope drive the rest.
 //
-// Pure functions. Single runtime dependency on zod; no DB / Bun / Node IO. The
-// the runtime's ledger port owns the persistence side (writing the encoded string into
+// Pure functions; no DB / Bun / Node IO. The
+// runtime's ledger port owns the persistence side (writing the encoded string into
 // `node_runs.wrapper_progress_json` via drizzle).
 
-import type { NodeKind } from '@agent-workflow/shared'
+import { isMergeStateSettled } from '@agent-workflow/shared'
 import { z } from 'zod'
 
 export const WrapperProgressSchema = z
@@ -64,7 +65,7 @@ export const WrapperProgressSchema = z
     /**
      * RFC-098 B3 (audit S-4) — wrapper-git only: the worktree's PRE-EXISTING
      * dirty set, sampled right after the baseline capture (same task-write-
-     * lock window) at FRESH MINT only: `{ path: blobSha | 'deleted' }` for
+     * lock window) at the wrapper's first start: `{ path: blobSha | 'deleted' }` for
      * every path `gitChangedFiles(worktree, baseline)` reported before the
      * inner scope started. At finalize a post path is subtracted iff it is in
      * this map AND its current state matches (hash-equal, or both 'deleted')
@@ -72,7 +73,7 @@ export const WrapperProgressSchema = z
      * touched-then-reverted does not (consistent with git status semantics).
      * Resume reads this map from progress; absent/malformed degrades to the
      * EMPTY set (= the pre-fix cumulative behavior: over-report, never
-     * drop real changes) and NEVER re-captures (the inner scope's own writes
+     * drop real changes) and NEVER re-captures it (the inner scope's own writes
      * are already in the worktree by then). Capped at capture time (4096
      * entries / 256KB JSON → degrade to empty set, see
      * engine/wrapper/wrapperWorkspace.ts captureGitPreDirty).
@@ -89,6 +90,41 @@ export const WrapperProgressSchema = z
      */
     baselines: z.record(z.string(), z.string()).optional(),
     preDirtyByRepo: z.record(z.string(), z.record(z.string(), z.string())).optional(),
+    /**
+     * wrapper-git only. The work of a wrapper is a row of stretches: its first start, and every time that it goes on in a
+     * new folder. The four fields above say what the first one found. `listed`: what the wrapper had changed when the last
+     * stretch ended. `start`: what the open one found; null when it has not begun. Neither is there in the first stretch.
+     */
+    listed: z.array(z.string()).optional(),
+    start: z
+      .object({
+        baselines: z.record(z.string(), z.string()),
+        preDirtyByRepo: z.record(z.string(), z.record(z.string(), z.string())),
+      })
+      .nullable()
+      .optional(),
+    /**
+     * wrapper-git and wrapper-loop: the run has brought back what it had before it was done (`handOverWrapper`). The
+     * number is the newest run of the task at that moment (`seq`): what the body did later has not come out with it.
+     */
+    handedOver: z.number().int().optional(),
+    /**
+     * wrapper-git and wrapper-loop: written right before the run merges what it has. It says what holds once that has come
+     * out, and the merge state of the run tells whether it has (`progressOf`). `upTo`: the newest run of the task at that
+     * moment. `handsOver`: the run is not done yet. `listed`: what a git wrapper has changed by then.
+     */
+    merging: z
+      .object({
+        upTo: z.number().int(),
+        handsOver: z.boolean(),
+        listed: z.array(z.string()).optional(),
+      })
+      .optional(),
+    /**
+     * wrapper-git and wrapper-loop: what the wrapper looked like when its body was started (`wrapperStructure`). A body
+     * goes on only in the wrapper that it was made for.
+     */
+    structure: z.string().optional(),
     /**
      * RFC-098 B3 (audit S-20, adversarial-review revision #7) — wrapper-fanout
      * only: set to true when the wrapper-entry consumed generation gate
@@ -148,25 +184,43 @@ export function decodeWrapperProgress(
 }
 
 /**
- * The loop round a parked wrapper-loop generation was driving when it parked:
- * the frame its revival evidence must sit in. Malformed or absent progress
- * retains the runtime's historical round-zero fallback.
+ * The loop round that a wrapper run has written down as the one it is in; null when it has written none. Whoever looks for
+ * its body asks `stoppedRound` (`wrapperBody.ts`): a run that goes on from another one begins where that one stopped.
  *
- * RFC-409: moved from public/queries.ts (which re-exports it) so the DAG scope's frontier rules read it
- * inside the module.
+ * RFC-409: moved from public/queries.ts so the DAG scope's frontier rules read it inside the module.
  */
-export function readWrapperRevivalIteration(progressJson: string | null | undefined): number {
-  return decodeWrapperProgress(progressJson, () => {})?.iteration ?? 0
+export function readWrapperRevivalIteration(
+  progressJson: string | null | undefined,
+): number | null {
+  return decodeWrapperProgress(progressJson, () => {})?.iteration ?? null
 }
 
-/** The round of its body that a wrapper run is in: a loop counts its own, the others go with the round around them. */
-export function wrapperBodyRound(
-  run: { readonly iteration?: number; readonly wrapperProgressJson?: string | null },
-  kind: NodeKind | undefined,
-): number {
-  return kind === 'wrapper-loop'
-    ? readWrapperRevivalIteration(run.wrapperProgressJson)
-    : (run.iteration ?? 0)
+/**
+ * The progress of a run as it holds, or as it held when a certain run was the newest of the task (`until`): what the run
+ * was about to merge counts once that has come out. Until then it stands apart, in `merging`.
+ */
+export function progressOf(
+  run: { readonly wrapperProgressJson: string | null; readonly mergeState: string | null },
+  {
+    until = Number.POSITIVE_INFINITY,
+    warn = () => {},
+  }: { readonly until?: number; readonly warn?: (msg: string) => void } = {},
+): WrapperProgress | null {
+  const progress = decodeWrapperProgress(run.wrapperProgressJson, warn)
+  if (progress?.merging === undefined) return progress
+  const { merging, ...before } = progress
+  if (!isMergeStateSettled(run.mergeState) || merging.upTo > until) return progress
+  return {
+    ...before,
+    ...(merging.listed === undefined ? {} : { listed: merging.listed, start: null }),
+    ...(merging.handsOver ? { handedOver: merging.upTo } : {}),
+  }
+}
+
+/** Whether the run has brought back work before it was done, or has begun to. */
+export function hasHandedOver(progressJson: string | null | undefined): boolean {
+  const progress = decodeWrapperProgress(progressJson, () => {})
+  return progress?.handedOver !== undefined || progress?.merging?.handsOver === true
 }
 
 /**

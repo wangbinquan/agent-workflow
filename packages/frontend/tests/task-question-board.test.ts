@@ -24,6 +24,8 @@ function mk(over: Partial<TaskQuestionEntry> & { id: string }): TaskQuestionEntr
     confirmation: 'open',
     staged: false,
     autoDispatchDeferred: false,
+    goesOn: null,
+    stepsAside: [],
     sealed: false,
     answerSummary: null,
     ...over,

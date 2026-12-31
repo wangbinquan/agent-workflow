@@ -122,6 +122,23 @@ flipped to `interrupted` too. Use the task detail page's **Resume** button
 to re-run from where it stopped — each retried node is rolled back to its
 `pre_snapshot` (a `git stash create` SHA recorded before the node started).
 
+## A failed task left changes that were not committed
+
+With **auto commit & push** on, a task commits what its folder holds each time
+that a node outside of all wrappers, or such a wrapper, has finished. There is
+one exception: such a git or loop wrapper that is still open _steps aside_ when
+a node before it has to run again, and merges what it has changed so far into
+the task folder. That may be half of its work, so nothing is committed until the
+wrapper has finished. If the task fails or is canceled before that, the changes
+stay in the folder without a commit.
+
+- After a failure, **Resume** the task or retry the node that failed. A canceled
+  task cannot be resumed: retry the node or the wrapper that was canceled. The
+  wrapper continues where it stopped, and the commit follows once it has
+  finished.
+- To take the changes over by hand, read `git status` and `git diff` in the
+  task's worktree first: the wrapper's part may not be complete.
+
 ## Where did my events go?
 
 The events table is capped at `eventsArchiveThresholds.globalRows`

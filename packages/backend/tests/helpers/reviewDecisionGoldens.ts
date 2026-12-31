@@ -4,7 +4,10 @@
 // `submitReviewDecision(args)` signature the suites call (`./reviewUseCases`). Recorded at HEAD 84fe72f50 (before the
 // decision moved to application; the recording run reached HEAD's `review.ts` export through a one-off `./reviewUseCases`
 // shim that is not in the repository) into `tests/fixtures/rfc685-review-decision-goldens.json` and replayed on the moved
-// code, never re-recorded.
+// code. Re-recorded once, on 2026-12-30: a node that a review sends back runs again in the round of the loop where it ran
+// last, not in the one with the review's own number (RFC-751). So every decision that makes nodes run again (I01 to I03, R01,
+// R02, R04 to R06, C09, C10, O01) reads the places of the task's runs once more, and the runs of such a node in all rounds.
+// The unhashed recordings of both engines, before and after, differ in nothing else: outcomes and rows are as they were.
 //
 // Per call it keeps the outcome (the response's hash, or the error's class, code, category, message and details), every
 // side event in order — the node-keyed lock (lookup, enter, exit, missing), task-execution's participant calls (with the

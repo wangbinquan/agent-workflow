@@ -268,6 +268,7 @@ Runtime 概念是为了未来扩展到 claude-code 等其他 CLI 而预留的抽
 - **没有输入端口**（其作用是拍快照而非接收数据）
 - **唯一输出端口**：`git_diff`，内容是 wrapper 进入前与离开后的 `git diff`（含未提交的工作区变更 + untracked 文件转 +file 形式）
 - 实现：进入第一个内层节点前框架记录 commit-id-pre + 工作区状态；最后一个内层节点 done 后记录 commit-id-post + 工作区状态；输出 = post − pre 的合并 diff
+- 跑完之后又接着跑、中间让过路、重新开始过的（§5.5），输出仍是它从第一次开始以来改过的全部；只有别的节点改过的不算，改了又改回去的也不算（RFC-751）
 - wrapper 内必须 ≥ 1 个内层节点（保存校验）
 
 ### 5.3 Loop wrapper（反馈循环）
@@ -276,7 +277,7 @@ Runtime 概念是为了未来扩展到 claude-code 等其他 CLI 而预留的抽
 
 **配置项**（在 wrapper 上填写）：
 
-- `max_iterations` *必填*：循环上限（防止死循环；UI 默认值 3）
+- `max_iterations` *必填*：一次运行最多走几轮（防止死循环；UI 默认值 3）。跑完之后接着跑是另一次运行，怎样数见 §5.5
 - `exit_condition` *必填*：从 v1 内置选项中选：
   - `port_empty(nodeId, portName)`：内层某节点的某端口内容 trim 后为空
   - `port_equals(nodeId, portName, value)`：某端口完全等于给定字符串
@@ -291,7 +292,7 @@ Runtime 概念是为了未来扩展到 claude-code 等其他 CLI 而预留的抽
 
 **边界端口模型**：
 
-- Wrapper 输入端口在**首轮迭代**前收一次值，每轮迭代都能读到（不变）
+- Wrapper 输入端口在**首轮迭代**前收一次值，每轮迭代都能读到（不变）；中间让过路的，接着做时读到新的值（§5.5）
 - Wrapper 输出端口在**成功交付轮**结束时，把内层指定节点的对应 port 透传出去：通常是退出条件
   满足的那一轮；若 `continueOnMaxIterations=true` 且直到上限仍未满足，则是最后一轮
 - 输出端口在 wrapper 配置里显式绑定到 `(nodeId, portName)`
@@ -304,7 +305,7 @@ Runtime 概念是为了未来扩展到 claude-code 等其他 CLI 而预留的抽
 - wrapper 自身：退出条件满足 → done（绿）；达到 max 但未满足时，
   `continueOnMaxIterations` 缺失/false → **`exhausted`**（红边 + "exhausted"，下游不触发，
   task=failed），true → 采用末轮 output content/kind/archive、完成 loop-private canonical
-  merge 后转 done 并继续下游。inner/merge 错误不受该开关影响
+  merge 后转 done 并继续下游。inner/merge 错误不受该开关影响。这里的 max 是这一次运行的上限（§5.5）
 
 ### 5.4 嵌套行为
 
@@ -314,6 +315,27 @@ Runtime 概念是为了未来扩展到 claude-code 等其他 CLI 而预留的抽
 | **loop wrapper 嵌套在 git wrapper 内** | git wrapper 包裹整个 loop（含所有迭代），输出 = 全部迭代结束后相对于 wrapper 入口的总 diff |
 | **loop in loop** | 内外两层各自计 `iteration`；内层每一轮跑完才进入外层下一轮的求值 |
 | **wrapper 链式叠加** | 边界端口逐层透传，`{outerWrapper.outputPort}` 是 `{innerWrapper.outputPort}` 的转发 |
+
+### 5.5 跑完的接着跑，没有跑完的先让路（RFC-751）
+
+git 与 loop 两种 wrapper 都这样。
+
+**接着跑**：wrapper 已经跑完，里面的一个节点又要执行，因为有人把问题交给它、重试它，或者评审退回时要它重跑。
+
+- wrapper 多一次运行，里面做完的都留着，只有这个节点和它后面的节点再执行。loop 从停下的那一轮接着，这一轮做完照旧判断退出条件
+- `max_iterations` 从停下的那一轮重新数。`continueOnMaxIterations=true` 的不重新数：剩几轮走几轮，没有剩的做完这一轮就结束
+- 然后 wrapper 后面用到它结果的节点重新执行，其中的评审再问一次，已经通过的也一样
+- 这几种不是接着跑，而是从头开始：wrapper 前面的节点也重新执行过；重试的是跑完的 wrapper 自己；它跑完之后，同步工作流时改过它的结构，也就是有哪些成员、成员之间和画到它身上的连线、它自己的设置（标题与位置不算，成员的提示词这类设置也不算）。只是同步，不会让跑完的 wrapper 再执行：要等里面的节点又要执行时才从头开始
+- 从头开始时，它丢下的那几次运行里还等着人的评审与反问都收回，不用再处理；新的一次运行走到那里、仍要问人时再问
+
+**让路**：wrapper 还没有跑完，在执行或者在等人，而它前面的一个节点又要执行。
+
+- 它先把已经改好的合并出来，前面的节点在完整的代码上做完，它再从停下的地方接着做：还是那一次运行，loop 的前几轮不重做。合并到哪里与它收尾时一样：外面还有 wrapper 的，合并到那一层里；没有的，合并回任务目录
+- 开了“自动提交推送”的任务，在它收尾之前不提交：任务目录里有它做了一半的改动
+
+**失败之后**：接着跑过或者让过路的，继续任务、重试失败的节点、重试它自己，都从停下的地方接着。前面的节点又执行过、结构改过，或者接不下去的（里面的 loop 用完了轮数，里面某个节点的改动合并出错），从头开始，与别的失败的 wrapper 一样。不在别的 wrapper 里的 loop 自己用完了轮数的，继续任务、重试里面的节点都会立刻再失败一次；重试这个 loop 自己，它才从头开始。
+
+**问题照旧交不出去的**：fan-out 里的节点；所在的分支没有走到的节点；所在的 loop 已经用完轮数的节点；从来没有执行过的节点，要等它执行过一次。下发一个问题之前，回答页与看板的卡片上写明哪个 wrapper 会接着跑、从头开始或者先让路。
 
 ---
 

@@ -64,6 +64,8 @@ const GATE2_EXPECTED: Record<RerunCause, boolean> = {
   'fanout-shard': false,
   'fanout-aggregator': false,
   'wrapper-init': false,
+  // RFC-751: the wrapper goes on. The node in it that was asked has a run of its own, with its own cause.
+  'wrapper-goes-on': false,
   // RFC-306: a branch-skip row is a RECORD that a node did not run — it never
   // carries a clarify lineage, so gate-2 stays closed.
   'branch-skip': false,

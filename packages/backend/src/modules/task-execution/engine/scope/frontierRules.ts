@@ -25,7 +25,7 @@
 //     parked wrapper's revival evidence (the pending rerun / the fresh done
 //     review minted on answer) is any such row among the generation's MEMBERS
 //     — every row whose frame chain passes through the wrapper generation row
-//     (`containerMemberRuns`), at any nesting depth. The old scan read ONE
+//     (`RunsByPlace.within`), at any nesting depth. The old scan read ONE
 //     iteration window off the wrapper progress payload and therefore could
 //     not see evidence born inside a nested loop (the depth-1 blind spot).
 //     `wrapperHasFreshInnerWork` is the boolean shell kept for the existing
@@ -33,7 +33,7 @@
 //
 // PURE module: only types + freshness primitives (isNodeRunFresh /
 // buildFreshestSettledPerNode, task-execution/application/runProvenance.ts) +
-// containerMemberRuns. No DB / scheduler
+// the rules about the runs of a wrapper (domain/). No DB / scheduler
 // import. The frontier ORCHESTRATION (read rows → latestPerNode → freshestSettled
 // → completed → ready) lives in dagFrontier.ts deriveFrontier (PR-B, live).
 // Pure-function locks: dispatch-frontier.test.ts + derive-frontier.test.ts.
@@ -49,9 +49,10 @@ import {
   isNodeRunFresh,
   type NodeRunRow,
 } from '../../application/runProvenance'
-import { containerMemberRunsInRound } from '../../domain/containerMembership'
+import { runsByPlace, type RunsByPlace } from '../../domain/runsByPlace'
+import { isMergeWithAPerson } from '../../domain/steppingAside'
+import { bodyFrameOf, isWhereItsNodeRunsNow } from '../../domain/wrapperBody'
 import { wrapperInnerDescendants } from '../../domain/wrapperGraph'
-import { wrapperBodyRound } from '../../domain/wrapperProgress'
 
 /** The container kinds whose parked rows are resume anchors (exported for
  *  deriveFrontier's wrapper-anchor release and retryNode's ⑥-11 carve-out).
@@ -100,14 +101,16 @@ export function isReviewSupersededRow(row: Pick<NodeRunRow, 'supersededByReview'
  * generation row through a direct member of that round, at any depth). Evidence born inside a nested loop lives in that
  * loop's own frame and is found here all the same — the depth-1 blind spot (RFC-098 §B3 revision #8) is gone. The round
  * is the loop counter the progress recorded when it parked; git / fan-out bodies run at the wrapper row's own iteration.
+ * A row that goes on from another one has the body of that one.
  */
 function wrapperBodyMembers(
   wrapperRow: NodeRunRow,
-  rows: readonly NodeRunRow[],
+  runs: RunsByPlace<NodeRunRow>,
   definition: WorkflowDefinition,
 ): readonly NodeRunRow[] {
   const kind = definition.nodes.find((n) => n.id === wrapperRow.nodeId)?.kind
-  return containerMemberRunsInRound(wrapperRow.id, wrapperBodyRound(wrapperRow, kind), rows)
+  const { containerRunId, iteration } = bodyFrameOf(wrapperRow, runs, kind)
+  return containerRunId === null ? [] : runs.within(containerRunId, iteration)
 }
 
 /** The revival-evidence row a parked wrapper may be released on. */
@@ -116,69 +119,49 @@ export interface WrapperRevivalEvidence {
   rowId: string
   /** inner node the evidence row belongs to — the open-asking race guard key. */
   nodeId: string
+  /** Somebody retries the node: a question of it that is still open was asked by the run before, and holds nothing up. */
+  retried?: true
 }
 
 /**
- * RFC-076 round-3 HIGH-1, refactored + extended by RFC-098 B3 (audit S-3 +
- * the RFC-092 documented limitation). Does a parked wrapper's inner scope
- * hold fresh post-human work? Returns the EVIDENCE row (max-id qualifying
- * row) so deriveFrontier can key its one-shot release + open-asking guard on
- * it, or null when the wrapper must stay parked.
+ * Does the body of a parked wrapper hold what a person has done since it parked? Returns the newest run that says so: the
+ * key of the one release that deriveFrontier gives for it. Null when the wrapper has to stay parked.
  *
- * A row qualifies as evidence iff it belongs to an inner descendant, sits in
- * the wrapper's inner ITERATION WINDOW, and is either:
- *   - `pending` — the rerun row submitClarifyAnswers / submitReviewDecision
- *     (iterate/reject) mints while the wrapper is suspended; or
- *   - a `kind === 'review'` node's `done` ∧ fresh row — the approve branch
- *     flips the review row done WITHOUT minting anything (audit S-3), so the
- *     approved review itself is the only resume signal. Restricting to review
- *     kind is load-bearing: any inner agent's done row would otherwise unlock
- *     the wrapper and break clarify parking (dispatch-frontier.test.ts N2).
+ * Such a run is one of the wrapper's members (`wrapperBodyMembers`), and it is
+ *   - `pending`: the rerun that an answer has left, or a review that sent its document back; or
+ *   - `done` and fresh, and the node is a review: an approval ends the review's run and leaves no other one (audit S-3).
+ *     No other kind counts: with the finished run of any inner agent the wrapper would be released at once, and no question
+ *     in it could park it (dispatch-frontier.test.ts N2); or
+ *   - what a retry has left in the round that its node is in, and nothing has run there since.
  *
- * CONTRACT (RFC-098 adversarial-review revision #8): the review done∧fresh
- * judgment MUST use a freshest-done map built INSIDE this function at the
- * inner window — `buildFreshestSettledPerNode(rows, innerDescendants, innerIter)`.
- * The caller's outer-scope freshestSettled map is keyed to the WRAPPER's own
- * iteration/scope and would mis-judge i≥1 inner rows (silently never/always
- * fresh). Do not "optimize" by threading the outer map in.
- *
- * Iteration window:
- *   - wrapper-loop: the loop counter from the wrapper's progress payload (the
- *     iteration the inner scope parked on). Malformed/absent → 0 (mirrors the
- *     runtime resume fallback `startIter=0`). NOT the wrapper row's own
- *     iteration (which is the parent scope's iteration — would miss i≥1 work).
- *   - wrapper-git: the wrapper row's own iteration (git inner shares it).
- *
- * Known DEPTH-1 limitation (revision #8): the scan covers all transitive
- * inner descendants but applies the OUTER wrapper's single window. Evidence
- * born inside a nested loop-in-git lives at the INNER loop's counter `j`, so
- * a deep approve/answer does not release the outermost wrapper — the same
- * blind spot the pending-row evidence has always had. Recorded in
- * design/RFC-098 §B3 as accepted; not fixed here.
+ * CONTRACT (RFC-098 adversarial-review revision #8): whether a review's run is fresh is judged with a map of its own round,
+ * built in here. The caller's map belongs to the wrapper's round and misjudges the later rounds of a loop.
  */
 export async function wrapperRevivalEvidence(
   wrapperRow: NodeRunRow,
   rows: readonly NodeRunRow[],
   definition: WorkflowDefinition,
+  runs: RunsByPlace<NodeRunRow> = runsByPlace(rows),
 ): Promise<WrapperRevivalEvidence | null> {
   const kindById = new Map(definition.nodes.map((n) => [n.id, n.kind]))
-  const members = wrapperBodyMembers(wrapperRow, rows, definition)
   const inner = wrapperInnerDescendants(wrapperRow.nodeId, definition)
   // A done review row is evidence only while it is the FRESH settled row of
   // its node inside its own frame; the map is built lazily per frame.
   const freshestByFrame = new Map<string, ReadonlyMap<string, NodeRunRow>>()
   const candidates: NodeRunRow[] = []
-  for (const r of members) {
+  for (const r of wrapperBodyMembers(wrapperRow, runs, definition)) {
     if (!inner.has(r.nodeId)) continue
     let qualifies = false
     if (r.status === 'pending') {
       qualifies = true
+    } else if (isRetryPlaceholder(r)) {
+      qualifies = runs.newestAt(r) === r && isWhereItsNodeRunsNow(r, runs, definition)
     } else if (r.status === 'done' && kindById.get(r.nodeId) === 'review') {
       const frame = { containerRunId: r.containerRunId, iteration: r.iteration }
       const key = `${frame.containerRunId ?? ''}#${frame.iteration}`
       let freshest = freshestByFrame.get(key)
       if (freshest === undefined) {
-        freshest = await buildFreshestSettledPerNode(rows, inner, frame)
+        freshest = await buildFreshestSettledPerNode(rows, inner, frame, runs)
         freshestByFrame.set(key, freshest)
       }
       qualifies = await isNodeRunFresh(r, freshest)
@@ -192,8 +175,19 @@ export async function wrapperRevivalEvidence(
       candidates.map((row) => ({ ...row, taskId: '' })),
     ).familyHistory('', {})
   ).at(-1)
-  return best === undefined ? null : { rowId: best.id, nodeId: best.nodeId }
+  return best === undefined
+    ? null
+    : {
+        rowId: best.id,
+        nodeId: best.nodeId,
+        ...(isRetryPlaceholder(best) ? { retried: true as const } : {}),
+      }
 }
+
+/** What a retry leaves for a node that is to run once more. */
+const isRetryPlaceholder = (run: NodeRunRow): boolean =>
+  run.status === 'failed' &&
+  (run.rerunCause === 'retry-node' || run.rerunCause === 'retry-node-cascade')
 
 /**
  * Boolean shell over `wrapperRevivalEvidence` — kept under the original name
@@ -204,8 +198,9 @@ export async function wrapperHasFreshInnerWork(
   wrapperRow: NodeRunRow,
   rows: readonly NodeRunRow[],
   definition: WorkflowDefinition,
+  runs: RunsByPlace<NodeRunRow> = runsByPlace(rows),
 ): Promise<boolean> {
-  return (await wrapperRevivalEvidence(wrapperRow, rows, definition)) !== null
+  return (await wrapperRevivalEvidence(wrapperRow, rows, definition, runs)) !== null
 }
 
 /**
@@ -229,7 +224,8 @@ export async function wrapperHasFreshInnerWork(
  *                                  wrapperRevivalEvidence), or a conflict that a
  *                                  person resolves: the wrapper's own, once it has
  *                                  merged, or one in its body, which only the
- *                                  wrapper can merge into its worktree
+ *                                  wrapper can merge into its worktree; or !fresh:
+ *                                  what the wrapper reads has run again since
  *   leaf awaiting_*      → !fresh (stale parked re-runs; fresh parked stays — C2)
  *   skipped              → !fresh (RFC-306: a closed branch is settled, not
  *                                  terminal — a stale skip re-evaluates)
@@ -245,6 +241,7 @@ export async function isDispatchable(
   freshestSettledPerUpstream: ReadonlyMap<string, NodeRunRow>,
   rows: readonly NodeRunRow[],
   definition: WorkflowDefinition,
+  runs: RunsByPlace<NodeRunRow> = runsByPlace(rows),
 ): Promise<boolean> {
   if (row === undefined) return true
   // RFC-095: exhaustive switch over the FULL NodeRunStatus universe — adding a
@@ -271,13 +268,17 @@ export async function isDispatchable(
     case 'awaiting_human':
     case 'awaiting_review': {
       if (WRAPPER_KINDS.has(kind)) {
+        // A person is at its own merge: nothing in its body takes it up before that is settled.
+        if (isMergeWithAPerson(row)) return false
         return (
           // A person has resolved the wrapper's own conflict: it has merged, and only has to end.
           row.mergeState === 'merged' ||
-          wrapperBodyMembers(row, rows, definition).some(
+          // Something that its body reads has run again since it was opened: it goes on from that.
+          !(await isNodeRunFresh(row, freshestSettledPerUpstream)) ||
+          wrapperBodyMembers(row, runs, definition).some(
             (member) => member.mergeState === 'conflict-human',
           ) ||
-          wrapperHasFreshInnerWork(row, rows, definition)
+          wrapperHasFreshInnerWork(row, rows, definition, runs)
         )
       }
       // Leaf parked (review / clarify). C2 keeps a FRESH parked leaf parked — it

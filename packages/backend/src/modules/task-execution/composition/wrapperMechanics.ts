@@ -81,6 +81,11 @@ export function createWrapperMechanicsPorts(
           : { executionContext: state.opts.executionContext }),
       })
     },
+    newestRunSeq: async () => {
+      const runs = await state.opts.persistence.nodeExecution.list({ taskId: state.taskId })
+      // The run of the wrapper that asks is among them.
+      return runs.at(-1)!.seq
+    },
     // RFC-354: `frame` is the READER's frame (application/nodeInputs.ts `readPortInScope`).
     readPort: (nodeId, portName, frame) =>
       readPortInScope(
@@ -118,14 +123,13 @@ export function createWrapperMechanicsPorts(
           : { executionContext: state.opts.executionContext }),
       })
     },
-    priorFanoutConsumed: (nodeId, iteration, excludeRunId) =>
-      priorFanoutConsumedJson(
-        state.opts.persistence.nodeExecution,
-        state.taskId,
-        nodeId,
-        iteration,
-        excludeRunId,
-      ),
+    async fanoutRuns(place) {
+      const { taskId } = state
+      const runs = await state.opts.persistence.nodeExecution.list({ taskId, ...place })
+      return runs.map(({ id }) => id)
+    },
+    priorFanoutConsumed: (runIds) =>
+      priorFanoutConsumedJson(state.opts.persistence.nodeExecution, state.taskId, runIds),
     outputOf: (runId, portName) =>
       readRunOutput(state.opts.persistence.nodeExecution, runId, portName),
     async upsertOutput(input) {

@@ -48,6 +48,7 @@ export const PROCESS_CAUSE_OF = {
   'process-retry': 'auto-retry',
   'wg-protocol-retry': 'auto-retry',
   'stale-redispatch': 'cascade',
+  'wrapper-goes-on': 'cascade',
   revival: 'recovery',
   'commit-push-session': 'system',
   'merge-resolve': 'system',

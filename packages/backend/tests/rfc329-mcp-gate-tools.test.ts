@@ -14,6 +14,9 @@ import {
   SubmitClarifyAnswersSchema,
   ClarifyRoundSchema,
   clarifyQuestionSetKey,
+  type TaskQuestionDispatchEffects,
+  type WrapperGoesOn,
+  type WrapperStartsOver,
 } from '@agent-workflow/shared'
 import type { McpToolContext } from '@/platform/mcp/tools'
 // RFC-672: the tools and kinds moved to their owners; the test surface is the composition root's assembly.
@@ -182,7 +185,7 @@ describe('RFC-329 AC-7 — the clarify board is reachable, and says what advance
     ['list_task_questions', { id: 'T1' }, 'GET', '/api/tasks/T1/questions'],
     [
       'raise_task_question',
-      { id: 'T1', title: 't', body: 'b' },
+      { id: 'T1', title: 't', body: 'b', targetNodeId: 'N1' },
       'POST',
       '/api/tasks/T1/questions/manual',
     ],
@@ -241,6 +244,49 @@ describe('RFC-329 AC-7 — the clarify board is reachable, and says what advance
     expect(description).toContain('committed atomically')
     expect(description).toContain('recovered from that continuation')
     expect(description).not.toMatch(/resume\.ok === false|Check `resume`/)
+  })
+
+  test('raise_task_question asks for the node, as the server does, and hands it on', async () => {
+    // It was optional here, with a text that promised a question without a node would wait to be assigned. The server
+    // refuses such a question (`manual-question-target-required`).
+    const tool = toolNamed('raise_task_question')
+    const input = z.object(tool.inputSchema)
+    const question = { id: 'T1', title: 't', body: 'b' }
+    expect(input.safeParse(question).success).toBe(false)
+    expect(input.safeParse({ ...question, targetNodeId: 'N1' }).success).toBe(true)
+    expect(tool.description).toContain('`targetNodeId`')
+    expect(tool.description).not.toContain('without one')
+    const calls = await dispatchOf('raise_task_question', { ...question, targetNodeId: 'N1' })
+    expect(calls[0]?.body).toEqual({ title: 't', body: 'b', targetNodeId: 'N1' })
+  })
+
+  test('list_task_questions says what sending an entry does to the wrappers', () => {
+    // A caller sees the fields only in the answer, and nothing else there tells that a finished wrapper goes on, what
+    // makes it start over, or that this depends on what else is sent.
+    const fields: Record<
+      | keyof TaskQuestionDispatchEffects
+      | Exclude<keyof WrapperGoesOn, 'wrapperNodeId' | 'loops'>
+      | WrapperStartsOver['reason'],
+      true
+    > = {
+      goesOn: true,
+      stepsAside: true,
+      startsOver: true,
+      waitsFor: true,
+      startsOverWithOthers: true,
+      'structure-changed': true,
+      'waits-for-node': true,
+      'waits-for-question': true,
+      'node-ran-again': true,
+    }
+    const parts = ['loops[].moreRounds', 'startsOver.nodeId', 'waitsFor.nodeId']
+    for (const name of [...Object.keys(fields), ...parts])
+      expect(toolNamed('list_task_questions').description).toContain(`\`${name}\``)
+  })
+
+  test('dispatch_task_questions says that what it sends together can make a wrapper start over', () => {
+    // `entryIds` may name several, which is what `startsOverWithOthers` warns of.
+    expect(toolNamed('dispatch_task_questions').description).toContain('`startsOverWithOthers`')
   })
 
   test('set_clarify_directive and answer_clarify point at each other', () => {

@@ -3,6 +3,7 @@
 //
 //   - `buildOracleWorld`: a seeded world of workflow and agent units (a few hundred) with what the
 //     fact ports report for them — statuses of every class, stages inside loops and fan-outs,
+//     loops that went on after they had finished,
 //     review rounds sent back and reworked, questions (mind maps among them) with follow-up
 //     generation, failures retried automatically and by hand, interrupted and running work,
 //     operations, several agents (one renamed), runtimes and models, system work, child tasks
@@ -843,6 +844,7 @@ class WorldBuilder {
           status: open ? 'running' : end === 'interrupted' ? 'interrupted' : input.status,
           startedAt: from,
           finishedAt: open ? null : to,
+          wentOnLater: false,
           rounds,
           shards: 0,
         })
@@ -864,6 +866,49 @@ class WorldBuilder {
             innerEnd,
           )
         }
+      },
+    }
+  }
+
+  /**
+   * The loop of the step before goes on after it had finished: the node in it that was given a question runs again, and
+   * another run of the wrapper takes the body up to `rounds`. It draws nothing from the generator: the rest of the world
+   * stays.
+   */
+  goesOnStep(unit: UnitContext, rounds: number): Step {
+    return {
+      weight: 1,
+      openAs: null,
+      emit: (start, finish) => {
+        const at = this.wrappers.length - 1
+        const before = this.wrappers[at]!
+        const from = this.clampOpen(start)
+        const to = this.clampClose(finish, from)
+        const slot = Math.floor((to - from) / (rounds - before.rounds + 1))
+        const work = (rerunCause: string, index: number, containerRunId: string) =>
+          this.run(unit, {
+            nodeId: 'work',
+            rerunCause,
+            from: from + index * slot,
+            to: from + (index + 1) * slot,
+            status: 'done',
+            containerRunId,
+          })
+        // It is started with the question, before the wrapper takes the body over.
+        work('cross-clarify-answer', 0, before.runId)
+        const seq = this.seq(unit.taskId)
+        const runId = `${unit.taskId}:loop${pad(seq, 2)}`
+        this.wrappers[at] = { ...before, wentOnLater: true, rounds }
+        this.wrappers.push({
+          ...before,
+          runId,
+          rerunCause: 'wrapper-goes-on',
+          seq,
+          startedAt: from,
+          finishedAt: to,
+          rounds,
+        })
+        for (let index = 1; index <= rounds - before.rounds; index++) work('initial', index, runId)
       },
     }
   }
@@ -896,6 +941,7 @@ class WorldBuilder {
                 : 'done',
           startedAt: from,
           finishedAt: open ? null : to,
+          wentOnLater: false,
           rounds: 1,
           shards: input.shards,
         })
@@ -1345,18 +1391,21 @@ function reviewFlowUnit(b: WorldBuilder, index: number, start: number): void {
   if (revision >= 2 && rng.chance(0.7)) {
     const cap = revision === 2 ? 2 : 3
     const loopRounds = rng.int(1, cap)
+    const loopStatus = rng.chance(0.08)
+      ? 'failed'
+      : loopRounds === cap && rng.chance(0.3)
+        ? 'exhausted'
+        : 'done'
     steps.push(
       b.loopStep(unit, {
         rerunCause: 'wrapper-init',
         rounds: loopRounds,
-        status: rng.chance(0.08)
-          ? 'failed'
-          : loopRounds === cap && rng.chance(0.3)
-            ? 'exhausted'
-            : 'done',
+        status: loopStatus,
         weight: 2,
       }),
     )
+    if (index % 3 === 0 && loopStatus === 'done' && loopRounds < cap)
+      steps.push(b.goesOnStep(unit, cap))
     if (rng.chance(0.1))
       steps.push(
         b.loopStep(unit, { rerunCause: 'review-iterate', rounds: 1, status: 'done', weight: 1 }),

@@ -27,6 +27,7 @@ import { Handle, Position, type NodeProps } from '@xyflow/react'
 import { NODE_GLYPHS } from '../nodePalette'
 import { useTranslation } from 'react-i18next'
 import { FANOUT_DONE_PORT_NAME } from '@agent-workflow/shared'
+import { WRAPPER_KIND_LABELS } from '@/lib/node-names'
 import { PortHandles } from './PortHandles'
 import { INBOUND_HANDLE_ID, RETURN_HANDLE_ID, type CanvasNodeData } from './types'
 import { NodeValidationBadge } from './NodeValidationBadge'
@@ -77,12 +78,13 @@ export function GroupWrapperNode({ data, selected }: Props) {
   const dragPreview = data.wrapperDragPreview
   const kind: 'git' | 'loop' | 'fanout' =
     data.kind === 'wrapper-loop' ? 'loop' : data.kind === 'wrapper-fanout' ? 'fanout' : 'git'
-  const label =
-    kind === 'loop'
-      ? t('wrapperNode.labelLoop')
-      : kind === 'fanout'
-        ? t('wrapperNode.labelFanout')
-        : t('wrapperNode.labelGit')
+  const label = t(WRAPPER_KIND_LABELS[`wrapper-${kind}` as const])
+  // The task page prints the title that a wrapper has: the question board calls it by that. `title` is the id where it
+  // has none, and only the editor shows that.
+  const title =
+    data.surface === 'editor' || (data.surface === 'task' && data.title !== data.nodeId)
+      ? data.title
+      : null
   const icon =
     kind === 'loop'
       ? NODE_GLYPHS['wrapper-loop']
@@ -115,9 +117,11 @@ export function GroupWrapperNode({ data, selected }: Props) {
           <span className="canvas-node__kind">
             {icon} {label}
           </span>
-          {data.surface === 'editor' ? (
-            <span className="canvas-node__title">{data.title}</span>
-          ) : null}
+          {title === null ? null : (
+            <span className="canvas-node__title" title={title}>
+              {title}
+            </span>
+          )}
         </span>
         <WrapperHeaderPill kind={kind} />
         {data.heat === undefined ? null : (

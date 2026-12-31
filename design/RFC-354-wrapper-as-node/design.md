@@ -82,6 +82,9 @@ xyflow sub-flow 本就是平铺 + `parentId`；validator / layout / sync-diff / 
 - 捕获已存在（`wrapperExternalUpstreamSources` + `resolveConsumed`）；`wrapperExternalUpstreamSources:139` 已把 wrapper 自身算进
   scope，所以参数与闭包一起进 consumed。帧上的 settled 行在容器执行打开后不变（上游 gating 由 `projectWorkflowDependency` 投影
   保证），「打开时捕获」与「派发时沿环境链读」读到同一行；source 重跑 → consumed 不匹配 → 既有 stale 重开。
+- **RFC-751 改**：容器打开后，外面的值不再一定不变。前面的节点重新执行时，还开着的 git / loop 容器先让路，接着做时
+  重新捕获；体内读过旧值的行按 stale 重跑，仍在同一条代际行、同一轮
+  （`design/RFC-751-finished-wrapper-goes-on/design.md` §6.3、§6.9）。
 
 ### D5 — 帧：`node_runs.container_run_id` + 派生 `scope_path`
 

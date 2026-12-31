@@ -12,6 +12,7 @@ import {
   agentNodeOptionsFromSnapshot,
   questionHandlerOptions,
   resolveNodeNameFromSnapshot,
+  nodeNameInASentence,
 } from '../src/lib/node-names'
 
 function makeRun(id: string, nodeId: string): NodeRun {
@@ -147,6 +148,41 @@ describe('resolveNodeNameFromSnapshot', () => {
     expect(resolveNodeNameFromSnapshot(snap, null, t)).toBeNull()
     expect(resolveNodeNameFromSnapshot(null, 'a1', t)).toBeNull()
     expect(resolveNodeNameFromSnapshot({ nodes: 'oops' }, 'a1', t)).toBeNull()
+  })
+})
+
+// The board says which wrapper goes on, and for which node it waits. A wrapper that was dropped on the canvas has no title,
+// and its id stands nowhere there.
+describe('nodeNameInASentence', () => {
+  const snap = {
+    nodes: [
+      { id: 'w1', kind: 'wrapper-git', title: 'Code and check' },
+      { id: 'w2', kind: 'wrapper-git' },
+      { id: 'w3', kind: 'wrapper-loop', title: '' },
+      { id: 'w4', kind: 'wrapper-fanout' },
+      { id: 'a1', kind: 'agent-single' },
+      { id: 'a2', kind: 'agent-single', agentName: 'coder' },
+    ],
+  }
+
+  test('a node by the name that it has on the canvas', () => {
+    expect(nodeNameInASentence(snap, 'a2', t)).toBe('coder')
+  })
+
+  test('a wrapper by its title, else by the kind that the canvas prints on it', () => {
+    expect(['w1', 'w2', 'w3', 'w4'].map((id) => nodeNameInASentence(snap, id, t))).toEqual([
+      'Code and check',
+      'wrapperNode.labelGit',
+      'wrapperNode.labelLoop',
+      'wrapperNode.labelFanout',
+    ])
+  })
+
+  test('null, never an id, for a snapshot that is not loaded, and for a node that it does not have or that has no name', () => {
+    expect(nodeNameInASentence(undefined, 'w1', t)).toBeNull()
+    expect(nodeNameInASentence({ nodes: 'oops' }, 'w1', t)).toBeNull()
+    expect(nodeNameInASentence(snap, 'gone', t)).toBeNull()
+    expect(nodeNameInASentence(snap, 'a1', t)).toBeNull()
   })
 })
 

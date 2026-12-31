@@ -25,6 +25,9 @@ import { hasTaskRollbackCheckpoint } from '../../domain/taskCheckpointRollback'
 import { snapshotMissingDetail } from '../../domain/nodeRunRollbackOutcome'
 import { sourceTerminationRevivalError } from '../../domain/sourceTermination'
 import { RETRYABLE_TASK_STATUSES, retryNodeIds } from '../../domain/taskRetry'
+import { createRerunReach } from '../../domain/rerunReach'
+import { runsByPlace } from '../../domain/runsByPlace'
+import { isOpenWrapperRun, isTakenUpAfterFailure } from '../../domain/wrapperBody'
 import { nextRetryIndex } from '../nextRetryIndex'
 import { nodeRunMintIdentityForSlot } from '../nodeRunMintIdentity'
 import { taskCommandEventIdentity } from '../taskCommandContext'
@@ -410,20 +413,30 @@ export async function retryNodeProjection(
   const kinds = new Map(definition.nodes.map((node) => [node.id, node.kind]))
 
   // RFC-095 design.md:43-48 —— 被点的行是**被取消的 wrapper** 时，它自己就是复活信号：
-  // wrapper ledger 原地复用这一行（`createWrapperRunLedger.openGeneration` 的 allowedFrom
-  // 含 'canceled'），按持久化 progress **续跑**，git baseline 保持 pre-inner。它的
-  // `pre_snapshot` 因此永远不会被恢复——`selectSyncRollbackTargets` 早已为 sync 那一侧写死
-  // 同一条豁免（task-execution/application/resumeRollbackTargets.ts：「rolling it back would undo completed inner work」）。
-  // 基线既然不会被用，它在不在就与本次重试的安全性无关；拿它去拒绝只会让一条早被 gc 掉的
-  // 存量快照把一次合法的复活永久封死。
-  const canceledWrapperRevival =
-    isWrapperKind(kinds.get(target.nodeId)) && target.status === 'canceled'
+  // wrapper ledger 原地复用这一行（`createWrapperRunLedger.openGeneration`），按持久化
+  // progress **续跑**。它的 `pre_snapshot` 因此永远不会被恢复——`selectSyncRollbackTargets`
+  // 早已为 sync 那一侧写死同一条豁免（task-execution/application/resumeRollbackTargets.ts：
+  // 「rolling it back would undo completed inner work」）。基线既然不会被用，它在不在就与本次
+  // 重试的安全性无关；拿它去拒绝只会让一条早被 gc 掉的存量快照把一次合法的复活永久封死。
+  //
+  // The same goes for one that waits because it has stepped aside for a node in front of it, and for one that has failed
+  // and is taken up where it stopped (`isTakenUpAfterFailure`), as long as nothing newer has taken its place. Whether
+  // going on leads anywhere is for the ledger to say (`domain/wrapperOpening.ts`).
+  const placed = runsByPlace(runs)
+  const isWrapper = isWrapperKind(kinds.get(target.nodeId))
+  const goesOnInPlace =
+    isWrapper &&
+    (target.status === 'canceled' ||
+      target.status === 'pending' ||
+      (isTakenUpAfterFailure(target) && placed.newestAt(target)?.id === target.id))
+  // So does an interrupted one. But a resume puts the files of an interrupted run back, so the check below is for it too.
+  const keepsItsRun = goesOnInPlace || (isWrapper && target.status === 'interrupted')
 
   // ③ RFC-098 WP-9：被点行承诺要恢复的基线还在不在。`checkOnly` 只跑 `git cat-file`、
   //    不碰工作树，所以可以放在 CAS 之前——基线没了就失败关闭，一条占位行都不铸。
   //    真正的（破坏性）回滚仍由紧随其后的 `children.resume` 执行：被点行的 `pre_snapshot`
   //    随占位行继承下去，`rollbackForResume` 会连同 native-session 租约围栏一并处理它。
-  if (!canceledWrapperRevival) {
+  if (!goesOnInPlace) {
     await assertRollbackBaselinesPresent(dependencies, {
       taskId: input.taskId,
       runs: [target],
@@ -434,7 +447,21 @@ export async function retryNodeProjection(
     })
   }
 
-  const affected = retryNodeIds(definition, target.nodeId, input.cascade)
+  const retried = { containerRunId: target.containerRunId, iteration: target.iteration }
+  const reach = createRerunReach(definition, runs)
+  /**
+   * Where a node behind the target is started again: in the round that is retried when it ran there, else in the one that
+   * is open around it. Null when there is none: then beside its newest run, wherever that is.
+   */
+  const frameOf = (nodeId: string) =>
+    placed.newestAt({ nodeId, ...retried }) === undefined ? reach.openFrameAround(nodeId) : retried
+  const affected = retryNodeIds(definition, target.nodeId, input.cascade, (nodeId) => {
+    const kind = kinds.get(nodeId)
+    if (kind !== 'wrapper-git' && kind !== 'wrapper-loop') return false
+    const frame = frameOf(nodeId)
+    const newest = frame === null ? undefined : placed.newestAt({ nodeId, ...frame })
+    return newest !== undefined && isOpenWrapperRun(newest)
+  })
   const childTaskIds = [
     ...new Set(
       runs.flatMap((row) =>
@@ -547,26 +574,23 @@ export async function retryNodeProjection(
       cause: string
     }> = []
     for (const nodeId of affected) {
+      const isTarget = nodeId === target.nodeId
       const kind = kinds.get(nodeId)
-      const selected =
-        nodeId === target.nodeId
-          ? target
-          : await inheritanceSourceInFrame(dependencies.store.reads, runs, nodeId, {
-              containerRunId: target.containerRunId,
-              iteration: target.iteration,
-            })
-      const wrapperRevival =
-        nodeId === target.nodeId &&
-        isWrapperKind(kind) &&
-        (target.status === 'canceled' || target.status === 'interrupted')
+      // A placeholder on top of a wrapper run that is to go on would make the wrapper start anew instead, and what the
+      // nodes in it have done would be gone.
       if (
-        wrapperRevival ||
-        (nodeId !== target.nodeId &&
-          kind !== undefined &&
-          !nodeKindParticipatesInRetryCascade(kind))
+        isTarget ? keepsItsRun : kind !== undefined && !nodeKindParticipatesInRetryCascade(kind)
       ) {
         continue
       }
+      const frame = isTarget ? null : frameOf(nodeId)
+      // A placeholder wakes the wrapper around it (`engine/scope/frontierRules.ts`). There is no need to for a node that has
+      // yet to run in the open round: it does so by itself.
+      const isInAWrapper = frame !== null && frame.containerRunId !== null
+      if (isInAWrapper && placed.newestAt({ nodeId, ...frame }) === undefined) continue
+      const selected = isTarget
+        ? target
+        : await inheritanceSourceInFrame(dependencies.store.reads, runs, nodeId, frame ?? retried)
       const nodeRows = runs.filter((row) => row.nodeId === nodeId)
       const nodeRunId = await session.mintNodeRun({
         ...nodeRunMintIdentityForSlot(
@@ -576,7 +600,7 @@ export async function retryNodeProjection(
         taskId: input.taskId,
         nodeId,
         status: 'failed',
-        cause: nodeId === target.nodeId ? 'retry-node' : 'retry-node-cascade',
+        cause: isTarget ? 'retry-node' : 'retry-node-cascade',
         retryIndex: nextRetryIndex(nodeRows),
         iteration: selected?.iteration ?? 0,
         inheritFrom:
@@ -596,9 +620,7 @@ export async function retryNodeProjection(
           identity: {
             finishedAt: now,
             errorMessage: 'queued for retry',
-            ...(nodeId === target.nodeId && target.status === 'skipped'
-              ? { forceActivated: true }
-              : {}),
+            ...(isTarget && target.status === 'skipped' ? { forceActivated: true } : {}),
           },
         },
       })
@@ -606,7 +628,7 @@ export async function retryNodeProjection(
         nodeRunId,
         nodeId,
         status: 'failed',
-        cause: nodeId === target.nodeId ? 'retry-node' : 'retry-node-cascade',
+        cause: isTarget ? 'retry-node' : 'retry-node-cascade',
       })
     }
     const nodeStatuses =

@@ -11,11 +11,15 @@ import {
 } from '../src/modules/task-execution/domain/executionScope'
 import type { NodeStepOutcome } from '../src/modules/task-execution/domain/nodeExecution'
 import {
+  WrapperFolderGone,
   WrapperSupersededSignal,
+  type OpenWrapperGeneration,
   type WrapperExecutionRequest,
+  type WrapperPreparation,
   type WrapperStrategyMap,
 } from '../src/modules/task-execution/domain/wrapperExecution'
 import { WrapperRuntime } from '../src/modules/task-execution/engine/wrapper/wrapperRuntime'
+import { neverHandsOver, openedRun } from './helpers/wrapperGeneration'
 
 const ROOT = resolve(import.meta.dir, '..', '..', '..')
 const read = (path: string): string =>
@@ -69,6 +73,7 @@ function strategies(calls: string[] = []): WrapperStrategyMap {
             calls.push('wrapper-git')
             return { rowStatus: 'done', outcome: ok }
           },
+          handOver: neverHandsOver,
         }
       },
     },
@@ -81,6 +86,7 @@ function strategies(calls: string[] = []): WrapperStrategyMap {
             calls.push('wrapper-loop')
             return { rowStatus: 'done', outcome: ok }
           },
+          handOver: neverHandsOver,
         }
       },
     },
@@ -93,6 +99,7 @@ function strategies(calls: string[] = []): WrapperStrategyMap {
             calls.push('wrapper-fanout')
             return { rowStatus: 'done', outcome: ok }
           },
+          handOver: neverHandsOver,
         }
       },
     },
@@ -107,13 +114,7 @@ function lifecycle(events: string[] = []): {
     ledger: {
       async openGeneration(kind) {
         events.push('open')
-        return {
-          kind,
-          runId: 'run',
-          resumed: false,
-          enteredRunning: true,
-          previous: null,
-        }
+        return openedRun(kind, 'run')
       },
       async settle(_generation, value) {
         events.push(`settle:${value.rowStatus}`)
@@ -203,6 +204,7 @@ describe('RFC-339 WrapperRuntime cutover', () => {
                 events.push('execute')
                 return { rowStatus: 'awaiting_human', outcome: ok }
               },
+              handOver: neverHandsOver,
             }
           },
         },
@@ -210,13 +212,7 @@ describe('RFC-339 WrapperRuntime cutover', () => {
       {
         async openGeneration(kind) {
           events.push('open:resumed-running')
-          return {
-            kind,
-            runId: 'run',
-            resumed: true,
-            enteredRunning: false,
-            previous: null,
-          }
+          return openedRun(kind, 'run', { resumed: true, enteredRunning: false })
         },
         async settle(_generation, value) {
           events.push(`settle:${value.rowStatus}`)
@@ -247,13 +243,7 @@ describe('RFC-339 WrapperRuntime cutover', () => {
       {
         async openGeneration(kind) {
           events.push('open')
-          return {
-            kind,
-            runId: 'run',
-            resumed: false,
-            enteredRunning: true,
-            previous: null,
-          }
+          return openedRun(kind, 'run')
         },
         async settle() {
           events.push('settle:superseded')
@@ -268,6 +258,99 @@ describe('RFC-339 WrapperRuntime cutover', () => {
     )
     await expect(runtime.execute('wrapper-loop', loopRequest())).resolves.toEqual(superseded)
     expect(events).toEqual(['open', 'publish:running', 'wrapper-loop', 'settle:superseded'])
+  })
+
+  // RFC-751: a wrapper brings back what it has before a node in front of it runs again. It is written down like any other
+  // end of its work, so whatever stops the service in between leaves a run that the task takes up.
+  describe('bringing back what a run has', () => {
+    const broken = new Error('the disk is full')
+    /** Plays one start; each entry of `opened` is one opening of the ledger, in this order. */
+    const start = async (
+      opened: readonly Partial<OpenWrapperGeneration<'wrapper-loop'>>[],
+      work: Pick<
+        Extract<WrapperPreparation<'wrapper-loop'>, { kind: 'ready' }>,
+        'execute' | 'handOver'
+      >,
+      handOver?: true,
+    ) => {
+      const events: string[] = []
+      const rest = [...opened]
+      const { ledger, publisher } = lifecycle(events)
+      const told =
+        (what: string, does: typeof work.execute): typeof work.execute =>
+        async (generation) => {
+          events.push(`${what} ${generation.runId}`)
+          return does(generation)
+        }
+      const runtime = new WrapperRuntime(
+        {
+          ...strategies(),
+          'wrapper-loop': {
+            kind: 'wrapper-loop',
+            prepare: async () => ({
+              kind: 'ready',
+              execute: told('drives', work.execute),
+              handOver: told('brings back', work.handOver),
+            }),
+          },
+        },
+        {
+          ...ledger,
+          openGeneration: async (kind) => openedRun(kind, 'r1', rest.shift() as object),
+        },
+        publisher,
+      )
+      const outcome = await runtime
+        .execute('wrapper-loop', { ...loopRequest(), handOver })
+        .catch((error: unknown) => error)
+      return { events: events.filter((event) => !event.startsWith('publish')), outcome }
+    }
+    const done = async () => ({ rowStatus: 'done', outcome: ok }) as const
+    const aside = async () => ({ rowStatus: 'pending', outcome: ok }) as const
+
+    test('that is all that it is started for: it does not go on by itself', async () => {
+      expect(await start([{ resumed: true }], { execute: done, handOver: aside }, true)).toEqual({
+        events: ['brings back r1', 'settle:pending'],
+        outcome: ok,
+      })
+    })
+
+    test('a conflict in it waits for a person', async () => {
+      const waits = async () => ({ rowStatus: 'awaiting_human', outcome: ok }) as const
+      expect(await start([{ resumed: true }], { execute: done, handOver: waits }, true)).toEqual({
+        events: ['brings back r1', 'settle:awaiting_human'],
+        outcome: ok,
+      })
+    })
+
+    test.each<[string, true | undefined]>([
+      ['it is driven', undefined],
+      ['it brings back what it has', true],
+    ])('an error while %s leaves the run open, and is told to the task', async (_, handOver) => {
+      const breaks = () => Promise.reject(broken)
+      const { events, outcome } = await start([{}], { execute: breaks, handOver: breaks }, handOver)
+      expect(events.slice(1)).toEqual(['settle:interrupted'])
+      expect(outcome).toBe(broken)
+    })
+
+    // The hourly clean-up takes the folders of ended tasks.
+    test('its folder is gone: it starts anew, or has nothing to bring back', async () => {
+      const gone = () => Promise.reject(new WrapperFolderGone('r1'))
+      const first = async (generation: OpenWrapperGeneration<'wrapper-loop'>) =>
+        generation.resumed ? gone() : done()
+      expect(
+        await start([{ resumed: true }, { runId: 'r2' }], { execute: first, handOver: gone }),
+      ).toEqual({
+        events: ['drives r1', 'settle:interrupted', 'drives r2', 'settle:done'],
+        outcome: ok,
+      })
+      expect(
+        await start([{ resumed: true }], { execute: first, handOver: gone }, true),
+      ).toMatchObject({
+        events: ['brings back r1', 'settle:interrupted'],
+        outcome: { kind: 'ok' },
+      })
+    })
   })
 
   test('scope index owns direct membership and outer-to-inner paths', () => {
@@ -547,10 +630,13 @@ describe('RFC-339 WrapperRuntime cutover', () => {
         // RFC-354 (schema v6): returns are the loop's `wrapper-output` edges.
         'wrapperOutputBindings(this.data.definition, node.id)',
         'this.scopeDriver.drive(',
-        'this.workspace.merge(',
+        // RFC-751: what comes of the merge is one rule for both wrappers (strategySupport.ts).
+        'mergeWrapper(this.workspace, {',
       ],
       'gitStrategy.ts': [
-        'decodeWrapperProgress(',
+        'mergeWrapper(this.workspace, {',
+        // RFC-751: its progress as it holds, that is with what has come out of its folder (domain/wrapperProgress.ts).
+        'progressOf(',
         'this.workspace.captureGitEntry(',
         'this.workspace.changedFiles(',
         "portName: 'git_diff'",

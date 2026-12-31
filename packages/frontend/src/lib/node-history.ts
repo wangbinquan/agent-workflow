@@ -240,6 +240,17 @@ function carriesOtherRerun(run: NodeRun, lineage: readonly NodeRun[]): boolean {
   return false
 }
 
+/**
+ * What a wrapper's own run did when it is not the first in its place: it went on with the body of the run before, or
+ * started over with an empty one. Null for the first, and for every other run.
+ */
+function wrapperRunKind(run: NodeRun, runs: readonly NodeRun[]): 'went-on' | 'started-over' | null {
+  if (run.rerunCause === 'wrapper-goes-on') return 'went-on'
+  return run.rerunCause === 'wrapper-init' && lineageOf(run, runs).some(isExecution)
+    ? 'started-over'
+    : null
+}
+
 /** The FAILED executions of a lineage minted after its last `done` row. */
 function failedSinceLastDone(lineage: readonly NodeRun[]): number {
   let lastDone: NodeRun | undefined
@@ -344,6 +355,9 @@ interface IterationLabelOpts {
  * passes the derived `clarifyRound` (see `clarifyRoundForRun`). The label
  * `iterClarify` covers both self- and cross-clarify flows.
  *
+ * A wrapper has two names of its own, in place of "other rerun" and of "first execution": it
+ * went on, or it started over. Side by side in one history nothing else tells them apart.
+ *
  * `retryOrdinal` overrides the retry suffix; callers with the sibling list
  * pass `displayRetryForRun(run, runs)`. When omitted, workgroup host runs
  * suppress the suffix entirely — their raw `retryIndex` is a turn ordinal
@@ -391,9 +405,12 @@ export function formatIterationLabel(
   // is "其它重跑"; "失败重试" is only a run the platform re-ran after a failure, whatever the
   // attempt counter says. A row from before rerun causes were recorded keeps the counter.
   const group = causeGroupOf(run)
+  const wrapperRun = wrapperRunKind(run, runs ?? [])
   const otherRerun =
     runs === undefined ? group === 'other-rerun' : carriesOtherRerun(run, lineageOf(run, runs))
-  if (otherRerun) parts.push(opts.t('nodeDrawer.iterOtherRerun'))
+  if (wrapperRun === 'went-on') parts.push(opts.t('nodeDrawer.iterWentOn'))
+  else if (wrapperRun === 'started-over') parts.push(opts.t('nodeDrawer.iterStartedOver'))
+  else if (otherRerun) parts.push(opts.t('nodeDrawer.iterOtherRerun'))
   // The placeholder a manual retry mints is the user's retry, not a first execution.
   if (run.rerunCause !== null && MANUAL_RETRY_CAUSES.has(run.rerunCause))
     parts.push(opts.t('nodeDrawer.iterManualRetry'))

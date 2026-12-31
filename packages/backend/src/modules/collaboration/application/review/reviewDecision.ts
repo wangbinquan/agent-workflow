@@ -31,12 +31,14 @@ import {
 import { humanGateNodeProjectionFence } from '@/modules/task-execution/public/participants'
 import {
   assertNodeRunSourceTerminationAdmission,
+  createRunHistorySnapshot,
   hasTaskRollbackCheckpoint,
   nextRetryIndex,
   parseConsumedJson,
   subsetArchiveJson,
   type NodeRunCheckpointSnapshot,
   type NodeRunFactSnapshot,
+  type RerunReach,
   type TaskGateDefinitionContext,
 } from '@/modules/task-execution/public/queries'
 import { nodeRunMintIdentityForSlot } from '@/modules/task-execution/public/types'
@@ -81,6 +83,7 @@ import {
 } from '../../domain/reviewDecisionPolicy'
 import {
   canonicalReviewDecisionPayload,
+  isOverWithoutResult,
   readBool,
   renderCommentsForPrompt,
   REVIEW_SUPERSEDE_MARKER_PREFIX,
@@ -94,6 +97,7 @@ import type { CollaborationTaskRolePolicy } from '../ports/collaborationTaskRole
 import type { NodeRunWorkspaceRollbackScope } from '../ports/nodeRunWorkspaceRollback'
 import type { ReviewDecisionDependencies, ReviewDecisionSession } from '../ports/reviewDecision'
 import { prepareWorkspaceRollbackPlan } from '../prepareWorkspaceRollbackPlan'
+import { rerunReachOf } from '../questions/rerunReach'
 
 export interface SubmitReviewDecisionArgs {
   nodeRunId: string
@@ -627,7 +631,7 @@ async function submitReviewDecisionUnlocked(
   // ── prepare F: re-run plan (reject / iterate) ─────────────────────────────
   let rerun: PreparedRerun | null = null
   if (policy.rerun !== undefined && !returnDecision) {
-    rerun = await planRerun(dependencies, args, run, taskRow, dv)
+    rerun = await planRerun(dependencies, args, taskRow, dv)
   }
 
   // ── prepare G: durable rollback plan; canonical worktree is untouched ─────
@@ -901,23 +905,25 @@ async function submitReviewDecisionUnlocked(
         // RFC-053: supersede must be able to cancel BOTH live rows AND a `done`
         // row (typical — the agent finished before the decision). allowTerminal
         // documents the intentional terminal-rewrite.
-        await session.setNodeRunStatus({
-          nodeRunId: up.latest.id,
-          to: 'canceled',
-          allowedFrom: ['pending', 'running', 'awaiting_review', 'awaiting_human', 'done'],
-          allowTerminal: true,
-          reason: supersedeMarker,
-          extra: {
-            identity: {
-              finishedAt: up.latest.finishedAt ?? Date.now(),
-              errorMessage: `${supersedeMarker}: Replaced by retry_index ${up.nextRetry} due to review ${rerun.rerunPolicy.supersededByReview} of ${dv.reviewNodeId}`,
+        if (!isOverWithoutResult(up.latest)) {
+          await session.setNodeRunStatus({
+            nodeRunId: up.latest.id,
+            to: 'canceled',
+            allowedFrom: ['pending', 'running', 'awaiting_review', 'awaiting_human', 'done'],
+            allowTerminal: true,
+            reason: supersedeMarker,
+            extra: {
+              identity: {
+                finishedAt: up.latest.finishedAt ?? Date.now(),
+                errorMessage: `${supersedeMarker}: Replaced by retry_index ${up.nextRetry} due to review ${rerun.rerunPolicy.supersededByReview} of ${dv.reviewNodeId}`,
+              },
+              result: {
+                supersededByReview: rerun.rerunPolicy.supersededByReview,
+                rolledBack: up.rolledBack,
+              },
             },
-            result: {
-              supersededByReview: rerun.rerunPolicy.supersededByReview,
-              rolledBack: up.rolledBack,
-            },
-          },
-        })
+          })
+        }
         // RFC-011: a fresh node_run row at retry_index+1 keeps the old row's
         // promptText / outputs for the Prompt tab attempts switcher. No
         // inheritFrom: only preSnapshot and the slot lineage are carried, plus an explicit
@@ -1300,7 +1306,6 @@ function readReviewWorkflowSnapshot(taskRow: TaskGateDefinitionContext): Workflo
 async function planRerun(
   dependencies: ReviewDecisionDependencies,
   args: SubmitReviewDecisionArgs,
-  run: NodeRunFactSnapshot,
   taskRow: TaskGateDefinitionContext,
   dv: DocVersion,
 ): Promise<PreparedRerun> {
@@ -1323,22 +1328,30 @@ async function planRerun(
   const rerunSet = nodesRunAgainBy(reviewNode, rerunPolicy, dv.sourceNodeId)
   const rollbackFlag = readBool(reviewNode, rerunPolicy.rollbackKey, rerunPolicy.rollbackDefault)
 
+  // A rerun waits where the scheduler comes next, like one that the question board asks for: in the round that is open
+  // around the node now, or in the last one of a wrapper that has finished. The round of the review does not tell: the node
+  // may be in a loop of its own, or before the loop that the review is in.
+  const reach = await rerunReachOf(dependencies.reads, dv.taskId, definition)
   const upstreams: PreparedRerunUpstream[] = []
   for (const nodeId of rerunSet) {
+    const frame = reach.openFrameAround(nodeId)
+    // The wrapper around it has not come to it in this round, or starts anew when the task goes on: no rerun would wait
+    // anywhere, and what the node has done elsewhere stays as it is.
+    if (frame === null) continue
     const latest = await dependencies.transactions.snapshotRead(async (session) => {
-      const upRuns = await session.upstreamRuns({
-        taskId: dv.taskId,
-        nodeId,
-        iteration: run.iteration,
-      })
+      const upRuns = (
+        await session.upstreamRuns({ taskId: dv.taskId, nodeId, iteration: frame.iteration })
+      ).filter((row) => row.containerRunId === frame.containerRunId)
       const history = await session.familyHistory(
         dv.taskId,
-        { nodeId, iteration: run.iteration, runIds: upRuns.map((row) => row.id) },
+        { nodeId, runIds: upRuns.map((row) => row.id) },
         { topLevelOnly: true },
       )
       return upRuns.find((row) => row.id === history.at(-1)?.id)
     })
-    if (latest === undefined) continue
+    // One that has not run there yet gets there by itself. So does one whose branch was not taken, if a node before it
+    // chooses anew; if not, its rerun would be skipped like the run before.
+    if (latest === undefined || latest.status === 'skipped') continue
     // RFC-284 T21：latest 单行口径 = 单元素集特例，收编 nextRetryIndex。
     upstreams.push({
       nodeId,
@@ -1373,24 +1386,50 @@ async function planRerun(
       if (n.id === dv.reviewNodeId) continue
       const inputSource = reviewInputSource(definition, n.id)
       if (inputSource === null || inputSource.nodeId !== dv.sourceNodeId) continue
-      const siblingRuns = await dependencies.reads.siblingRuns({
-        taskId: dv.taskId,
-        nodeId: n.id,
-        iteration: run.iteration,
+      const sibling = await runThatAsksAgain(dependencies, reach, dv.taskId, n.id, rerunSet)
+      if (sibling === null) continue
+      const pending = await dependencies.reads.pendingDocumentIds(sibling.id)
+      siblings.push({
+        run: sibling,
+        runId: sibling.id,
+        reviewIteration: sibling.reviewIteration,
+        pendingDocVersionIds: pending.map((p) => p.id),
       })
-      for (const s of siblingRuns) {
-        if (s.parentNodeRunId !== null) continue
-        const pending = await dependencies.reads.pendingDocumentIds(s.id)
-        siblings.push({
-          run: s,
-          runId: s.id,
-          reviewIteration: s.reviewIteration,
-          pendingDocVersionIds: pending.map((p) => p.id),
-        })
-      }
     }
   }
   return { rerunPolicy, rollbackFlag, rollbackTarget, upstreams, cascadeReason, siblings }
+}
+
+/**
+ * The run in which another review of the document asks again: its newest one where the scheduler comes to it next. What was
+ * decided before that stays as it is. Null when it has none there, or one that is over without a decision; and when a
+ * wrapper around it starts anew because these nodes run again: the review is asked in the new body then.
+ */
+async function runThatAsksAgain(
+  dependencies: ReviewDecisionDependencies,
+  reach: RerunReach,
+  taskId: string,
+  reviewNodeId: string,
+  runAgain: ReadonlySet<string>,
+): Promise<NodeRunFactSnapshot | null> {
+  const frame = reach.openFrameAround(reviewNodeId)
+  if (frame === null || reach.isInANewBodyAfter(reviewNodeId, runAgain)) return null
+  const runs = (
+    await dependencies.reads.siblingRuns({
+      taskId,
+      nodeId: reviewNodeId,
+      iteration: frame.iteration,
+    })
+  ).filter((run) => run.containerRunId === frame.containerRunId)
+  const history = await createRunHistorySnapshot(taskId, runs).familyHistory(
+    taskId,
+    {},
+    { topLevelOnly: true },
+  )
+  const newest = history.at(-1)
+  return newest === undefined || newest.status === 'skipped' || isOverWithoutResult(newest)
+    ? null
+    : newest
 }
 
 async function iterateSiblingCascadeApplies(args: {

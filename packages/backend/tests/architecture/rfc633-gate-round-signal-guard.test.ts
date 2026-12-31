@@ -98,6 +98,9 @@ const SIGNALLED_WRITERS: Readonly<Record<string, Signal>> = {
     'appendReviewSelectionChangedCommittedEvent',
     'file',
   ),
+  // RFC-751: a wrapper starts anew, and what its reviews still showed before counts no more. Its question rounds go
+  // through the answer port (`transition`, above).
+  [`${COLLABORATION}gateCallOff.ts#createGateCallOffSession>retireDocuments`]: hint,
   // RFC-057 R1 repair: un-approving a review document.
   [`${COLLABORATION}reviewRepairParticipant.ts#createReviewRepairParticipant>unapprove`]: hint,
 }

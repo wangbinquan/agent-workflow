@@ -8,6 +8,8 @@ import { taskCheckpointRefs, type TaskRepositoryCheckpoint } from '../../domain/
 import { describeEffectError } from '../../domain/effectErrorDescription'
 // RFC-210 replay: submodule topology read-back + the fail-closed gate around it.
 import { parseIsoSubmodules } from '../../domain/isoSubmodules'
+import { WrapperFolderGone } from '../../domain/wrapperExecution'
+import { encodeWrapperProgress, progressOf } from '../../domain/wrapperProgress'
 import type { Logger } from '../../application/ports/executionKernel'
 import type { IsolationMechanicsPorts } from '../../application/ports/isolationMechanics'
 // RFC-188: the shared assembly for isolated agent runs — iso lock-window,
@@ -32,11 +34,13 @@ export async function createOrRebuildWrapperIso(
 ): Promise<IsoHandle> {
   const { taskId } = ports
   // RFC-144 (Codex impl-gate P2) — same-row wrapper revival: a revived wrapper
-  // row may arrive with a SETTLED prior generation ('merged': crash inside
-  // mergeBackWrapperIso got its pending-merge replayed at entry;
-  // 'conflict-human': canceled while parked). This run opens a NEW isolation
-  // generation on the same row — re-enter 'isolating' so the strict machine's
-  // mark-pending-merge (from=isolating) holds at the wrapper's merge-back.
+  // row may arrive with a prior generation that is over ('merged': it brought
+  // back its work before it was done, or a crash inside mergeBackWrapperIso got
+  // its pending-merge replayed at entry; 'conflict-human': canceled while
+  // parked; 'merge-failed': the merge broke off with an error). This run opens a
+  // NEW isolation generation on the same row — re-enter 'isolating' so the
+  // strict machine's mark-pending-merge (from=isolating) holds at the wrapper's
+  // merge-back.
   // isolating (mid-run revival, the common case) and NULL (fresh row /
   // passthrough) rows never emit this.
   const cur = await ports.persistence.nodeExecution.read(wrapperRunId)
@@ -51,7 +55,12 @@ export async function createOrRebuildWrapperIso(
   const scope = await ports.workspace.scope()
   const wrapperIsoKey = await scope.recoverKey(cur?.isoWorktreePath ?? null, wrapperRunId)
   let effectiveExisting = existing
-  if (cur !== null && (cur.mergeState === 'merged' || cur.mergeState === 'conflict-human')) {
+  if (
+    cur !== null &&
+    (cur.mergeState === 'merged' ||
+      cur.mergeState === 'conflict-human' ||
+      cur.mergeState === 'merge-failed')
+  ) {
     if (cur.mergeState === 'merged') {
       // Impl-gate P2 second half: the prior generation's delta is ALREADY in
       // canonical — the new generation must branch from the CURRENT canonical,
@@ -63,20 +72,24 @@ export async function createOrRebuildWrapperIso(
       // ownership claim. A concurrent reviver that also read 'merged' loses the
       // CAS here and throws BEFORE any destructive cleanup (it can never remove
       // the winner's freshly-built iso). The CAS ATOMICALLY clears the base
-      // columns + wrapperProgressJson, so a crash anywhere after it leaves an
-      // isolating row with NULL base/progress — the next resume re-detects
+      // columns, so a crash anywhere after it leaves an isolating row with NULL
+      // base. The progress stays: an open wrapper that has brought back its work
+      // goes on with its round and its list. What it had written down for that
+      // merge becomes part of it in the same write, because the row says from here
+      // on that nothing is merged. The next resume re-detects
       // "generation start" from durable state and the stale-iso cleanup below
       // (derived paths only, no column values needed) makes the re-create
-      // idempotent. conflict-human re-entry keeps base + progress: its delta
-      // never reached canonical (D27), so the old base/baseline stay the
-      // correct merge/diff anchors.
+      // idempotent. conflict-human and merge-failed re-entry keep the base: the
+      // delta never reached canonical (D27), so the old base stays the correct
+      // merge anchor.
+      const progress = progressOf(cur)
       await ports.persistence.mergeStates.transition({
         nodeRunId: wrapperRunId,
         event: { kind: 'reenter-isolation' },
         extra: {
           runtime: {
             isoWorktreePath: null,
-            wrapperProgressJson: null,
+            ...(progress === null ? {} : { wrapperProgressJson: encodeWrapperProgress(progress) }),
           },
           checkpoint: {
             checkpoints: ports.repos.map((repo) => ({
@@ -103,7 +116,7 @@ export async function createOrRebuildWrapperIso(
       for (const repo of ports.repos) {
         taskBaseHeads[repo.mountPath] = (await scope.head(repo.worktreePath)).stdout.trim()
       }
-      return await ports.workspace.restore({
+      const handle = await ports.workspace.restore({
         // 这个 handle **要拿去 merge-back**：指错路径不是少清一个目录，
         // 而是把不存在的树当成节点产物去合并，属硬故障。
         key: wrapperIsoKey,
@@ -117,6 +130,17 @@ export async function createOrRebuildWrapperIso(
         // deliberately does not — it needs paths and refs, nothing else.)
         submodules: parseIsoSubmodules(effectiveExisting.checkpoints),
       })
+      // A call that fails says nothing about the folder: it is thrown on, and the run stays open.
+      for (const repo of handle.repos) {
+        if ((await scope.head(repo.isoWorktreePath)).exitCode === 0) continue
+        await ports.persistence.mergeStates.transition({
+          nodeRunId: wrapperRunId,
+          event: { kind: 'abandon', reason: 'wrapper-folder-gone' },
+          ...(ports.execution === undefined ? {} : { executionContext: ports.execution }),
+        })
+        throw new WrapperFolderGone(wrapperRunId)
+      }
+      return handle
     }
     // No persisted iso base (legacy / passthrough row) — fall through to create.
   }

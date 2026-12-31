@@ -208,6 +208,7 @@ describeEachProvider('RFC-395 A3 migrated synthetic sites', (harness) => {
         args: {},
         commitPushResumePending: true,
         leavesHalfAChange,
+        holdsUnendedWork: () => false, // RFC-751: no wrapper in these cases has stood aside.
         scopeNodeById: new Map([['agent', { id: 'agent' }]]),
         ports: {
           task: { rowId: 'site-task', topLevelIds: new Set(['agent']) },
@@ -349,6 +350,7 @@ describeEachProvider('RFC-395 A3 migrated synthetic sites', (harness) => {
           args: { landed: landed === undefined ? undefined : new Set(landed) },
           commitPushResumePending: true,
           leavesHalfAChange,
+          holdsUnendedWork: () => false,
           scopeNodeById: new Map(nodes.map((id) => [id, { id }])),
           ports: {
             task: { rowId: 'site-task', topLevelIds: new Set(nodes) },

@@ -18,6 +18,7 @@ import { cancelViaEngine } from './helpers/cancelEngine'
 import {
   buildHarness,
   insertAlert,
+  insertDocVersion,
   insertNodeRun,
   readAuditRows,
   settleResumes,
@@ -88,6 +89,68 @@ describeEachProvider('RFC-057 — S1.recreate-doc-version', (provider) => {
     expect(dvs.some((d) => d.decision === 'pending')).toBe(true)
     const audits = await readAuditRows(h.db, h.taskId)
     expect(audits[0]!.optionId).toBe('S1.recreate-doc-version')
+  })
+
+  // RFC-751: the repair looked for the review by its round alone, met the decision in the body before, and reported
+  // success without a document to decide on.
+  test('a wrapper has started anew: what was approved in its body before is not the review that is stuck', async () => {
+    h = await buildHarness(provider.db, {
+      taskStatus: 'awaiting_review',
+      workflow: {
+        $schema_version: 4,
+        inputs: [],
+        nodes: [
+          { id: 'src', kind: 'agent-single', agentName: 'doc' } as never,
+          { id: 'git_1', kind: 'wrapper-git', nodeIds: ['rev_1'] } as never,
+          {
+            id: 'rev_1',
+            kind: 'review',
+            inputSource: { nodeId: 'src', portName: 'docpath' },
+          } as never,
+        ],
+        edges: [],
+      },
+    })
+    const srcRunId = await insertNodeRun(h.db, h.taskId, { nodeId: 'src', status: 'done' })
+    await nodeRunOutputFixture(h.db, {
+      nodeRunId: srcRunId,
+      portName: 'docpath',
+      content: '# Shown again',
+    })
+    const inBody = async (wrapper: 'failed' | 'awaiting_review', review: typeof wrapper | 'done') =>
+      insertNodeRun(h.db, h.taskId, {
+        nodeId: 'rev_1',
+        status: review,
+        containerRunId: await insertNodeRun(h.db, h.taskId, { nodeId: 'git_1', status: wrapper }),
+      })
+    const approved = await inBody('failed', 'done')
+    await insertDocVersion(h.db, h.taskId, {
+      reviewNodeRunId: approved,
+      reviewNodeId: 'rev_1',
+      decision: 'approved',
+    })
+    const stuck = await inBody('awaiting_review', 'awaiting_review')
+    const alertId = await insertAlert(h.db, h.taskId, {
+      rule: 'S1',
+      detail: { rule: 'S1', repairHint: { kind: 'review', nodeRunId: stuck } },
+    })
+    const res = await h.engine.applyRepairOption({
+      taskId: h.taskId,
+      alertId,
+      optionId: 'S1.recreate-doc-version',
+      actorUserId: null,
+    })
+    expect(res.outcome).toBe('success')
+    const { docVersions } = tablesOf(h.db)
+    const documents = await h.db.select().from(docVersions).where(eq(docVersions.taskId, h.taskId))
+    expect(
+      documents.map(({ reviewNodeRunId, decision }) => [reviewNodeRunId, decision]).sort(),
+    ).toEqual(
+      [
+        [approved, 'approved'],
+        [stuck, 'pending'],
+      ].sort(),
+    )
   })
 
   test('preflight-stale: task no longer awaiting_review', async () => {

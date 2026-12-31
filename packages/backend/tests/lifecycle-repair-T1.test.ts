@@ -137,6 +137,28 @@ describeEachProvider('RFC-057 — T1.resurrect-review-run', (provider) => {
     )
   })
 
+  // RFC-751: the body before had come to a decision, the new one has not.
+  test('a wrapper has started anew: a review that was decided in its body before does not hide the stuck one', async () => {
+    h = await buildHarness(provider.db, { taskStatus: 'awaiting_review' })
+    const inBody = async (wrapper: 'failed' | 'interrupted', review: 'done' | 'interrupted') =>
+      insertNodeRun(h.db, h.taskId, {
+        nodeId: 'rev_1',
+        status: review,
+        containerRunId: await insertNodeRun(h.db, h.taskId, { nodeId: 'git_1', status: wrapper }),
+      })
+    await inBody('failed', 'done')
+    const stuck = await inBody('interrupted', 'interrupted')
+    const alertId = await insertAlert(h.db, h.taskId, { rule: 'T1', detail: { rule: 'T1' } })
+    const res = await h.engine.applyRepairOption({
+      taskId: h.taskId,
+      alertId,
+      optionId: 'T1.resurrect-review-run',
+      actorUserId: null,
+    })
+    expect(res.outcome).toBe('success')
+    expect(await readNodeRunStatus(h.db, stuck)).toBe('awaiting_review')
+  })
+
   test('RFC-096: stale high-retryIndex terminal row does not shadow a later low-retry rerun (pure id-order pick)', async () => {
     // Red before RFC-096: findLatestTerminalReviewRun reduced the same-
     // reviewIteration group by HIGHEST retryIndex, so a retry storm on a stale

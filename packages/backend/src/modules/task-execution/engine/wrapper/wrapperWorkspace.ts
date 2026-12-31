@@ -125,11 +125,12 @@ export function createWrapperWorkspace(
 // The wrapper takes a baseline = HEAD, recursively executes its inner scope
 // once, then computes the diff vs the baseline. This works for unnested
 // wrappers and for wrapper-loop-in-wrapper-git (the inner scope can itself
-// contain a wrapper-loop). On RFC-040 resume the baseline is read from
-// persisted progress — we MUST NOT re-capture HEAD on resume because the
+// contain a wrapper-loop). On RFC-040 resume in the same folder the baseline
+// is read from persisted progress — we MUST NOT re-capture HEAD then because the
 // worktree has already diverged from the original pre-inner state while the
 // inner agent was running; the final diff is meant to be against pre-inner,
-// not pre-resume.
+// not pre-resume. A new folder begins a new stretch of the wrapper's work, with
+// a baseline of its own (`domain/gitWrapperList.ts`).
 // -----------------------------------------------------------------------------
 
 async function captureHead(
@@ -156,15 +157,16 @@ const GIT_PRE_DIRTY_MAX_JSON_BYTES = 256 * 1024
 
 /**
  * RFC-098 B3 (audit S-4) — sample the worktree's pre-existing dirty set
- * `{path: blobSha | 'deleted'}` at git-wrapper FRESH MINT, right after the
- * baseline capture and inside the same task-write-lock window (no sibling
+ * `{path: blobSha | 'deleted'}` where a stretch of a git wrapper's work
+ * begins (`domain/gitWrapperList.ts`), right after the baseline capture and
+ * inside the same task-write-lock window (no sibling
  * writer can be mid-write while we sample). Best-effort by design: any git
  * failure (no commits yet, fixture without a repo, hash race) degrades to the
  * empty set with a warn — entry must never fail the wrapper, and the empty
- * set only over-reports. Resume NEVER calls this (it reads the persisted map
- * from wrapperProgress; re-capturing after the inner scope started would
- * swallow the inner scope's own writes into the pre-set — silent UNDER-report,
- * worse than today).
+ * set only over-reports. While a stretch is open NOTHING calls this (a resume
+ * reads the persisted map from wrapperProgress; re-capturing after the inner
+ * scope started would swallow the inner scope's own writes into the pre-set —
+ * silent UNDER-report, worse than none).
  */
 async function captureGitPreDirty(
   scope: WrapperGitScope,

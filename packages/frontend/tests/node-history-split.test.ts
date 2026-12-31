@@ -39,8 +39,8 @@ function makeRun(partial: Partial<NodeRun> & { id: string }): NodeRun {
     retryIndex: partial.retryIndex ?? 0,
     wgRound: null,
     rerunCause: partial.rerunCause ?? null,
-    containerRunId: null,
-    scopePath: '',
+    containerRunId: partial.containerRunId ?? null,
+    scopePath: partial.scopePath ?? '',
     reviewIteration: partial.reviewIteration ?? 0,
     status: partial.status ?? 'done',
     startedAt: partial.startedAt ?? null,
@@ -616,6 +616,78 @@ describe('displayRetryForRun (retryIndex is an attempt counter, not a retry coun
     })
     const mine = makeRun({ id: '02m', nodeId: '__wg_member__', shardKey: 'asg1', retryIndex: 4 })
     expect(displayRetryForRun(mine, [otherFail, mine])).toBe(0)
+  })
+})
+
+// A question given to a node in a finished wrapper makes the wrapper go on, which is a run of its own, and a wrapper that
+// is entered again starts over with one. They read "其它重跑" and "首次执行": two first executions in one history, and
+// nothing to tell which run kept what the wrapper had done.
+describe('the runs of a wrapper itself', () => {
+  const labels = (runs: readonly NodeRun[]) =>
+    runs.map((run) =>
+      formatIterationLabel(
+        run,
+        { t },
+        clarifyRoundForRun(run, runs),
+        displayRetryForRun(run, runs),
+        runs,
+      ),
+    )
+  const box = (id: string, rerunCause: NodeRun['rerunCause'], over: Partial<NodeRun> = {}) =>
+    makeRun({ id, nodeId: 'box', rerunCause, ...over })
+
+  test('the first is a first execution, one goes on, one starts over: three names', () => {
+    expect(
+      labels([
+        box('01', 'wrapper-init'),
+        box('02', 'wrapper-goes-on'),
+        box('03', 'wrapper-init'),
+        box('04', 'wrapper-goes-on'),
+      ]),
+    ).toEqual([
+      'nodeDrawer.iterInitial',
+      'nodeDrawer.iterWentOn',
+      'nodeDrawer.iterStartedOver',
+      'nodeDrawer.iterWentOn',
+    ])
+  })
+
+  test('in a loop the name stands behind the round, and every round has its own first', () => {
+    const inLoop = { containerRunId: 'loop-1' }
+    expect(
+      labels([
+        box('01', 'wrapper-init', { ...inLoop, iteration: 0, scopePath: 'loop:0' }),
+        box('02', 'wrapper-init', { ...inLoop, iteration: 1, scopePath: 'loop:1' }),
+        box('03', 'wrapper-goes-on', { ...inLoop, iteration: 1, scopePath: 'loop:1' }),
+        box('04', 'wrapper-init', { ...inLoop, iteration: 1, scopePath: 'loop:1' }),
+      ]),
+    ).toEqual([
+      'loop#0',
+      'loop#1',
+      'loop#1 · nodeDrawer.iterWentOn',
+      'loop#1 · nodeDrawer.iterStartedOver',
+    ])
+  })
+
+  test('a retry by hand leaves its placeholder; the run after it starts over or goes on', () => {
+    const failed = box('01', 'wrapper-init', { status: 'failed' })
+    const placeholder = box('02', 'retry-node', { status: 'failed' })
+    expect(labels([failed, placeholder, box('03', 'wrapper-init')])).toEqual([
+      'nodeDrawer.iterInitial',
+      'nodeDrawer.iterManualRetry',
+      'nodeDrawer.iterStartedOver',
+    ])
+    expect(labels([failed, placeholder, box('03', 'wrapper-goes-on')])).toEqual([
+      'nodeDrawer.iterInitial',
+      'nodeDrawer.iterManualRetry',
+      'nodeDrawer.iterWentOn',
+    ])
+  })
+
+  test('a placeholder is no execution: the first run after it is a first execution', () => {
+    expect(
+      labels([box('01', 'retry-node-cascade', { status: 'failed' }), box('02', 'wrapper-init')]),
+    ).toEqual(['nodeDrawer.iterManualRetry', 'nodeDrawer.iterInitial'])
   })
 })
 

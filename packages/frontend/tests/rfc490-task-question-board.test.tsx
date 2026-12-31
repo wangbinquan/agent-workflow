@@ -37,6 +37,8 @@ const entry = (over: Partial<TaskQuestionEntry>): TaskQuestionEntry => ({
   confirmation: 'open',
   staged: false,
   autoDispatchDeferred: false,
+  goesOn: null,
+  stepsAside: [],
   sealed: true,
   answerSummary: null,
   ...over,
@@ -54,7 +56,11 @@ async function board(entries: TaskQuestionEntry[]) {
     path: '/',
     component: () => (
       <QueryClientProvider client={qc}>
-        <TaskQuestionList taskId="task-1" nodeOptions={[{ id: 'designer', label: 'designer' }]} />
+        <TaskQuestionList
+          taskId="task-1"
+          nodeOptions={[{ id: 'designer', label: 'designer' }]}
+          workflowSnapshot={undefined}
+        />
       </QueryClientProvider>
     ),
   })

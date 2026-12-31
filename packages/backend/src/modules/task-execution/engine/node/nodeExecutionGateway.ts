@@ -31,8 +31,11 @@ export class NodeExecutionGateway {
     // edge is a real dependency, so a branch-skipped asker closes the gate
     // exactly like any other downstream node; an unwired gate has no inbound
     // and is always active (it then settles idle, `settleIdleClarify`).
-    const decision = await this.branchActivation.judge(request)
-    if (decision.kind === 'inactive') return decision.outcome
+    // One that only brings back what it has is not judged: it does so whatever comes of the node before it.
+    if (request.handOver !== true) {
+      const decision = await this.branchActivation.judge(request)
+      if (decision.kind === 'inactive') return decision.outcome
+    }
 
     return this.registry.resolve(request.node.kind).execute(request)
   }

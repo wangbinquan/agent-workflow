@@ -38,6 +38,7 @@ import { parseDefinition } from '../../domain/questionDispatchPlan'
 import { assertTaskAcceptsQuestions } from '../../domain/taskQuestionAdmission'
 import { TASK_QUESTION_CONFLICT } from '../../domain/taskQuestionConflicts'
 import { createManualQuestionOpen } from '../commandEntries'
+import { dispatchEffectsOf } from './dispatchEffects'
 import { assertQuestionWillBeHeard } from './rerunReach'
 import type { ReassignTaskQuestionAction } from '../ports/collaborationRouteOperations'
 import type {
@@ -175,6 +176,10 @@ export async function listTaskQuestions(
   const answersByRound = new Map(
     await Promise.all(rounds.map(async (r) => [r.id, await reads.answerProjection(r)] as const)),
   )
+  const effectsOf = await dispatchEffectsOf(entries, runs, {
+    definition: () => frozenWorkflow(reads, taskId),
+    holdingQuestions: () => reads.holdingQuestions(taskId),
+  })
 
   const out: TaskQuestionDTO[] = []
   for (const e of entries) {
@@ -222,6 +227,7 @@ export async function listTaskQuestions(
         sealed: true,
         reopenCount: 0,
         answerSummary: e.manualBody ?? null,
+        ...effectsOf(e),
         createdAt: e.createdAt,
         updatedAt: e.updatedAt,
       })
@@ -269,6 +275,7 @@ export async function listTaskQuestions(
       sealed,
       reopenCount: 0,
       ...summarizeAnswer(answersByRound.get(round.id)!, e.questionId, sealed),
+      ...effectsOf(e),
       createdAt: e.createdAt,
       updatedAt: e.updatedAt,
     })
@@ -528,6 +535,7 @@ export async function reassignTaskQuestion(
       throw new ValidationError(
         'manual-question-target-never-run',
         `cannot assign a manual question to '${targetNodeId}': it has no prior node_run (a manual question reruns its handler, so the handler must have run at least once)`,
+        { nodeId: targetNodeId },
       )
     }
     // RFC-172 R2-T5 (Codex impl-gate P1): close the reassign bypass — a manual created for
@@ -862,6 +870,7 @@ export async function createManualTaskQuestion(
     throw new ValidationError(
       'manual-question-target-never-run',
       `target node '${target}' has no prior node_run (a manual question reruns its handler, so the handler must have run at least once)`,
+      { nodeId: target },
     )
   }
   await assertQuestionWillBeHeard(reads, taskId, definition, target)

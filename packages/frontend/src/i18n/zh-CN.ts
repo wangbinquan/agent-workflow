@@ -904,6 +904,7 @@ export interface Resources {
       decidedAt: string
       rejectReason: string
       supersededReason: string
+      wrapperStartedOver: string
       reasonMissing: string
       systemDecider: string
     }
@@ -5635,6 +5636,8 @@ export interface Resources {
     iterCrossClarify: string
     iterRetry: string
     iterOtherRerun: string
+    iterWentOn: string
+    iterStartedOver: string
     iterManualRetry: string
     iterInitial: string
     statDependencyTree: string
@@ -5739,6 +5742,7 @@ export interface Resources {
     superseded: string
     supersededHint: string
     rollbackHint: string
+    wrapperStartedOver: string
     decision: {
       iterated: string
       rejected: string
@@ -6288,6 +6292,7 @@ export interface Resources {
   clarify: {
     roundSealedByTaskTerminal: string
     roundDismissedNoHuman: string
+    roundTakenBack: string
     taskNameLabel: string
     nav: { label: string; badgeTitle: string }
     list: {
@@ -6846,6 +6851,18 @@ export interface Resources {
     autoDispatchQueued: string
     noTarget: string
     reassign: string
+    goesOnHint: string
+    goesOnChangedHint: string
+    goesOnWaitsForNodeHint: string
+    goesOnWaitsForQuestionHint: string
+    goesOnNodeRanAgainHint: string
+    goesOnAfterNodeHint: string
+    goesOnAfterQuestionHint: string
+    goesOnLoopHint_one: string
+    goesOnLoopHint_other: string
+    goesOnStartsOverHint: string
+    stepsAsideHint: string
+    sameForWrappers: string
     confirm: string
     stage: string
     unstage: string
@@ -7599,6 +7616,7 @@ export const zhCN: Resources = {
       decidedAt: '决策时间',
       rejectReason: '退回原因',
       supersededReason: '上游产出已刷新，本版已被系统作废。',
+      wrapperStartedOver: '所在的包装器已从头开始，本版已被系统作废。',
       reasonMissing: '（未记录）',
       systemDecider: '系统',
     },
@@ -13521,6 +13539,8 @@ export const zhCN: Resources = {
     iterCrossClarify: '跨反问#{{n}}',
     iterRetry: '失败重试 #{{n}}',
     iterOtherRerun: '其它重跑',
+    iterWentOn: '接着跑',
+    iterStartedOver: '重新开始',
     iterManualRetry: '人工重试',
     iterInitial: '首次执行',
     statDependencyTree: '依赖闭包',
@@ -13641,6 +13661,7 @@ export const zhCN: Resources = {
     supersededHint:
       '本次尝试在评审 {{decision}} 后被新一次重试取代，worktree 中的文件未回退；Prompt 与输出仍保留在此条目以备查阅。',
     rollbackHint: '本次尝试在评审 {{decision}} 后已取消，worktree 中的文件已回退到尝试前的快照。',
+    wrapperStartedOver: '包装器已从头开始，这一次不再继续。',
     decision: {
       iterated: '迭代',
       rejected: '退回',
@@ -14622,23 +14643,19 @@ export const zhCN: Resources = {
     'task-question-borrow-ledger-conflict': '该节点存在多条未完成的改派记录，暂时无法下发。',
     'task-question-home-multi-borrow': '该节点已有问题被改派到不同处理者，存在冲突。',
     'task-question-unsafe-dispatch-target': '目标节点没有可继承的运行记录，无法安全下发。',
-    'task-question-target-in-fan-out': '这个节点在分片包装器里，那里的节点不读看板上的问题。',
+    'task-question-target-in-fan-out': '“{{node}}”在分片包装器里，那里的节点不读看板上的问题。',
     'task-question-target-in-fan-out__hint': '请交给别的节点。',
     'task-question-target-will-not-rerun':
-      '这个节点不会再执行：它所在的包装器已经跑完，或者所在的分支没有走到。',
+      '“{{node}}”不会再执行：它所在的分支没有走到，或者所在的循环已经用完轮数。',
     'task-question-target-will-not-rerun__hint': '请交给别的节点。',
-    'task-question-open-wrapper-behind-target':
-      '其中一个节点在还没跑完的包装器里，包装器前面的节点现在不能和它一起重跑。',
-    'task-question-open-wrapper-behind-target__hint':
-      '请交给同一个包装器里的节点，或交还给提问的节点。',
     'manual-question-title-required': '问题标题必填。',
     'manual-question-title-too-long': '问题标题超出长度上限。',
     'manual-question-body-required': '问题正文必填。',
     'manual-question-body-too-long': '问题正文超出长度上限。',
     'manual-question-target-required': '人工问题必须指定一个代理节点。',
     'manual-question-target-invalid': '指派目标不是本任务工作流中的代理节点。',
-    'manual-question-target-never-run': '该节点还没有任何运行记录，无法指派人工问题。',
-    'manual-question-target-never-run__hint': '等该节点跑过一次后再指派，或改选已运行过的节点。',
+    'manual-question-target-never-run': '“{{node}}”还没有执行过，问题交不到它手里。',
+    'manual-question-target-never-run__hint': '请交给已经执行过的节点，或者等它执行过一次。',
     'manual-question-workgroup-member-target':
       '工作组的成员共用一个节点，问题派过去分不清是给谁的。',
     'manual-question-workgroup-member-target__hint':
@@ -14999,6 +15016,7 @@ export const zhCN: Resources = {
   clarify: {
     roundSealedByTaskTerminal: '所属任务已结束，本轮反问已封存，无需回答。',
     roundDismissedNoHuman: '工作组里已没有人工成员，本轮反问已撤销，无需回答。',
+    roundTakenBack: '所在的包装器已从头开始，本轮反问已收回，无需回答。',
     taskNameLabel: '所属任务',
     nav: {
       label: '反问澄清',
@@ -15103,7 +15121,7 @@ export const zhCN: Resources = {
     multiSourceBanner: '已提交。等待另外 {{remaining}} 个反问节点处理完，designer 才会重跑。',
     multiSourcePendingLinkLabel: '打开',
     abandonedChip: '反馈未送达 (abandoned)',
-    abandonedTooltip: 'designer 任务在反馈被消费前已失败。需重启任务才能重试。',
+    abandonedTooltip: '这一轮在回答送到之前就关闭了：任务已经结束，或者它所在的包装器从头开始了。',
     inspector: {
       title: '跨 agent 反问节点',
       sessionModeForQuestioner: 'questioner 重跑 session',
@@ -15679,6 +15697,30 @@ export const zhCN: Resources = {
     target: '处理节点',
     noTarget: '未指定',
     reassign: '改派处理节点',
+    // What comes of a question once it is sent (QuestionDispatchHint).
+    goesOnHint:
+      '这个节点在“{{name}}”里，那里已经跑完。下发后“{{name}}”接着跑：这个节点和它后面的节点再执行一次，然后是“{{name}}”后面用到它结果的节点。其中的评审会再问一次，已经通过的也一样。',
+    goesOnChangedHint:
+      '“{{name}}”跑完之后，同步工作流时改过它的结构。下发后它从头开始：里面的节点全部再执行一次，然后是“{{name}}”后面用到它结果的节点。其中的评审会再问一次，已经通过的也一样。',
+    goesOnWaitsForNodeHint:
+      '“{{node}}”在“{{name}}”前面，要先执行。“{{name}}”等它做完，再从头开始：里面的节点全部再执行一次，然后是“{{name}}”后面用到它结果的节点。其中的评审会再问一次，已经通过的也一样。',
+    goesOnWaitsForQuestionHint:
+      '“{{name}}”前面的“{{node}}”还有问题没有下发。“{{name}}”等那个问题下发、“{{node}}”做完，再从头开始：里面的节点全部再执行一次，然后是“{{name}}”后面用到它结果的节点。其中的评审会再问一次，已经通过的也一样。',
+    goesOnNodeRanAgainHint:
+      '“{{name}}”跑完之后，它前面的“{{node}}”又执行过。下发后“{{name}}”从头开始：里面的节点全部再执行一次，然后是“{{name}}”后面用到它结果的节点。其中的评审会再问一次，已经通过的也一样。',
+    goesOnAfterNodeHint: '“{{node}}”在“{{name}}”前面，要先执行。“{{name}}”等它做完，才接着跑。',
+    goesOnAfterQuestionHint:
+      '“{{name}}”前面的“{{node}}”还有问题没有下发。“{{name}}”等那个问题下发、“{{node}}”做完，才接着跑。',
+    goesOnLoopHint_one:
+      '“{{name}}”会重新判断退出条件，没有满足就再走，最多 {{count}} 轮，每一轮都从头执行。',
+    goesOnLoopHint_other:
+      '“{{name}}”会重新判断退出条件，没有满足就再走，最多 {{count}} 轮，每一轮都从头执行。',
+    goesOnStartsOverHint:
+      '看板上还有问题交给了“{{name}}”前面的节点。一起下发的话，“{{name}}”从头开始，里面的节点全部再执行一次。',
+    stepsAsideHint:
+      '“{{name}}”还没有跑完。下发后它先把已经改好的合并出来，等前面的节点做完，再从停下的地方接着做。',
+    // The same sentence for several wrappers without a title.
+    sameForWrappers: '{{sentence}}（这样的包装器有 {{wrappers}} 个。）',
     // RFC-163 — 下发前分组卡的处理节点行（提问节点 + 增派修订 handler）。
     handlerAsker: '提问节点（自己续跑）',
     handlerDesigner: '增派修订',

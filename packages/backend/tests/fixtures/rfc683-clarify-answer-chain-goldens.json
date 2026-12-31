@@ -238,26 +238,27 @@
           [0, "lockB.held"],
           [1, "participant.createTaskGateQueries"],
           [4, "participant.createNodeRunQueries"],
-          [7, "participant.createNodeRunQueries"],
-          [10, "participant.createNodeRunQueries"],
-          [15, "participant.createRunSelectionReader"],
-          [16, "id"],
-          [16, "clock"],
-          [17, "participant.createHumanGatePersistenceParticipantInTx"],
-          [17, "participant.createTaskGateQueries"],
-          [19, "participant.createNodeRunQueries"],
-          [20, "participant.createNodeOutputQueries"],
-          [23, "clock"],
-          [25, "clock"],
-          [28, "clock"],
-          [39, "clock"],
-          [41, "id"],
-          [49, "publish"],
-          [49, "lockB.exit"]
+          [5, "participant.createNodeRunQueries"],
+          [8, "participant.createNodeRunQueries"],
+          [11, "participant.createNodeRunQueries"],
+          [16, "participant.createRunSelectionReader"],
+          [17, "id"],
+          [17, "clock"],
+          [18, "participant.createHumanGatePersistenceParticipantInTx"],
+          [18, "participant.createTaskGateQueries"],
+          [20, "participant.createNodeRunQueries"],
+          [21, "participant.createNodeOutputQueries"],
+          [24, "clock"],
+          [26, "clock"],
+          [29, "clock"],
+          [40, "clock"],
+          [42, "id"],
+          [50, "publish"],
+          [50, "lockB.exit"]
         ],
-        "stepDetails": "ea4c400c8f719d1e14e28e3d",
-        "statementCount": 49,
-        "statements": "68055a1c30ad9bb2025cc212",
+        "stepDetails": "2f85fabd38741dcc208791cd",
+        "statementCount": 50,
+        "statements": "615a1abe4b6e8dd79bef80d3",
         "rows": "2cb57062e16e9fb8e98aede4",
         "committed": [
           [
@@ -271,8 +272,8 @@
           ]
         ],
         "logs": [
-          "49 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=__system__ dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
-          "49 INFO  [clarify-auto-dispatch] auto-redispatched deferred task questions taskId=t_<ulid0> dispatchedEntryCount=1 stillDeferredCount=0 rerunCount=1"
+          "50 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=__system__ dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "50 INFO  [clarify-auto-dispatch] auto-redispatched deferred task questions taskId=t_<ulid0> dispatchedEntryCount=1 stillDeferredCount=0 rerunCount=1"
         ]
       },
       {
@@ -285,14 +286,15 @@
           [0, "lockB.held"],
           [1, "participant.createTaskGateQueries"],
           [4, "participant.createNodeRunQueries"],
-          [7, "participant.createNodeRunQueries"],
-          [10, "participant.createNodeRunQueries"],
-          [11, "participant.createNodeOutputQueries"],
-          [13, "lockB.exit"]
+          [5, "participant.createNodeRunQueries"],
+          [8, "participant.createNodeRunQueries"],
+          [11, "participant.createNodeRunQueries"],
+          [12, "participant.createNodeOutputQueries"],
+          [14, "lockB.exit"]
         ],
-        "stepDetails": "071a6ed34982c2c163435f59",
-        "statementCount": 13,
-        "statements": "7811c70701050a4a9ab54484",
+        "stepDetails": "c3e4f6a2179767b726a60e0d",
+        "statementCount": 14,
+        "statements": "0a9f3e7cc27c010d176f55a7",
         "rows": "44136fa355b3678a1146ad16",
         "committed": [],
         "logs": []
@@ -399,25 +401,26 @@
           [92, "lockB.held"],
           [92, "participant.createTaskGateQueries"],
           [94, "participant.createNodeRunQueries"],
-          [97, "participant.createNodeRunQueries"],
-          [102, "participant.createRunSelectionReader"],
-          [103, "id"],
-          [103, "clock"],
-          [104, "participant.createHumanGatePersistenceParticipantInTx"],
-          [104, "participant.createTaskGateQueries"],
-          [106, "participant.createNodeRunQueries"],
-          [107, "participant.createNodeOutputQueries"],
-          [110, "clock"],
-          [112, "clock"],
-          [115, "clock"],
-          [126, "clock"],
-          [136, "publish"],
-          [136, "lockB.exit"],
-          [141, "publish"]
+          [95, "participant.createNodeRunQueries"],
+          [98, "participant.createNodeRunQueries"],
+          [103, "participant.createRunSelectionReader"],
+          [104, "id"],
+          [104, "clock"],
+          [105, "participant.createHumanGatePersistenceParticipantInTx"],
+          [105, "participant.createTaskGateQueries"],
+          [107, "participant.createNodeRunQueries"],
+          [108, "participant.createNodeOutputQueries"],
+          [111, "clock"],
+          [113, "clock"],
+          [116, "clock"],
+          [127, "clock"],
+          [137, "publish"],
+          [137, "lockB.exit"],
+          [142, "publish"]
         ],
-        "stepDetails": "820ff905ef61cdea4c654b27",
-        "statementCount": 141,
-        "statements": "2d20b95d7145108b10db5c09",
+        "stepDetails": "534dc2cddceb79503a5eb004",
+        "statementCount": 142,
+        "statements": "a812072e8a88614cfd9eff8f",
         "rows": "61d3e82732d5f8df8bb94672",
         "committed": [
           [
@@ -449,8 +452,8 @@
           ]
         ],
         "logs": [
-          "136 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
-          "141 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=cross sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
+          "137 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "142 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=cross sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
         ]
       },
       {
@@ -478,28 +481,29 @@
           [96, "lockB.held"],
           [96, "participant.createTaskGateQueries"],
           [99, "participant.createNodeRunQueries"],
-          [103, "participant.createNodeRunQueries"],
-          [106, "participant.createNodeRunQueries"],
-          [107, "participant.createNodeOutputQueries"],
-          [109, "participant.createNodeRunQueries"],
-          [114, "participant.createRunSelectionReader"],
-          [115, "id"],
-          [115, "clock"],
-          [116, "participant.createHumanGatePersistenceParticipantInTx"],
-          [116, "participant.createTaskGateQueries"],
-          [118, "participant.createNodeRunQueries"],
-          [119, "participant.createNodeOutputQueries"],
-          [123, "clock"],
-          [125, "clock"],
-          [128, "clock"],
-          [139, "clock"],
-          [149, "publish"],
-          [149, "lockB.exit"],
-          [151, "publish"]
+          [100, "participant.createNodeRunQueries"],
+          [104, "participant.createNodeRunQueries"],
+          [107, "participant.createNodeRunQueries"],
+          [108, "participant.createNodeOutputQueries"],
+          [110, "participant.createNodeRunQueries"],
+          [115, "participant.createRunSelectionReader"],
+          [116, "id"],
+          [116, "clock"],
+          [117, "participant.createHumanGatePersistenceParticipantInTx"],
+          [117, "participant.createTaskGateQueries"],
+          [119, "participant.createNodeRunQueries"],
+          [120, "participant.createNodeOutputQueries"],
+          [124, "clock"],
+          [126, "clock"],
+          [129, "clock"],
+          [140, "clock"],
+          [150, "publish"],
+          [150, "lockB.exit"],
+          [152, "publish"]
         ],
-        "stepDetails": "f2223e6c64013ddaddd9a1e6",
-        "statementCount": 151,
-        "statements": "ac64b498e32a8098a0286751",
+        "stepDetails": "16f135e89b14cab976f9c914",
+        "statementCount": 152,
+        "statements": "c6c0b5674260680e1fd2fe1e",
         "rows": "3a1a6216155c83edb5fcab4d",
         "committed": [
           [
@@ -531,8 +535,8 @@
           ]
         ],
         "logs": [
-          "149 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
-          "151 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=cross sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
+          "150 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "152 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=cross sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
         ]
       },
       {
@@ -560,12 +564,13 @@
           [96, "lockB.held"],
           [96, "participant.createTaskGateQueries"],
           [99, "participant.createNodeRunQueries"],
-          [102, "lockB.exit"],
-          [103, "publish"]
+          [100, "participant.createNodeRunQueries"],
+          [103, "lockB.exit"],
+          [104, "publish"]
         ],
-        "stepDetails": "2785eae7b91d396edf1d37b7",
-        "statementCount": 103,
-        "statements": "cc2a7d97b33a3d93ae71294f",
+        "stepDetails": "3e40515e7624fe319e3c3024",
+        "statementCount": 104,
+        "statements": "9b9f2b129ca77e629bbcfbdc",
         "rows": "19cccc3aca8b96d0ed23f17e",
         "committed": [
           [
@@ -588,8 +593,8 @@
           ]
         ],
         "logs": [
-          "102 INFO  [clarify-auto-dispatch] designer auto-dispatch deferred (park 等齐 — siblings pending / in-flight) taskId=t_<ulid1> originNodeRunId=<ulid0> reason=task-question-designer-not-ready",
-          "103 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=cross sealedCount=1 roundFullySealed=true dispatchedEntryCount=0 deferredEntryCount=0 rerunCount=0"
+          "103 INFO  [clarify-auto-dispatch] designer auto-dispatch deferred (park 等齐 — siblings pending / in-flight) taskId=t_<ulid1> originNodeRunId=<ulid0> reason=task-question-designer-not-ready",
+          "104 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=cross sealedCount=1 roundFullySealed=true dispatchedEntryCount=0 deferredEntryCount=0 rerunCount=0"
         ]
       },
       {
@@ -617,15 +622,16 @@
           [96, "lockB.held"],
           [96, "participant.createTaskGateQueries"],
           [99, "participant.createNodeRunQueries"],
-          [103, "participant.createNodeRunQueries"],
-          [106, "participant.createNodeRunQueries"],
-          [107, "participant.createNodeOutputQueries"],
-          [109, "lockB.exit"],
-          [110, "publish"]
+          [100, "participant.createNodeRunQueries"],
+          [104, "participant.createNodeRunQueries"],
+          [107, "participant.createNodeRunQueries"],
+          [108, "participant.createNodeOutputQueries"],
+          [110, "lockB.exit"],
+          [111, "publish"]
         ],
-        "stepDetails": "85476cd8944382d41d1c9a60",
-        "statementCount": 110,
-        "statements": "b825bd568ccd75145075ef53",
+        "stepDetails": "588bbc4b42b1283f69910f1a",
+        "statementCount": 111,
+        "statements": "8951c8a4bb1ef0eeabfbeba5",
         "rows": "b7a45bc42f32d0416b3d98cb",
         "committed": [
           [
@@ -648,8 +654,8 @@
           ]
         ],
         "logs": [
-          "109 INFO  [clarify-auto-dispatch] designer auto-dispatch deferred (park 等齐 — siblings pending / in-flight) taskId=t_<ulid1> originNodeRunId=<ulid0> reason=task-question-node-dispatch-in-flight",
-          "110 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=cross sealedCount=1 roundFullySealed=true dispatchedEntryCount=0 deferredEntryCount=0 rerunCount=0"
+          "110 INFO  [clarify-auto-dispatch] designer auto-dispatch deferred (park 等齐 — siblings pending / in-flight) taskId=t_<ulid1> originNodeRunId=<ulid0> reason=task-question-node-dispatch-in-flight",
+          "111 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=cross sealedCount=1 roundFullySealed=true dispatchedEntryCount=0 deferredEntryCount=0 rerunCount=0"
         ]
       }
     ],
@@ -680,14 +686,15 @@
           [92, "lockB.held"],
           [92, "participant.createTaskGateQueries"],
           [94, "participant.createNodeRunQueries"],
-          [97, "participant.createNodeRunQueries"],
-          [98, "participant.createNodeOutputQueries"],
-          [100, "lockB.exit"],
-          [101, "publish"]
+          [95, "participant.createNodeRunQueries"],
+          [98, "participant.createNodeRunQueries"],
+          [99, "participant.createNodeOutputQueries"],
+          [101, "lockB.exit"],
+          [102, "publish"]
         ],
-        "stepDetails": "4ec1248ddc1ca4187e8b0aeb",
-        "statementCount": 101,
-        "statements": "e0b5ab4e0c32286abd26a3da",
+        "stepDetails": "08085c907390172b780e847a",
+        "statementCount": 102,
+        "statements": "6ab6e3a65d55f7553bde71dd",
         "rows": "2492443746a002ba51cbb4a5",
         "committed": [
           [
@@ -710,8 +717,8 @@
           ]
         ],
         "logs": [
-          "100 WARN  [clarify-auto-dispatch] autodispatch deferred to manual board dispatch (recoverable post-seal conflict) taskId=t_<ulid1> originNodeRunId=<ulid0> reason=task-question-node-dispatch-in-flight",
-          "101 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=1 roundFullySealed=true dispatchedEntryCount=0 deferredEntryCount=0 rerunCount=0 dispatchDeferredReason=task-question-node-dispatch-in-flight"
+          "101 WARN  [clarify-auto-dispatch] autodispatch deferred to manual board dispatch (recoverable post-seal conflict) taskId=t_<ulid1> originNodeRunId=<ulid0> reason=task-question-node-dispatch-in-flight",
+          "102 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=1 roundFullySealed=true dispatchedEntryCount=0 deferredEntryCount=0 rerunCount=0 dispatchDeferredReason=task-question-node-dispatch-in-flight"
         ]
       }
     ],
@@ -925,25 +932,26 @@
           [94, "lockB.held"],
           [94, "participant.createTaskGateQueries"],
           [96, "participant.createNodeRunQueries"],
-          [99, "participant.createNodeRunQueries"],
-          [104, "participant.createRunSelectionReader"],
-          [105, "id"],
-          [105, "clock"],
-          [106, "participant.createHumanGatePersistenceParticipantInTx"],
-          [106, "participant.createTaskGateQueries"],
-          [108, "participant.createNodeRunQueries"],
-          [109, "participant.createNodeOutputQueries"],
-          [112, "clock"],
-          [114, "clock"],
-          [117, "clock"],
-          [128, "clock"],
-          [138, "publish"],
-          [138, "lockB.exit"],
-          [140, "publish"]
+          [97, "participant.createNodeRunQueries"],
+          [100, "participant.createNodeRunQueries"],
+          [105, "participant.createRunSelectionReader"],
+          [106, "id"],
+          [106, "clock"],
+          [107, "participant.createHumanGatePersistenceParticipantInTx"],
+          [107, "participant.createTaskGateQueries"],
+          [109, "participant.createNodeRunQueries"],
+          [110, "participant.createNodeOutputQueries"],
+          [113, "clock"],
+          [115, "clock"],
+          [118, "clock"],
+          [129, "clock"],
+          [139, "publish"],
+          [139, "lockB.exit"],
+          [141, "publish"]
         ],
-        "stepDetails": "8f64b0c79d8611c717ba3e18",
-        "statementCount": 140,
-        "statements": "ca456501498c14b5e063ca9c",
+        "stepDetails": "cad2a5f26bb6bd76944d7be7",
+        "statementCount": 141,
+        "statements": "bf217c7edf34391b0f0b9b49",
         "rows": "97470cd9b7929e830c685750",
         "committed": [
           [
@@ -975,8 +983,8 @@
           ]
         ],
         "logs": [
-          "138 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=2 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
-          "140 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=2 roundFullySealed=true dispatchedEntryCount=2 deferredEntryCount=0 rerunCount=1"
+          "139 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=2 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "141 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=2 roundFullySealed=true dispatchedEntryCount=2 deferredEntryCount=0 rerunCount=1"
         ]
       },
       {
@@ -1356,25 +1364,26 @@
           [94, "lockB.held"],
           [94, "participant.createTaskGateQueries"],
           [96, "participant.createNodeRunQueries"],
-          [99, "participant.createNodeRunQueries"],
-          [104, "participant.createRunSelectionReader"],
-          [105, "id"],
-          [105, "clock"],
-          [106, "participant.createHumanGatePersistenceParticipantInTx"],
-          [106, "participant.createTaskGateQueries"],
-          [108, "participant.createNodeRunQueries"],
-          [109, "participant.createNodeOutputQueries"],
-          [112, "clock"],
-          [114, "clock"],
-          [117, "clock"],
-          [128, "clock"],
-          [138, "publish"],
-          [138, "lockB.exit"],
-          [140, "publish"]
+          [97, "participant.createNodeRunQueries"],
+          [100, "participant.createNodeRunQueries"],
+          [105, "participant.createRunSelectionReader"],
+          [106, "id"],
+          [106, "clock"],
+          [107, "participant.createHumanGatePersistenceParticipantInTx"],
+          [107, "participant.createTaskGateQueries"],
+          [109, "participant.createNodeRunQueries"],
+          [110, "participant.createNodeOutputQueries"],
+          [113, "clock"],
+          [115, "clock"],
+          [118, "clock"],
+          [129, "clock"],
+          [139, "publish"],
+          [139, "lockB.exit"],
+          [141, "publish"]
         ],
-        "stepDetails": "8f64b0c79d8611c717ba3e18",
-        "statementCount": 140,
-        "statements": "9614eb6bcb1c159a1a753bac",
+        "stepDetails": "cad2a5f26bb6bd76944d7be7",
+        "statementCount": 141,
+        "statements": "d9d98d86277a63ddd496947f",
         "rows": "dc337f7160c8e74528502a73",
         "committed": [
           [
@@ -1406,8 +1415,8 @@
           ]
         ],
         "logs": [
-          "138 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=2 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
-          "140 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=2 roundFullySealed=true dispatchedEntryCount=2 deferredEntryCount=0 rerunCount=1"
+          "139 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=2 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "141 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=2 roundFullySealed=true dispatchedEntryCount=2 deferredEntryCount=0 rerunCount=1"
         ]
       },
       {
@@ -1470,26 +1479,27 @@
           [105, "lockB.held"],
           [105, "participant.createTaskGateQueries"],
           [107, "participant.createNodeRunQueries"],
-          [110, "participant.createNodeRunQueries"],
-          [115, "participant.createRunSelectionReader"],
-          [116, "id"],
-          [116, "clock"],
-          [117, "participant.createHumanGatePersistenceParticipantInTx"],
-          [117, "participant.createTaskGateQueries"],
-          [119, "participant.createNodeRunQueries"],
-          [120, "participant.createNodeOutputQueries"],
-          [123, "clock"],
-          [125, "clock"],
-          [128, "clock"],
-          [141, "clock"],
-          [151, "publish"],
-          [151, "lockB.exit"],
-          [151, "lockA.exit"],
-          [153, "publish"]
+          [108, "participant.createNodeRunQueries"],
+          [111, "participant.createNodeRunQueries"],
+          [116, "participant.createRunSelectionReader"],
+          [117, "id"],
+          [117, "clock"],
+          [118, "participant.createHumanGatePersistenceParticipantInTx"],
+          [118, "participant.createTaskGateQueries"],
+          [120, "participant.createNodeRunQueries"],
+          [121, "participant.createNodeOutputQueries"],
+          [124, "clock"],
+          [126, "clock"],
+          [129, "clock"],
+          [142, "clock"],
+          [152, "publish"],
+          [152, "lockB.exit"],
+          [152, "lockA.exit"],
+          [154, "publish"]
         ],
-        "stepDetails": "e0ae9522084098cedf1c3eeb",
-        "statementCount": 153,
-        "statements": "9d67b52f981baec6396a6809",
+        "stepDetails": "d03bf2fcf4817fbced1ee153",
+        "statementCount": 154,
+        "statements": "e479ba1155a1571bb7a6ffab",
         "rows": "11cd60008d20cfe748674984",
         "committed": [
           [
@@ -1521,8 +1531,8 @@
           ]
         ],
         "logs": [
-          "151 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
-          "153 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
+          "152 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "154 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
         ]
       },
       {
@@ -1561,26 +1571,27 @@
           [105, "lockB.held"],
           [105, "participant.createTaskGateQueries"],
           [107, "participant.createNodeRunQueries"],
-          [110, "participant.createNodeRunQueries"],
-          [115, "participant.createRunSelectionReader"],
-          [116, "id"],
-          [116, "clock"],
-          [117, "participant.createHumanGatePersistenceParticipantInTx"],
-          [117, "participant.createTaskGateQueries"],
-          [119, "participant.createNodeRunQueries"],
-          [120, "participant.createNodeOutputQueries"],
-          [123, "clock"],
-          [125, "clock"],
-          [128, "clock"],
-          [141, "clock"],
-          [151, "publish"],
-          [151, "lockB.exit"],
-          [151, "lockA.exit"],
-          [153, "publish"]
+          [108, "participant.createNodeRunQueries"],
+          [111, "participant.createNodeRunQueries"],
+          [116, "participant.createRunSelectionReader"],
+          [117, "id"],
+          [117, "clock"],
+          [118, "participant.createHumanGatePersistenceParticipantInTx"],
+          [118, "participant.createTaskGateQueries"],
+          [120, "participant.createNodeRunQueries"],
+          [121, "participant.createNodeOutputQueries"],
+          [124, "clock"],
+          [126, "clock"],
+          [129, "clock"],
+          [142, "clock"],
+          [152, "publish"],
+          [152, "lockB.exit"],
+          [152, "lockA.exit"],
+          [154, "publish"]
         ],
-        "stepDetails": "e0ae9522084098cedf1c3eeb",
-        "statementCount": 153,
-        "statements": "dcd1fe9f00d0fb379d506817",
+        "stepDetails": "d03bf2fcf4817fbced1ee153",
+        "statementCount": 154,
+        "statements": "4f2470fabe5a31fd36680f0b",
         "rows": "df21edb6cda5dfd6c665782c",
         "committed": [
           [
@@ -1613,8 +1624,8 @@
         ],
         "logs": [
           "105 WARN  [clarify-auto-dispatch] autodispatch self rollback failed nodeRunId=<ulid7> error=\"scripted rollback failure\"",
-          "151 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
-          "153 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
+          "152 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "154 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
         ]
       },
       {
@@ -1652,26 +1663,27 @@
           [105, "lockB.held"],
           [105, "participant.createTaskGateQueries"],
           [107, "participant.createNodeRunQueries"],
-          [110, "participant.createNodeRunQueries"],
-          [115, "participant.createRunSelectionReader"],
-          [116, "id"],
-          [116, "clock"],
-          [117, "participant.createHumanGatePersistenceParticipantInTx"],
-          [117, "participant.createTaskGateQueries"],
-          [119, "participant.createNodeRunQueries"],
-          [120, "participant.createNodeOutputQueries"],
-          [123, "clock"],
-          [125, "clock"],
-          [128, "clock"],
-          [141, "clock"],
-          [151, "publish"],
-          [151, "lockB.exit"],
-          [151, "lockA.exit"],
-          [153, "publish"]
+          [108, "participant.createNodeRunQueries"],
+          [111, "participant.createNodeRunQueries"],
+          [116, "participant.createRunSelectionReader"],
+          [117, "id"],
+          [117, "clock"],
+          [118, "participant.createHumanGatePersistenceParticipantInTx"],
+          [118, "participant.createTaskGateQueries"],
+          [120, "participant.createNodeRunQueries"],
+          [121, "participant.createNodeOutputQueries"],
+          [124, "clock"],
+          [126, "clock"],
+          [129, "clock"],
+          [142, "clock"],
+          [152, "publish"],
+          [152, "lockB.exit"],
+          [152, "lockA.exit"],
+          [154, "publish"]
         ],
-        "stepDetails": "06140370c43f48be5bff6e8f",
-        "statementCount": 153,
-        "statements": "f3b7eecb583a5cf412b890ac",
+        "stepDetails": "39b2a0fb00e63c8bf9ce38dd",
+        "statementCount": 154,
+        "statements": "6921235492aaed7029d07ab9",
         "rows": "d510b1b762731a1dd4d52eb1",
         "committed": [
           [
@@ -1703,8 +1715,8 @@
           ]
         ],
         "logs": [
-          "151 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
-          "153 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
+          "152 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "154 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
         ]
       },
       {
@@ -1867,28 +1879,29 @@
           [106, "lockB.held"],
           [106, "participant.createTaskGateQueries"],
           [108, "participant.createNodeRunQueries"],
-          [111, "participant.createNodeRunQueries"],
-          [112, "participant.createNodeOutputQueries"],
-          [114, "participant.createNodeRunQueries"],
-          [119, "participant.createRunSelectionReader"],
-          [120, "id"],
-          [120, "clock"],
-          [121, "participant.createHumanGatePersistenceParticipantInTx"],
-          [121, "participant.createTaskGateQueries"],
-          [123, "participant.createNodeRunQueries"],
-          [124, "participant.createNodeOutputQueries"],
-          [128, "clock"],
-          [130, "clock"],
-          [133, "clock"],
-          [146, "clock"],
-          [156, "publish"],
-          [156, "lockB.exit"],
-          [156, "lockA.exit"],
-          [158, "publish"]
+          [109, "participant.createNodeRunQueries"],
+          [112, "participant.createNodeRunQueries"],
+          [113, "participant.createNodeOutputQueries"],
+          [115, "participant.createNodeRunQueries"],
+          [120, "participant.createRunSelectionReader"],
+          [121, "id"],
+          [121, "clock"],
+          [122, "participant.createHumanGatePersistenceParticipantInTx"],
+          [122, "participant.createTaskGateQueries"],
+          [124, "participant.createNodeRunQueries"],
+          [125, "participant.createNodeOutputQueries"],
+          [129, "clock"],
+          [131, "clock"],
+          [134, "clock"],
+          [147, "clock"],
+          [157, "publish"],
+          [157, "lockB.exit"],
+          [157, "lockA.exit"],
+          [159, "publish"]
         ],
-        "stepDetails": "74c86138eb84520fab97d2c4",
-        "statementCount": 158,
-        "statements": "535b0861a66f568697cf3199",
+        "stepDetails": "99042e69515471601d61588b",
+        "statementCount": 159,
+        "statements": "45c5d03e3a8767fd9095fc2a",
         "rows": "1f2448f259ba693a3a998c28",
         "committed": [
           [
@@ -1920,8 +1933,8 @@
           ]
         ],
         "logs": [
-          "156 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
-          "158 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
+          "157 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "159 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
         ]
       },
       {
@@ -2015,25 +2028,26 @@
           [94, "lockB.held"],
           [94, "participant.createTaskGateQueries"],
           [96, "participant.createNodeRunQueries"],
-          [99, "participant.createNodeRunQueries"],
-          [104, "participant.createRunSelectionReader"],
-          [105, "id"],
-          [105, "clock"],
-          [106, "participant.createHumanGatePersistenceParticipantInTx"],
-          [106, "participant.createTaskGateQueries"],
-          [108, "participant.createNodeRunQueries"],
-          [109, "participant.createNodeOutputQueries"],
-          [112, "clock"],
-          [114, "clock"],
-          [117, "clock"],
-          [128, "clock"],
-          [138, "publish"],
-          [138, "lockB.exit"],
-          [140, "publish"]
+          [97, "participant.createNodeRunQueries"],
+          [100, "participant.createNodeRunQueries"],
+          [105, "participant.createRunSelectionReader"],
+          [106, "id"],
+          [106, "clock"],
+          [107, "participant.createHumanGatePersistenceParticipantInTx"],
+          [107, "participant.createTaskGateQueries"],
+          [109, "participant.createNodeRunQueries"],
+          [110, "participant.createNodeOutputQueries"],
+          [113, "clock"],
+          [115, "clock"],
+          [118, "clock"],
+          [129, "clock"],
+          [139, "publish"],
+          [139, "lockB.exit"],
+          [141, "publish"]
         ],
-        "stepDetails": "8f64b0c79d8611c717ba3e18",
-        "statementCount": 140,
-        "statements": "98721eb10d26b0030ed339ca",
+        "stepDetails": "cad2a5f26bb6bd76944d7be7",
+        "statementCount": 141,
+        "statements": "451401e34ca1ab326d10d446",
         "rows": "1a6e706ab5e6992b5adf2a43",
         "committed": [
           [
@@ -2065,8 +2079,8 @@
           ]
         ],
         "logs": [
-          "138 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=2 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
-          "140 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=2 roundFullySealed=true dispatchedEntryCount=2 deferredEntryCount=0 rerunCount=1"
+          "139 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=2 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "141 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=2 roundFullySealed=true dispatchedEntryCount=2 deferredEntryCount=0 rerunCount=1"
         ]
       },
       {
@@ -2105,26 +2119,27 @@
           [105, "lockB.held"],
           [105, "participant.createTaskGateQueries"],
           [107, "participant.createNodeRunQueries"],
-          [110, "participant.createNodeRunQueries"],
-          [115, "participant.createRunSelectionReader"],
-          [116, "id"],
-          [116, "clock"],
-          [117, "participant.createHumanGatePersistenceParticipantInTx"],
-          [117, "participant.createTaskGateQueries"],
-          [119, "participant.createNodeRunQueries"],
-          [120, "participant.createNodeOutputQueries"],
-          [123, "clock"],
-          [125, "clock"],
-          [128, "clock"],
-          [141, "clock"],
-          [151, "publish"],
-          [151, "lockB.exit"],
-          [151, "lockA.exit"],
-          [153, "publish"]
+          [108, "participant.createNodeRunQueries"],
+          [111, "participant.createNodeRunQueries"],
+          [116, "participant.createRunSelectionReader"],
+          [117, "id"],
+          [117, "clock"],
+          [118, "participant.createHumanGatePersistenceParticipantInTx"],
+          [118, "participant.createTaskGateQueries"],
+          [120, "participant.createNodeRunQueries"],
+          [121, "participant.createNodeOutputQueries"],
+          [124, "clock"],
+          [126, "clock"],
+          [129, "clock"],
+          [142, "clock"],
+          [152, "publish"],
+          [152, "lockB.exit"],
+          [152, "lockA.exit"],
+          [154, "publish"]
         ],
-        "stepDetails": "e0ae9522084098cedf1c3eeb",
-        "statementCount": 153,
-        "statements": "dcd1fe9f00d0fb379d506817",
+        "stepDetails": "d03bf2fcf4817fbced1ee153",
+        "statementCount": 154,
+        "statements": "4f2470fabe5a31fd36680f0b",
         "rows": "df21edb6cda5dfd6c665782c",
         "committed": [
           [
@@ -2156,8 +2171,8 @@
           ]
         ],
         "logs": [
-          "151 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
-          "153 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
+          "152 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "154 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
         ]
       }
     ]
@@ -2539,27 +2554,28 @@
           [128, "lockB.held"],
           [128, "participant.createTaskGateQueries"],
           [130, "participant.createNodeRunQueries"],
-          [133, "participant.createNodeRunQueries"],
-          [133, "clock"],
-          [139, "participant.createRunSelectionReader"],
-          [140, "id"],
-          [140, "clock"],
-          [140, "clock"],
-          [141, "participant.createHumanGatePersistenceParticipantInTx"],
-          [142, "participant.createTaskGateQueries"],
-          [144, "participant.createNodeRunQueries"],
-          [145, "participant.createNodeOutputQueries"],
-          [149, "clock"],
-          [151, "clock"],
-          [155, "clock"],
-          [172, "clock"],
-          [188, "publish"],
-          [188, "lockB.exit"],
-          [190, "publish"]
+          [131, "participant.createNodeRunQueries"],
+          [134, "participant.createNodeRunQueries"],
+          [134, "clock"],
+          [140, "participant.createRunSelectionReader"],
+          [141, "id"],
+          [141, "clock"],
+          [141, "clock"],
+          [142, "participant.createHumanGatePersistenceParticipantInTx"],
+          [143, "participant.createTaskGateQueries"],
+          [145, "participant.createNodeRunQueries"],
+          [146, "participant.createNodeOutputQueries"],
+          [150, "clock"],
+          [152, "clock"],
+          [156, "clock"],
+          [173, "clock"],
+          [189, "publish"],
+          [189, "lockB.exit"],
+          [191, "publish"]
         ],
-        "stepDetails": "729cc801e031fe2d0d6d2000",
-        "statementCount": 190,
-        "statements": "380fc5f31c1804891a88b9f7",
+        "stepDetails": "9d4da698a4629636d086399e",
+        "statementCount": 191,
+        "statements": "808377fbefcbc4d238da67cd",
         "rows": "48147813a9244a702d99a059",
         "committed": [
           [
@@ -2591,8 +2607,8 @@
           ]
         ],
         "logs": [
-          "188 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=2 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
-          "190 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=2 roundFullySealed=true dispatchedEntryCount=2 deferredEntryCount=0 rerunCount=1"
+          "189 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=2 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "191 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=2 roundFullySealed=true dispatchedEntryCount=2 deferredEntryCount=0 rerunCount=1"
         ]
       },
       {
@@ -2709,28 +2725,29 @@
           [0, "lockB.held"],
           [1, "participant.createTaskGateQueries"],
           [4, "participant.createNodeRunQueries"],
-          [7, "participant.createNodeRunQueries"],
-          [10, "participant.createNodeRunQueries"],
-          [10, "clock"],
-          [16, "participant.createRunSelectionReader"],
-          [17, "id"],
-          [17, "clock"],
-          [17, "clock"],
-          [18, "participant.createHumanGatePersistenceParticipantInTx"],
-          [19, "participant.createTaskGateQueries"],
-          [21, "participant.createNodeRunQueries"],
-          [22, "participant.createNodeOutputQueries"],
-          [26, "clock"],
-          [28, "clock"],
-          [32, "clock"],
-          [49, "clock"],
-          [53, "id"],
-          [65, "publish"],
-          [65, "lockB.exit"]
+          [5, "participant.createNodeRunQueries"],
+          [8, "participant.createNodeRunQueries"],
+          [11, "participant.createNodeRunQueries"],
+          [11, "clock"],
+          [17, "participant.createRunSelectionReader"],
+          [18, "id"],
+          [18, "clock"],
+          [18, "clock"],
+          [19, "participant.createHumanGatePersistenceParticipantInTx"],
+          [20, "participant.createTaskGateQueries"],
+          [22, "participant.createNodeRunQueries"],
+          [23, "participant.createNodeOutputQueries"],
+          [27, "clock"],
+          [29, "clock"],
+          [33, "clock"],
+          [50, "clock"],
+          [54, "id"],
+          [66, "publish"],
+          [66, "lockB.exit"]
         ],
-        "stepDetails": "b348069afad0c534a95b9d6b",
-        "statementCount": 65,
-        "statements": "16d7187953d4bf59031bd044",
+        "stepDetails": "df4dc204183229d972b8f350",
+        "statementCount": 66,
+        "statements": "b99a3bac00918408626c1a47",
         "rows": "bd09be973204c2a76f4bcf3b",
         "committed": [
           [
@@ -2744,8 +2761,8 @@
           ]
         ],
         "logs": [
-          "65 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=__system__ dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
-          "65 INFO  [clarify-auto-dispatch] auto-redispatched deferred task questions taskId=t_<ulid0> dispatchedEntryCount=1 stillDeferredCount=0 rerunCount=1"
+          "66 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=__system__ dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "66 INFO  [clarify-auto-dispatch] auto-redispatched deferred task questions taskId=t_<ulid0> dispatchedEntryCount=1 stillDeferredCount=0 rerunCount=1"
         ]
       },
       {
@@ -2758,14 +2775,15 @@
           [0, "lockB.held"],
           [1, "participant.createTaskGateQueries"],
           [4, "participant.createNodeRunQueries"],
-          [7, "participant.createNodeRunQueries"],
-          [10, "participant.createNodeRunQueries"],
-          [11, "participant.createNodeOutputQueries"],
-          [13, "lockB.exit"]
+          [5, "participant.createNodeRunQueries"],
+          [8, "participant.createNodeRunQueries"],
+          [11, "participant.createNodeRunQueries"],
+          [12, "participant.createNodeOutputQueries"],
+          [14, "lockB.exit"]
         ],
-        "stepDetails": "071a6ed34982c2c163435f59",
-        "statementCount": 13,
-        "statements": "509dcbe5417e4023dda73788",
+        "stepDetails": "c3e4f6a2179767b726a60e0d",
+        "statementCount": 14,
+        "statements": "43b39e811ceea16becd2e36f",
         "rows": "44136fa355b3678a1146ad16",
         "committed": [],
         "logs": []
@@ -3090,27 +3108,28 @@
           [124, "lockB.held"],
           [124, "participant.createTaskGateQueries"],
           [126, "participant.createNodeRunQueries"],
-          [129, "participant.createNodeRunQueries"],
-          [129, "clock"],
-          [135, "participant.createRunSelectionReader"],
-          [136, "id"],
-          [136, "clock"],
-          [136, "clock"],
-          [137, "participant.createHumanGatePersistenceParticipantInTx"],
-          [138, "participant.createTaskGateQueries"],
-          [140, "participant.createNodeRunQueries"],
-          [141, "participant.createNodeOutputQueries"],
-          [145, "clock"],
-          [147, "clock"],
-          [151, "clock"],
-          [168, "clock"],
-          [184, "publish"],
-          [184, "lockB.exit"],
-          [189, "publish"]
+          [127, "participant.createNodeRunQueries"],
+          [130, "participant.createNodeRunQueries"],
+          [130, "clock"],
+          [136, "participant.createRunSelectionReader"],
+          [137, "id"],
+          [137, "clock"],
+          [137, "clock"],
+          [138, "participant.createHumanGatePersistenceParticipantInTx"],
+          [139, "participant.createTaskGateQueries"],
+          [141, "participant.createNodeRunQueries"],
+          [142, "participant.createNodeOutputQueries"],
+          [146, "clock"],
+          [148, "clock"],
+          [152, "clock"],
+          [169, "clock"],
+          [185, "publish"],
+          [185, "lockB.exit"],
+          [190, "publish"]
         ],
-        "stepDetails": "05ccd598d6abe2d343e6a741",
-        "statementCount": 189,
-        "statements": "51ae9f2df2b19a0c7e580550",
+        "stepDetails": "7b156db2c29c3b448828d43e",
+        "statementCount": 190,
+        "statements": "3be0ff6ce2fa9097a758421e",
         "rows": "3446d53a724b2a85dee6149c",
         "committed": [
           [
@@ -3142,8 +3161,8 @@
           ]
         ],
         "logs": [
-          "184 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
-          "189 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=cross sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
+          "185 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "190 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=cross sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
         ]
       },
       {
@@ -3172,30 +3191,31 @@
           [129, "lockB.held"],
           [129, "participant.createTaskGateQueries"],
           [132, "participant.createNodeRunQueries"],
-          [136, "participant.createNodeRunQueries"],
-          [139, "participant.createNodeRunQueries"],
-          [140, "participant.createNodeOutputQueries"],
-          [142, "participant.createNodeRunQueries"],
-          [142, "clock"],
-          [148, "participant.createRunSelectionReader"],
-          [149, "id"],
-          [149, "clock"],
-          [149, "clock"],
-          [150, "participant.createHumanGatePersistenceParticipantInTx"],
-          [151, "participant.createTaskGateQueries"],
-          [153, "participant.createNodeRunQueries"],
-          [154, "participant.createNodeOutputQueries"],
-          [159, "clock"],
-          [161, "clock"],
-          [165, "clock"],
-          [182, "clock"],
-          [198, "publish"],
-          [198, "lockB.exit"],
-          [200, "publish"]
+          [133, "participant.createNodeRunQueries"],
+          [137, "participant.createNodeRunQueries"],
+          [140, "participant.createNodeRunQueries"],
+          [141, "participant.createNodeOutputQueries"],
+          [143, "participant.createNodeRunQueries"],
+          [143, "clock"],
+          [149, "participant.createRunSelectionReader"],
+          [150, "id"],
+          [150, "clock"],
+          [150, "clock"],
+          [151, "participant.createHumanGatePersistenceParticipantInTx"],
+          [152, "participant.createTaskGateQueries"],
+          [154, "participant.createNodeRunQueries"],
+          [155, "participant.createNodeOutputQueries"],
+          [160, "clock"],
+          [162, "clock"],
+          [166, "clock"],
+          [183, "clock"],
+          [199, "publish"],
+          [199, "lockB.exit"],
+          [201, "publish"]
         ],
-        "stepDetails": "96e0c5c4b85398b86ff49a3c",
-        "statementCount": 200,
-        "statements": "fcf7c4d3418905d0f5b7043f",
+        "stepDetails": "e9cb6f8dc27f170203f20dda",
+        "statementCount": 201,
+        "statements": "9821f94d8b3ce8be2c17ffde",
         "rows": "a06772bee811156e5bba26a1",
         "committed": [
           [
@@ -3227,8 +3247,8 @@
           ]
         ],
         "logs": [
-          "198 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
-          "200 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=cross sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
+          "199 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "201 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=cross sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
         ]
       },
       {
@@ -3257,12 +3277,13 @@
           [129, "lockB.held"],
           [129, "participant.createTaskGateQueries"],
           [132, "participant.createNodeRunQueries"],
-          [135, "lockB.exit"],
-          [136, "publish"]
+          [133, "participant.createNodeRunQueries"],
+          [136, "lockB.exit"],
+          [137, "publish"]
         ],
-        "stepDetails": "5d188905e9b3841408430721",
-        "statementCount": 136,
-        "statements": "f1851c30d95493f02a69587c",
+        "stepDetails": "3427d96a038ff3482347c895",
+        "statementCount": 137,
+        "statements": "434adc89a4846c2db014d596",
         "rows": "1ec4b10f52216286506487fd",
         "committed": [
           [
@@ -3285,8 +3306,8 @@
           ]
         ],
         "logs": [
-          "135 INFO  [clarify-auto-dispatch] designer auto-dispatch deferred (park 等齐 — siblings pending / in-flight) taskId=t_<ulid1> originNodeRunId=<ulid0> reason=task-question-designer-not-ready",
-          "136 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=cross sealedCount=1 roundFullySealed=true dispatchedEntryCount=0 deferredEntryCount=0 rerunCount=0"
+          "136 INFO  [clarify-auto-dispatch] designer auto-dispatch deferred (park 等齐 — siblings pending / in-flight) taskId=t_<ulid1> originNodeRunId=<ulid0> reason=task-question-designer-not-ready",
+          "137 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=cross sealedCount=1 roundFullySealed=true dispatchedEntryCount=0 deferredEntryCount=0 rerunCount=0"
         ]
       },
       {
@@ -3315,15 +3336,16 @@
           [129, "lockB.held"],
           [129, "participant.createTaskGateQueries"],
           [132, "participant.createNodeRunQueries"],
-          [136, "participant.createNodeRunQueries"],
-          [139, "participant.createNodeRunQueries"],
-          [140, "participant.createNodeOutputQueries"],
-          [142, "lockB.exit"],
-          [143, "publish"]
+          [133, "participant.createNodeRunQueries"],
+          [137, "participant.createNodeRunQueries"],
+          [140, "participant.createNodeRunQueries"],
+          [141, "participant.createNodeOutputQueries"],
+          [143, "lockB.exit"],
+          [144, "publish"]
         ],
-        "stepDetails": "417981ed33b7b3bfd366c898",
-        "statementCount": 143,
-        "statements": "159870ade0194e1a51ea40ac",
+        "stepDetails": "736687811a2f0bab9ca50548",
+        "statementCount": 144,
+        "statements": "59277d3effed870afaf64f93",
         "rows": "cb1ea0cc95315b7e178b366a",
         "committed": [
           [
@@ -3346,8 +3368,8 @@
           ]
         ],
         "logs": [
-          "142 INFO  [clarify-auto-dispatch] designer auto-dispatch deferred (park 等齐 — siblings pending / in-flight) taskId=t_<ulid1> originNodeRunId=<ulid0> reason=task-question-node-dispatch-in-flight",
-          "143 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=cross sealedCount=1 roundFullySealed=true dispatchedEntryCount=0 deferredEntryCount=0 rerunCount=0"
+          "143 INFO  [clarify-auto-dispatch] designer auto-dispatch deferred (park 等齐 — siblings pending / in-flight) taskId=t_<ulid1> originNodeRunId=<ulid0> reason=task-question-node-dispatch-in-flight",
+          "144 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=cross sealedCount=1 roundFullySealed=true dispatchedEntryCount=0 deferredEntryCount=0 rerunCount=0"
         ]
       }
     ],
@@ -3391,28 +3413,29 @@
           [139, "lockB.held"],
           [139, "participant.createTaskGateQueries"],
           [141, "participant.createNodeRunQueries"],
-          [144, "participant.createNodeRunQueries"],
-          [144, "clock"],
-          [150, "participant.createRunSelectionReader"],
-          [151, "id"],
-          [151, "clock"],
-          [151, "clock"],
-          [152, "participant.createHumanGatePersistenceParticipantInTx"],
-          [153, "participant.createTaskGateQueries"],
-          [155, "participant.createNodeRunQueries"],
-          [156, "participant.createNodeOutputQueries"],
-          [160, "clock"],
-          [162, "clock"],
-          [166, "clock"],
-          [186, "clock"],
-          [202, "publish"],
-          [202, "lockB.exit"],
-          [202, "lockA.exit"],
-          [204, "publish"]
+          [142, "participant.createNodeRunQueries"],
+          [145, "participant.createNodeRunQueries"],
+          [145, "clock"],
+          [151, "participant.createRunSelectionReader"],
+          [152, "id"],
+          [152, "clock"],
+          [152, "clock"],
+          [153, "participant.createHumanGatePersistenceParticipantInTx"],
+          [154, "participant.createTaskGateQueries"],
+          [156, "participant.createNodeRunQueries"],
+          [157, "participant.createNodeOutputQueries"],
+          [161, "clock"],
+          [163, "clock"],
+          [167, "clock"],
+          [187, "clock"],
+          [203, "publish"],
+          [203, "lockB.exit"],
+          [203, "lockA.exit"],
+          [205, "publish"]
         ],
-        "stepDetails": "68930204a1ebca0043009482",
-        "statementCount": 204,
-        "statements": "734130e8b04859e1e5eef74b",
+        "stepDetails": "bb344c87b2e1d98905a71df5",
+        "statementCount": 205,
+        "statements": "606d5a08b57dc97e4ecc1730",
         "rows": "48df49b6f34164d62c12c718",
         "committed": [
           [
@@ -3444,8 +3467,8 @@
           ]
         ],
         "logs": [
-          "202 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
-          "204 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
+          "203 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "205 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
         ]
       },
       {
@@ -3487,28 +3510,29 @@
           [139, "lockB.held"],
           [139, "participant.createTaskGateQueries"],
           [141, "participant.createNodeRunQueries"],
-          [144, "participant.createNodeRunQueries"],
-          [144, "clock"],
-          [150, "participant.createRunSelectionReader"],
-          [151, "id"],
-          [151, "clock"],
-          [151, "clock"],
-          [152, "participant.createHumanGatePersistenceParticipantInTx"],
-          [153, "participant.createTaskGateQueries"],
-          [155, "participant.createNodeRunQueries"],
-          [156, "participant.createNodeOutputQueries"],
-          [160, "clock"],
-          [162, "clock"],
-          [166, "clock"],
-          [186, "clock"],
-          [202, "publish"],
-          [202, "lockB.exit"],
-          [202, "lockA.exit"],
-          [204, "publish"]
+          [142, "participant.createNodeRunQueries"],
+          [145, "participant.createNodeRunQueries"],
+          [145, "clock"],
+          [151, "participant.createRunSelectionReader"],
+          [152, "id"],
+          [152, "clock"],
+          [152, "clock"],
+          [153, "participant.createHumanGatePersistenceParticipantInTx"],
+          [154, "participant.createTaskGateQueries"],
+          [156, "participant.createNodeRunQueries"],
+          [157, "participant.createNodeOutputQueries"],
+          [161, "clock"],
+          [163, "clock"],
+          [167, "clock"],
+          [187, "clock"],
+          [203, "publish"],
+          [203, "lockB.exit"],
+          [203, "lockA.exit"],
+          [205, "publish"]
         ],
-        "stepDetails": "68930204a1ebca0043009482",
-        "statementCount": 204,
-        "statements": "251c163d6b627e8d76d90dda",
+        "stepDetails": "bb344c87b2e1d98905a71df5",
+        "statementCount": 205,
+        "statements": "ce3f0d7cde2eba893370d025",
         "rows": "a3ccfd80d1ba83ab5ea10227",
         "committed": [
           [
@@ -3541,8 +3565,8 @@
         ],
         "logs": [
           "139 WARN  [clarify-auto-dispatch] autodispatch self rollback failed nodeRunId=<ulid7> error=\"scripted rollback failure\"",
-          "202 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
-          "204 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
+          "203 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "205 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
         ]
       },
       {
@@ -3583,28 +3607,29 @@
           [139, "lockB.held"],
           [139, "participant.createTaskGateQueries"],
           [141, "participant.createNodeRunQueries"],
-          [144, "participant.createNodeRunQueries"],
-          [144, "clock"],
-          [150, "participant.createRunSelectionReader"],
-          [151, "id"],
-          [151, "clock"],
-          [151, "clock"],
-          [152, "participant.createHumanGatePersistenceParticipantInTx"],
-          [153, "participant.createTaskGateQueries"],
-          [155, "participant.createNodeRunQueries"],
-          [156, "participant.createNodeOutputQueries"],
-          [160, "clock"],
-          [162, "clock"],
-          [166, "clock"],
-          [186, "clock"],
-          [202, "publish"],
-          [202, "lockB.exit"],
-          [202, "lockA.exit"],
-          [204, "publish"]
+          [142, "participant.createNodeRunQueries"],
+          [145, "participant.createNodeRunQueries"],
+          [145, "clock"],
+          [151, "participant.createRunSelectionReader"],
+          [152, "id"],
+          [152, "clock"],
+          [152, "clock"],
+          [153, "participant.createHumanGatePersistenceParticipantInTx"],
+          [154, "participant.createTaskGateQueries"],
+          [156, "participant.createNodeRunQueries"],
+          [157, "participant.createNodeOutputQueries"],
+          [161, "clock"],
+          [163, "clock"],
+          [167, "clock"],
+          [187, "clock"],
+          [203, "publish"],
+          [203, "lockB.exit"],
+          [203, "lockA.exit"],
+          [205, "publish"]
         ],
-        "stepDetails": "61b7a1ad29e6c78debfb70ef",
-        "statementCount": 204,
-        "statements": "2c9f9fdb17b20ffc8c356663",
+        "stepDetails": "a31932b94fa1126af6999ffa",
+        "statementCount": 205,
+        "statements": "99175451a9239b501942674f",
         "rows": "9d49d3850b289565fc28d375",
         "committed": [
           [
@@ -3636,8 +3661,8 @@
           ]
         ],
         "logs": [
-          "202 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
-          "204 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
+          "203 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "205 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
         ]
       },
       {
@@ -3871,27 +3896,28 @@
           [128, "lockB.held"],
           [128, "participant.createTaskGateQueries"],
           [130, "participant.createNodeRunQueries"],
-          [133, "participant.createNodeRunQueries"],
-          [133, "clock"],
-          [139, "participant.createRunSelectionReader"],
-          [140, "id"],
-          [140, "clock"],
-          [140, "clock"],
-          [141, "participant.createHumanGatePersistenceParticipantInTx"],
-          [142, "participant.createTaskGateQueries"],
-          [144, "participant.createNodeRunQueries"],
-          [145, "participant.createNodeOutputQueries"],
-          [149, "clock"],
-          [151, "clock"],
-          [155, "clock"],
-          [172, "clock"],
-          [188, "publish"],
-          [188, "lockB.exit"],
-          [190, "publish"]
+          [131, "participant.createNodeRunQueries"],
+          [134, "participant.createNodeRunQueries"],
+          [134, "clock"],
+          [140, "participant.createRunSelectionReader"],
+          [141, "id"],
+          [141, "clock"],
+          [141, "clock"],
+          [142, "participant.createHumanGatePersistenceParticipantInTx"],
+          [143, "participant.createTaskGateQueries"],
+          [145, "participant.createNodeRunQueries"],
+          [146, "participant.createNodeOutputQueries"],
+          [150, "clock"],
+          [152, "clock"],
+          [156, "clock"],
+          [173, "clock"],
+          [189, "publish"],
+          [189, "lockB.exit"],
+          [191, "publish"]
         ],
-        "stepDetails": "729cc801e031fe2d0d6d2000",
-        "statementCount": 190,
-        "statements": "f16fef3247889ffa771462ae",
+        "stepDetails": "9d4da698a4629636d086399e",
+        "statementCount": 191,
+        "statements": "8a87b2aae239b315c93b1809",
         "rows": "1199becb3e7e22b764574adf",
         "committed": [
           [
@@ -3923,8 +3949,8 @@
           ]
         ],
         "logs": [
-          "188 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=2 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
-          "190 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=2 roundFullySealed=true dispatchedEntryCount=2 deferredEntryCount=0 rerunCount=1"
+          "189 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=2 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "191 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=2 roundFullySealed=true dispatchedEntryCount=2 deferredEntryCount=0 rerunCount=1"
         ]
       },
       {
@@ -4015,14 +4041,15 @@
           [124, "lockB.held"],
           [124, "participant.createTaskGateQueries"],
           [126, "participant.createNodeRunQueries"],
-          [129, "participant.createNodeRunQueries"],
-          [130, "participant.createNodeOutputQueries"],
-          [132, "lockB.exit"],
-          [133, "publish"]
+          [127, "participant.createNodeRunQueries"],
+          [130, "participant.createNodeRunQueries"],
+          [131, "participant.createNodeOutputQueries"],
+          [133, "lockB.exit"],
+          [134, "publish"]
         ],
-        "stepDetails": "2ea27839a747ccc0ae4ec181",
-        "statementCount": 133,
-        "statements": "6e7616b68287d59b72efef4b",
+        "stepDetails": "e8afd2857d0d6edabf55398b",
+        "statementCount": 134,
+        "statements": "0aded4160d0c9ba5394bbe78",
         "rows": "e88e9a13b678f749302b82e7",
         "committed": [
           [
@@ -4045,8 +4072,8 @@
           ]
         ],
         "logs": [
-          "132 WARN  [clarify-auto-dispatch] autodispatch deferred to manual board dispatch (recoverable post-seal conflict) taskId=t_<ulid1> originNodeRunId=<ulid0> reason=task-question-node-dispatch-in-flight",
-          "133 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=1 roundFullySealed=true dispatchedEntryCount=0 deferredEntryCount=0 rerunCount=0 dispatchDeferredReason=task-question-node-dispatch-in-flight"
+          "133 WARN  [clarify-auto-dispatch] autodispatch deferred to manual board dispatch (recoverable post-seal conflict) taskId=t_<ulid1> originNodeRunId=<ulid0> reason=task-question-node-dispatch-in-flight",
+          "134 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=1 roundFullySealed=true dispatchedEntryCount=0 deferredEntryCount=0 rerunCount=0 dispatchDeferredReason=task-question-node-dispatch-in-flight"
         ]
       }
     ],
@@ -4090,30 +4117,31 @@
           [140, "lockB.held"],
           [140, "participant.createTaskGateQueries"],
           [142, "participant.createNodeRunQueries"],
-          [145, "participant.createNodeRunQueries"],
-          [146, "participant.createNodeOutputQueries"],
-          [148, "participant.createNodeRunQueries"],
-          [148, "clock"],
-          [154, "participant.createRunSelectionReader"],
-          [155, "id"],
-          [155, "clock"],
-          [155, "clock"],
-          [156, "participant.createHumanGatePersistenceParticipantInTx"],
-          [157, "participant.createTaskGateQueries"],
-          [159, "participant.createNodeRunQueries"],
-          [160, "participant.createNodeOutputQueries"],
-          [165, "clock"],
-          [167, "clock"],
-          [171, "clock"],
-          [191, "clock"],
-          [207, "publish"],
-          [207, "lockB.exit"],
-          [207, "lockA.exit"],
-          [209, "publish"]
+          [143, "participant.createNodeRunQueries"],
+          [146, "participant.createNodeRunQueries"],
+          [147, "participant.createNodeOutputQueries"],
+          [149, "participant.createNodeRunQueries"],
+          [149, "clock"],
+          [155, "participant.createRunSelectionReader"],
+          [156, "id"],
+          [156, "clock"],
+          [156, "clock"],
+          [157, "participant.createHumanGatePersistenceParticipantInTx"],
+          [158, "participant.createTaskGateQueries"],
+          [160, "participant.createNodeRunQueries"],
+          [161, "participant.createNodeOutputQueries"],
+          [166, "clock"],
+          [168, "clock"],
+          [172, "clock"],
+          [192, "clock"],
+          [208, "publish"],
+          [208, "lockB.exit"],
+          [208, "lockA.exit"],
+          [210, "publish"]
         ],
-        "stepDetails": "2535b284e6d3a7a505b0e9be",
-        "statementCount": 209,
-        "statements": "d19d343321f26c8584724d65",
+        "stepDetails": "3567f54a8aafddb20947ec9b",
+        "statementCount": 210,
+        "statements": "6650436d47d148af8a66861a",
         "rows": "cbb509a53dd4841cde554247",
         "committed": [
           [
@@ -4145,8 +4173,8 @@
           ]
         ],
         "logs": [
-          "207 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
-          "209 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
+          "208 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "210 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
         ]
       },
       {
@@ -4244,27 +4272,28 @@
           [128, "lockB.held"],
           [128, "participant.createTaskGateQueries"],
           [130, "participant.createNodeRunQueries"],
-          [133, "participant.createNodeRunQueries"],
-          [133, "clock"],
-          [139, "participant.createRunSelectionReader"],
-          [140, "id"],
-          [140, "clock"],
-          [140, "clock"],
-          [141, "participant.createHumanGatePersistenceParticipantInTx"],
-          [142, "participant.createTaskGateQueries"],
-          [144, "participant.createNodeRunQueries"],
-          [145, "participant.createNodeOutputQueries"],
-          [149, "clock"],
-          [151, "clock"],
-          [155, "clock"],
-          [172, "clock"],
-          [188, "publish"],
-          [188, "lockB.exit"],
-          [190, "publish"]
+          [131, "participant.createNodeRunQueries"],
+          [134, "participant.createNodeRunQueries"],
+          [134, "clock"],
+          [140, "participant.createRunSelectionReader"],
+          [141, "id"],
+          [141, "clock"],
+          [141, "clock"],
+          [142, "participant.createHumanGatePersistenceParticipantInTx"],
+          [143, "participant.createTaskGateQueries"],
+          [145, "participant.createNodeRunQueries"],
+          [146, "participant.createNodeOutputQueries"],
+          [150, "clock"],
+          [152, "clock"],
+          [156, "clock"],
+          [173, "clock"],
+          [189, "publish"],
+          [189, "lockB.exit"],
+          [191, "publish"]
         ],
-        "stepDetails": "729cc801e031fe2d0d6d2000",
-        "statementCount": 190,
-        "statements": "0cf1757faa0624241f0e4910",
+        "stepDetails": "9d4da698a4629636d086399e",
+        "statementCount": 191,
+        "statements": "82358e3585f623b5df1fd591",
         "rows": "24db2bfe46b37991fbdf1e05",
         "committed": [
           [
@@ -4296,8 +4325,8 @@
           ]
         ],
         "logs": [
-          "188 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=2 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
-          "190 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=2 roundFullySealed=true dispatchedEntryCount=2 deferredEntryCount=0 rerunCount=1"
+          "189 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=2 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "191 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=2 roundFullySealed=true dispatchedEntryCount=2 deferredEntryCount=0 rerunCount=1"
         ]
       },
       {
@@ -4339,28 +4368,29 @@
           [139, "lockB.held"],
           [139, "participant.createTaskGateQueries"],
           [141, "participant.createNodeRunQueries"],
-          [144, "participant.createNodeRunQueries"],
-          [144, "clock"],
-          [150, "participant.createRunSelectionReader"],
-          [151, "id"],
-          [151, "clock"],
-          [151, "clock"],
-          [152, "participant.createHumanGatePersistenceParticipantInTx"],
-          [153, "participant.createTaskGateQueries"],
-          [155, "participant.createNodeRunQueries"],
-          [156, "participant.createNodeOutputQueries"],
-          [160, "clock"],
-          [162, "clock"],
-          [166, "clock"],
-          [186, "clock"],
-          [202, "publish"],
-          [202, "lockB.exit"],
-          [202, "lockA.exit"],
-          [204, "publish"]
+          [142, "participant.createNodeRunQueries"],
+          [145, "participant.createNodeRunQueries"],
+          [145, "clock"],
+          [151, "participant.createRunSelectionReader"],
+          [152, "id"],
+          [152, "clock"],
+          [152, "clock"],
+          [153, "participant.createHumanGatePersistenceParticipantInTx"],
+          [154, "participant.createTaskGateQueries"],
+          [156, "participant.createNodeRunQueries"],
+          [157, "participant.createNodeOutputQueries"],
+          [161, "clock"],
+          [163, "clock"],
+          [167, "clock"],
+          [187, "clock"],
+          [203, "publish"],
+          [203, "lockB.exit"],
+          [203, "lockA.exit"],
+          [205, "publish"]
         ],
-        "stepDetails": "68930204a1ebca0043009482",
-        "statementCount": 204,
-        "statements": "251c163d6b627e8d76d90dda",
+        "stepDetails": "bb344c87b2e1d98905a71df5",
+        "statementCount": 205,
+        "statements": "ce3f0d7cde2eba893370d025",
         "rows": "a3ccfd80d1ba83ab5ea10227",
         "committed": [
           [
@@ -4392,8 +4422,8 @@
           ]
         ],
         "logs": [
-          "202 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
-          "204 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
+          "203 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid1> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "205 INFO  [clarify-auto-dispatch] clarify round auto-dispatched (quick channel, deferred) taskId=t_<ulid1> originNodeRunId=<ulid0> kind=self sealedCount=1 roundFullySealed=true dispatchedEntryCount=1 deferredEntryCount=0 rerunCount=1"
         ]
       }
     ]

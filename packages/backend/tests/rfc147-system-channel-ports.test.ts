@@ -198,11 +198,17 @@ describe('RFC-147 ratchet — 六处私有拷贝消亡防回潮', () => {
 
   test('taskQuestionDispatch 第四变体删除，改共享谓词', () => {
     // RFC-689: the upstream frontier (the channel-edge skip) moved to the question dispatch's domain rules.
-    const implementation = read(
-      'packages/backend/src/modules/collaboration/domain/questionDispatchPlan.ts',
-    )
-    expect(implementation).not.toMatch(/function isChannelEdge\(/)
-    expect(implementation).toContain('isClarifyChannelEdge')
+    // RFC-751: they follow no edges any more. Who runs again behind whom is what Task Execution says
+    // (`domain/runsAgain.ts`), which reads the graph through the skip above (`domain/wrapperGraph.ts`).
+    for (const file of [
+      'domain/questionDispatchPlan.ts',
+      'application/questions/questionDispatch.ts',
+      'application/questions/rerunReach.ts',
+    ]) {
+      const implementation = read(`packages/backend/src/modules/collaboration/${file}`)
+      expect(implementation).not.toMatch(/function isChannelEdge\(/)
+      expect(implementation).not.toMatch(/\.edges\b/)
+    }
   })
 
   test('五端口字面量比较式全仓禁绝（常量/端口表是唯一之家）——设计门 high 采纳', () => {

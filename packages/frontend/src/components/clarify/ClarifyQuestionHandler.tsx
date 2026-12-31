@@ -15,6 +15,7 @@ import type { WorkflowDefinition } from '@agent-workflow/shared'
 import { api } from '@/api/client'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { Select } from '@/components/Select'
+import { QuestionDispatchHint } from '@/components/tasks/QuestionDispatchHint'
 import type { TaskQuestionEntry } from '@/components/tasks/TaskQuestionList'
 import {
   agentNodeOptionsFromSnapshot,
@@ -83,6 +84,7 @@ export function ClarifyQuestionHandler({
   const currentTarget = designer?.effectiveTargetNodeId ?? asker.effectiveTargetNodeId
 
   const snapshot = task.data?.workflowSnapshot
+  const nodeName = (nodeId: string) => resolveNodeNameFromSnapshot(snapshot, nodeId, t)
   const handlers = questionHandlerOptions(agentNodeOptionsFromSnapshot(snapshot, t), [
     asker.sourceNodeId,
     currentTarget,
@@ -108,14 +110,24 @@ export function ClarifyQuestionHandler({
         ) : (
           <span>
             {currentTarget !== null
-              ? (resolveNodeNameFromSnapshot(snapshot, currentTarget, t) ?? currentTarget)
+              ? (nodeName(currentTarget) ?? currentTarget)
               : t('taskQuestions.noTarget')}
           </span>
         )}
       </div>
-      {/* The picker goes back to the node that still has the question: say why. */}
+      {/* Of the entry that has the question now, not of the asker's, on which the choice is made. */}
+      <QuestionDispatchHint
+        effects={designer ?? asker}
+        workflowSnapshot={snapshot}
+        testid={`clarify-handler-hint-${questionId}`}
+      />
+      {/* The picker goes back to the node that still has the question. So the refusal names the one it is about. */}
       {reassign.error !== null && (
-        <ErrorBanner error={reassign.error} testid={`clarify-handler-error-${questionId}`} />
+        <ErrorBanner
+          error={reassign.error}
+          nodeName={nodeName}
+          testid={`clarify-handler-error-${questionId}`}
+        />
       )}
     </>
   )

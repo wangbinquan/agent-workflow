@@ -114,7 +114,11 @@ export function QuestionAuthorForm({
       }
     >
       {create.error !== null && create.error !== undefined && (
-        <ErrorBanner error={create.error} testid="question-author-error" />
+        <ErrorBanner
+          error={create.error}
+          nodeName={(nodeId) => nodeOptions.find(({ id }) => id === nodeId)?.label ?? null}
+          testid="question-author-error"
+        />
       )}
       <Field label={t('taskQuestions.author.titleLabel')} required>
         <TextInput

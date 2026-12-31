@@ -1,4 +1,5 @@
 import { nodeOutputSlot } from '../domain/runSelection/nodeOutputSlot'
+import { isTakenUpAfterFailure } from '../domain/wrapperBody'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { eq } from 'drizzle-orm'
@@ -6,7 +7,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { WrapperRunPersistence } from '../application/ports/wrapperRunPersistence'
 import { createRunSelectionReader } from './runSelection/table/reader'
 import { fenceTaskWrite, withTaskExecutionWrite } from './ownedTaskExecution'
-import { readNodeRunSnapshotRows } from './nodeRunSnapshot'
+import { consumedRunsJson, readNodeRunSnapshotRows } from './nodeRunSnapshot'
 import { lockNodeRunTaskRootInTx, writeNodeRunTablesInTx } from './nodeRunWriteProtocol'
 import { clearReuseDisabledProgress } from './wrapperRunPersistenceShared'
 
@@ -21,23 +22,20 @@ export class DrizzleWrapperRunPersistence implements WrapperRunPersistence {
       nodeId: input.nodeId,
       frame: { containerRunId: input.containerRunId, iteration: input.iteration },
     })
-    if (selected === null || !selected.resumable) return null
+    const failed = selected?.status === 'failed'
+    if (selected === null || !(selected.resumable || failed)) return null
     const rows = await readNodeRunSnapshotRows(this.db, selected.id)
     if (!rows) return null
+    const wrapperProgressJson = rows.runtime?.wrapperProgressJson ?? null
+    if (failed && !isTakenUpAfterFailure({ ...selected, wrapperProgressJson })) return null
     return {
       id: rows.run.id,
       status: rows.run.status,
       previous: {
         id: rows.run.id,
         status: rows.run.status,
-        wrapperProgressJson: rows.runtime?.wrapperProgressJson ?? null,
-        consumedUpstreamRunsJson: rows.run.inputsRecorded
-          ? JSON.stringify(
-              Object.fromEntries(
-                rows.inputs.map((edge) => [edge.producerNodeId, edge.producerRunId]),
-              ),
-            )
-          : null,
+        wrapperProgressJson,
+        consumedUpstreamRunsJson: consumedRunsJson(rows.run.inputsRecorded, rows.inputs),
         mergeState: rows.runtime?.mergeState ?? null,
         checkpoints: rows.checkpoints,
         hasIsolationBase: rows.checkpoints.some(

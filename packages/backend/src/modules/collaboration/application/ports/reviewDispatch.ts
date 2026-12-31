@@ -32,6 +32,18 @@ import type { CollaborationCommandContext } from '../../public/types'
 import type { HumanGateParkPort } from './humanGatePark'
 import type { TaskReviewMutationLock } from './taskReviewMutationLock'
 
+/**
+ * Where a review is asked: in one body of the wrapper around it, in one round of that body. A wrapper that starts anew
+ * begins a new body, and what was decided in the one before says nothing about the documents of this one.
+ */
+export type ReviewPlace = Readonly<{
+  taskId: string
+  nodeId: string
+  /** The run of the wrapper around the review; null = outside every wrapper. */
+  containerRunId: string | null
+  iteration: number
+}>
+
 /** The dispatch's reads on the root handle: each member is one HEAD statement or call, handed back as is. */
 export interface ReviewDispatchReads {
   /** The task's gate context (task-execution's task-gate read; empty when the task is gone). */
@@ -40,10 +52,8 @@ export interface ReviewDispatchReads {
   run(nodeRunId: string): ReturnType<TaskNodeRunReads['read']>
   /** The upstream run's output port (task-execution's node-output read; null when it is not there). */
   sourcePort(sourceRunId: string, portName: string): ReturnType<TaskNodeOutputReads['readPort']>
-  /** The review node's runs at the iteration (task-execution's node-run read; no `ORDER BY` given). */
-  reviewRuns(
-    input: Readonly<{ taskId: string; nodeId: string; iteration: number }>,
-  ): ReturnType<TaskNodeRunReads['list']>
+  /** The review node's runs in its place (task-execution's node-run read; no `ORDER BY` given). */
+  reviewRuns(input: ReviewPlace): ReturnType<TaskNodeRunReads['list']>
   /** The upstream runs a review run recorded consuming (task-execution's run selection). */
   consumed(nodeRunId: string): ReturnType<TaskRunSelectionReads['consumed']>
   /** The run's documents on the source port, any decision (no `ORDER BY`). */
@@ -51,10 +61,8 @@ export interface ReviewDispatchReads {
     reviewNodeRunId: string,
     sourcePortName: string,
   ): PromiseLike<readonly ReviewDocumentRow[]>
-  /** The review node's run ids at the iteration (task-execution's node-run field read), for the prior round. */
-  priorRunIds(
-    input: Readonly<{ taskId: string; nodeId: string; iteration: number }>,
-  ): Promise<readonly Readonly<{ id: string }>[]>
+  /** The ids of the same runs (task-execution's node-run field read), for the prior round. */
+  priorRunIds(input: ReviewPlace): Promise<readonly Readonly<{ id: string }>[]>
   /** The review node's documents on those runs (no `ORDER BY`). */
   priorRoundDocuments(
     reviewNodeId: string,

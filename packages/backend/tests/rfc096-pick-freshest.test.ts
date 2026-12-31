@@ -243,6 +243,16 @@ describe('RFC-096 buildFreshestSettledPerNode — post-migration smoke', () => {
     expect(m.get('a')?.id).toBe(a2.id)
     expect(m.get('b')?.id).toBe(b2.id)
   })
+
+  test('a skipped run counts too: what was read from the node before its branch was closed is out of date', async () => {
+    const ran = fullRow('a')
+    const closed = fullRow('a', { status: 'skipped' })
+    const m = await buildFreshestSettledPerNode([ran, closed], new Set(['a']), {
+      containerRunId: null,
+      iteration: 0,
+    })
+    expect(m.get('a')?.id).toBe(closed.id)
+  })
 })
 
 describe('RFC-096 scheduler compatibility re-export', () => {

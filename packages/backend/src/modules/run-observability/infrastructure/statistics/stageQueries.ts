@@ -340,6 +340,7 @@ export async function queryStageTotals(db: PersistenceDb, query: StageQuery): Pr
       FROM ${facts('wrapper')} w
         LEFT JOIN ${loopSettings} ls ON ls.stage_key = w.k_stage
       WHERE ${statusOf('w')} IN ('succeeded', 'failed', 'canceled')
+        AND COALESCE(w.b_void, FALSE) = FALSE
       GROUP BY w.k_stage`)
         : emptyRows(),
     () =>

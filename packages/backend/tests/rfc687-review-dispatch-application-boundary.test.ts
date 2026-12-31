@@ -68,6 +68,7 @@ const MOVED: Readonly<Record<string, readonly string[]>> = {
     'loadUpstreamPortKind',
   ],
   [PORT]: [
+    'ReviewPlace',
     'ReviewDispatchReads',
     'ReviewDocumentVersionInsert',
     'ReviewDispatchStore',

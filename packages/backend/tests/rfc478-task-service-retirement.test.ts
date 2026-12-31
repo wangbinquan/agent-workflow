@@ -97,6 +97,7 @@ describe('RFC-478 —— 按内容分层', () => {
           'notSyncableWorkflowPreview',
           'parseSnapshotDefinition',
           'workflowSyncGateReason',
+          'wrappersInTheMiddle',
         ],
       ],
       [

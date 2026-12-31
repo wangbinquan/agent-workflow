@@ -22,6 +22,17 @@ export interface NodeRunSnapshotRows {
   readonly inputs: readonly { readonly producerNodeId: string; readonly producerRunId: string }[]
 }
 
+/** What a run has read, by node: the run that it found there. Null when nobody has written it down. */
+export const consumedRunsJson = (
+  isRecorded: boolean,
+  inputs: NodeRunSnapshotRows['inputs'],
+): string | null =>
+  isRecorded
+    ? JSON.stringify(
+        Object.fromEntries(inputs.map((edge) => [edge.producerNodeId, edge.producerRunId])),
+      )
+    : null
+
 export async function readNodeRunSnapshotRows(
   db: PersistenceDb,
   nodeRunId: string,
@@ -174,11 +185,7 @@ export function projectNodeRunHistoryFacts(
     checkpointInheritance: rows.checkpoints.flatMap(({ mountPath, preSnapshot }) =>
       preSnapshot === undefined ? [] : [{ mountPath, preSnapshot }],
     ),
-    consumedUpstreamRunsJson: row.inputsRecorded
-      ? JSON.stringify(
-          Object.fromEntries(rows.inputs.map((edge) => [edge.producerNodeId, edge.producerRunId])),
-        )
-      : null,
+    consumedUpstreamRunsJson: consumedRunsJson(row.inputsRecorded, rows.inputs),
   }
 }
 

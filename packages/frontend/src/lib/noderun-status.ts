@@ -16,7 +16,7 @@
 // this module no longer parses them, so review.ts wording changes can never
 // silently break the frontend classification again.
 
-import type { NodeRun, NodeRunStatus } from '@agent-workflow/shared'
+import { WRAPPER_STARTED_ANEW, type NodeRun, type NodeRunStatus } from '@agent-workflow/shared'
 import type { StatusChipKind } from '@/components/StatusChip'
 
 export type CanceledKind = 'manual' | 'superseded' | 'rollback'
@@ -45,6 +45,14 @@ export function classifyCanceled(run: NodeRun): CanceledKind {
 export function supersededDecision(run: NodeRun): 'iterated' | 'rejected' | null {
   if (run.status !== 'canceled') return null
   return run.supersededByReview ?? null
+}
+
+/**
+ * The i18n key for the message of a run when that is a code which the server writes on runs that it closes itself
+ * (RFC-751); null for every other message: that is a text already, or `describeTaskFailure` explains it.
+ */
+export function closedBecauseKey(run: NodeRun): 'noderunStatus.wrapperStartedOver' | null {
+  return run.errorMessage === WRAPPER_STARTED_ANEW ? 'noderunStatus.wrapperStartedOver' : null
 }
 
 /**

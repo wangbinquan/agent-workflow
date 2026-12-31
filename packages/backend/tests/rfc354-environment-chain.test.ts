@@ -180,6 +180,7 @@ describe('buildFreshestSettledPerNode — one frame is one generation row and on
       shardKey: null,
       consumedUpstreamRunsJson: null,
       supersededByReview: null,
+      rerunCause: null,
       wrapperProgressJson: null,
       ...frame,
     })

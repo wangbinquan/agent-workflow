@@ -62,6 +62,8 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { chunkedAll, SQL_IN_CHUNK } from '@/platform/persistence/sqlChunk'
 import { callHumanWaitMs, decodeCallHumanWait } from '../domain/resourceLimitUsage'
+import { runsByPlace } from '../domain/runsByPlace'
+import { WRAPPER_GOES_ON, wrapperBodyRunId, type RunWithCause } from '../domain/wrapperBody'
 import type { TaskWorkgroupLaunchConfig } from '@agent-workflow/shared'
 import { createNodeRunQueries } from './nodeRunQueries'
 import {
@@ -267,6 +269,40 @@ function inMintOrder<T extends { readonly taskId: string; readonly seq: number }
   return rows.sort((a, b) => (a.taskId < b.taskId ? -1 : a.taskId > b.taskId ? 1 : a.seq - b.seq))
 }
 
+/** A run with which a wrapper went on after it had finished, and the run that had started the body. */
+interface Takeover {
+  readonly bodyRunId: string
+  readonly runId: string
+  readonly seq: number
+}
+
+/**
+ * The takeovers among the runs of wrappers, the newest first. The body stays in the frame of the run that had started
+ * it, so the frame alone does not tell who drove a run in it: from each of these on it is that one, up to the next.
+ */
+function takeoversOf(
+  runs: readonly (RunWithCause & { readonly taskId: string })[],
+): readonly Takeover[] {
+  const goOn = runs.filter(({ rerunCause }) => rerunCause === WRAPPER_GOES_ON)
+  // Task by task: two tasks of one workflow have their wrappers at the same places.
+  return [...new Set(goOn.map(({ taskId }) => taskId))]
+    .flatMap((taskId) => {
+      const places = runsByPlace(runs.filter((run) => run.taskId === taskId))
+      return goOn
+        .filter((run) => run.taskId === taskId)
+        .map((run) => ({
+          bodyRunId: wrapperBodyRunId(run, places),
+          runId: run.id,
+          seq: run.seq,
+        }))
+    })
+    .sort((left, right) => right.seq - left.seq)
+}
+
+/** The wrapper run that drove what was minted in this frame at this point. */
+const driverOf = (takeovers: readonly Takeover[], frame: string | null, seq: number) =>
+  takeovers.find((takeover) => takeover.bodyRunId === frame && takeover.seq < seq)?.runId ?? frame
+
 /** Same reading as the engine's own: schema first, then the upgrade to the current version. */
 function decodeDefinition(snapshot: string | undefined): WorkflowDefinition | null {
   if (snapshot === undefined || snapshot.length === 0) return null
@@ -339,6 +375,29 @@ export function createProcessTaskFacts(
         (waits.get(row.taskId) ?? 0) + callHumanWaitMs(decodeCallHumanWait(row.ledger), now),
       )
     return waits
+  }
+
+  /** The takeovers in these tasks; most lists have none. */
+  async function takeoversIn(ids: readonly string[]): Promise<readonly Takeover[]> {
+    const { nodeRuns } = tablesOf(db)
+    const withOne = db
+      .select({ taskId: nodeRuns.taskId })
+      .from(nodeRuns)
+      .where(and(inArray(nodeRuns.taskId, ids), eq(nodeRuns.rerunCause, WRAPPER_GOES_ON)))
+    const rows = await db
+      .select({
+        id: nodeRuns.id,
+        taskId: nodeRuns.taskId,
+        nodeId: nodeRuns.nodeId,
+        containerRunId: nodeRuns.containerRunId,
+        parentNodeRunId: nodeRuns.historicalParentId,
+        iteration: nodeRuns.iteration,
+        rerunCause: nodeRuns.rerunCause,
+        seq: nodeRuns.seq,
+      })
+      .from(nodeRuns)
+      .where(and(inArray(nodeRuns.taskId, withOne), eq(nodeRuns.role, 'container')))
+    return takeoversOf(rows.map((row) => ({ ...row, seq: Number(row.seq) })))
   }
 
   /** Unit rows of the tasks read; the queries already keep to the unit kinds. */
@@ -678,12 +737,23 @@ export function createProcessTaskFacts(
       const ids = processFactIds(taskIds)
       if (!ids.length) return []
       const { nodeRuns } = tablesOf(db)
+      const takeovers = await takeoversIn(ids)
+      const drivenBy =
+        takeovers.length === 0
+          ? nodeRuns.containerRunId
+          : sql<string | null>`case ${sql.join(
+              takeovers.map(
+                ({ bodyRunId, runId, seq }) =>
+                  sql`when ${nodeRuns.containerRunId} = ${bodyRunId} and ${nodeRuns.seq} > ${seq} then ${runId}`,
+              ),
+              sql` `,
+            )} else ${nodeRuns.containerRunId} end`.as('driven_by')
       const rows = await db
         .select({
           taskId: nodeRuns.taskId,
           nodeId: nodeRuns.nodeId,
           rerunCause: nodeRuns.rerunCause,
-          containerRunId: nodeRuns.containerRunId,
+          containerRunId: drivenBy,
           wgRound: nodeRuns.wgRound,
           runs: count(),
           endedRuns: tally(
@@ -701,13 +771,7 @@ export function createProcessTaskFacts(
         })
         .from(nodeRuns)
         .where(and(inArray(nodeRuns.taskId, ids), leafRun(db)))
-        .groupBy(
-          nodeRuns.taskId,
-          nodeRuns.nodeId,
-          nodeRuns.rerunCause,
-          nodeRuns.containerRunId,
-          nodeRuns.wgRound,
-        )
+        .groupBy(nodeRuns.taskId, nodeRuns.nodeId, nodeRuns.rerunCause, drivenBy, nodeRuns.wgRound)
       return rows.map(
         (row): ProcessExecutionRow => ({
           ...row,
@@ -724,10 +788,11 @@ export function createProcessTaskFacts(
       const invocations = await db
         .select({
           taskId: nodeRuns.taskId,
-          runId: nodeRuns.id,
+          id: nodeRuns.id,
           nodeId: nodeRuns.nodeId,
           rerunCause: nodeRuns.rerunCause,
           containerRunId: nodeRuns.containerRunId,
+          parentNodeRunId: nodeRuns.historicalParentId,
           iteration: nodeRuns.iteration,
           seq: nodeRuns.seq,
           status: nodeRuns.status,
@@ -750,16 +815,24 @@ export function createProcessTaskFacts(
             .groupBy(nodeRuns.containerRunId)
         : []
       const insideOf = new Map(inner.map((row) => [row.containerRunId, row]))
+      const runs = invocations.map((row) => ({ ...row, seq: Number(row.seq) }))
+      const takeovers = takeoversOf(runs)
+      const bodyOf = new Map(takeovers.map(({ runId, bodyRunId }) => [runId, bodyRunId]))
       return inMintOrder(
-        invocations.map((row): ProcessWrapperRow => {
-          const inside = insideOf.get(row.runId)
+        runs.map(({ id: runId, parentNodeRunId: _, ...row }): ProcessWrapperRow => {
+          const bodyRunId = bodyOf.get(runId) ?? runId
+          const inside = insideOf.get(bodyRunId)
           const lastIteration = inside?.lastIteration ?? null
           return {
             ...row,
+            runId,
+            containerRunId: driverOf(takeovers, row.containerRunId, row.seq),
             iteration: Number(row.iteration),
-            seq: Number(row.seq),
             startedAt: row.startedAt === null ? null : Number(row.startedAt),
             finishedAt: row.finishedAt === null ? null : Number(row.finishedAt),
+            wentOnLater: takeovers.some(
+              (takeover) => takeover.bodyRunId === bodyRunId && takeover.seq > row.seq,
+            ),
             rounds: lastIteration === null ? 0 : Number(lastIteration) + 1,
             shards: Number(inside?.shards ?? 0),
           }
@@ -800,16 +873,21 @@ export function createProcessTaskFacts(
             leafRun(db),
           ),
         )
+      const takeovers = rows.some((row) => row.containerRunId !== null)
+        ? await takeoversIn(ids)
+        : []
       return inMintOrder(
-        rows.map(
-          (row): ProcessNodeRunRow => ({
+        rows.map((row): ProcessNodeRunRow => {
+          const seq = Number(row.seq)
+          return {
             ...row,
+            containerRunId: driverOf(takeovers, row.containerRunId, seq),
             wgRound: row.wgRound === null ? null : Number(row.wgRound),
             startedAt: row.startedAt === null ? null : Number(row.startedAt),
             finishedAt: row.finishedAt === null ? null : Number(row.finishedAt),
-            seq: Number(row.seq),
-          }),
-        ),
+            seq,
+          }
+        }),
       )
     },
 

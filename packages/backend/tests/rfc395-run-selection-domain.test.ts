@@ -131,6 +131,7 @@ describe('RFC-395 II-a A3 stored role facts', () => {
   test('wrapper proof is cause, progress or container reference; parent alone proves nothing', () => {
     for (const facts of [
       { nodeId: 'wrapper', rerunCause: 'wrapper-init' },
+      { nodeId: 'wrapper', rerunCause: 'wrapper-goes-on' },
       { nodeId: 'wrapper', rerunCause: 'retry-node', wrapperProgressJson: '{}' },
       { nodeId: 'wrapper', hasContainerChildren: true },
     ])
@@ -141,6 +142,7 @@ describe('RFC-395 II-a A3 stored role facts', () => {
   test('every non-synthetic cause keeps ordinary graph nodes as attempts', () => {
     const special = new Set([
       'wrapper-init',
+      'wrapper-goes-on',
       'commit-push',
       'commit-push-session',
       'merge-resolve',

@@ -1568,7 +1568,9 @@ export async function gitDiffSnapshot(worktreePath: string, fromCommit: string):
  * as a shardSource directly.
  *
  * Implementation:
- *   - `git diff --name-only <fromCommit>` for tracked changes
+ *   - `git diff --name-only --no-renames <fromCommit>` for tracked changes. A renamed file counts with both names: whether
+ *     git takes a deleted and a new file for one that was renamed depends on their content and on the user's settings,
+ *     and the lists of several stretches of work are compared path by path.
  *   - `git ls-files --others --exclude-standard` for untracked paths
  *   - `core.quotepath=false` so non-ASCII paths survive unescaped (mirrors
  *     gitDiffSnapshot).
@@ -1581,6 +1583,7 @@ export async function gitChangedFiles(worktreePath: string, fromCommit: string):
     'core.quotepath=false',
     'diff',
     '--name-only',
+    '--no-renames',
     fromCommit,
     '--',
   ])
@@ -1633,9 +1636,9 @@ export async function gitChangedFiles(worktreePath: string, fromCommit: string):
  * HEAD is what actually describes the change.
  *
  * Every failure mode degrades to "keep the bare path" rather than throwing —
- * `gitChangedFiles` also feeds structural diff and the RFC-098 preDirty
- * baseline, so turning a submodule edge case into an exception would take down
- * three unrelated chains.
+ * the list of a git wrapper, what was dirty before it began, and the structural
+ * diff (`gitChangedEntries`) all come through here, so turning a submodule edge
+ * case into an exception would take down three unrelated chains.
  */
 async function expandSubmodulePaths(
   worktreePath: string,
@@ -1688,7 +1691,15 @@ async function submoduleChangedFiles(
   const to = head.stdout.trim()
   if (from === to) return [] // gitlink unchanged ⟹ nothing from this submodule
 
-  const diff = await runGit(subDir, ['-c', 'core.quotepath=false', 'diff', '--name-only', from, to])
+  const diff = await runGit(subDir, [
+    '-c',
+    'core.quotepath=false',
+    'diff',
+    '--name-only',
+    '--no-renames',
+    from,
+    to,
+  ])
   if (diff.exitCode !== 0) return null
   const files = diff.stdout
     .split('\n')

@@ -226,7 +226,7 @@ export const PROCESS_CAUSE_OF = {
 1. **人工重试是占位行加一次恢复续跑。** 人工重试时，平台先给目标节点和受连带的下游各铸一条占位行（状态为失败、从未启动），真正的重跑随后由调度器铸出，原因是 `revival`（§2）。所以占位行归 `null`：把它算成执行会凭空多出一次“失败”。`revival` 归“恢复续跑”，它涵盖失败后的续跑、中断后的恢复、取消后的续跑和人工重试之后的重跑，账本上分不开这四种，展示上都属于“其它重跑”。**人工重试的次数**直接数 `retry-node` 占位行（每次人工重试恰好给目标节点铸一条；连带的下游是 `retry-node-cascade`，不重复计数）。唯一的例外是仓库准备：它的 `retry-node` 行就是那次重新执行，归“恢复续跑”，同时计一次人工重试。
 2. **容器不重复计时。** 提交与推送的容器行与它的会话行在时间上重叠（调研：`task-execution/engine/node/commit-push/runCommitPush.ts:104-116`），容器行归 `null`，只计会话行。包装器的容器行（`role='container'`）同理，只在 `wrappers` 里表达。
 3. **重跑原因为空**（历史行）归 `first`，并在页面的数据说明里注明。
-4. **包装器换代。** 包装器在同一个帧里被重新执行时，内部行的重跑原因仍是 `initial` 或 `fanout-shard`（内部节点在新的包装器调用里没有旧行，§2）。所以内部行的 `first` 取它所在那次调用的原因：调用行自己写明了重跑原因（评审打回了包装器对外的产出、人对包装器“重试”后的续跑等）就用它；没有写明、但不是同一帧（任务、包装器节点、外层调用、外层轮次）里序号最小的那一次，记 `cascade`；嵌套在被重新调用的包装器里的首次调用沿用外层调用的原因。循环套循环时内层每个外层轮次各有一次首代，不受影响。包装器槽位上的 `retry-node` 占位行计一次人工重试，不算一次调用。（实现门后的修订，见 plan.md §4.3 第 16 至 18 条。）
+4. **包装器换代。** 包装器在同一个帧里被重新执行时，内部行的重跑原因仍是 `initial` 或 `fanout-shard`（内部节点在新的包装器调用里没有旧行，§2）。所以内部行的 `first` 取它所在那次调用的原因：调用行自己写明了重跑原因（评审打回了包装器对外的产出、人对包装器“重试”后的续跑等）就用它；没有写明、但不是同一帧（任务、包装器节点、外层调用、外层轮次）里序号最小的那一次，记 `cascade`；嵌套在被重新调用的包装器里的首次调用沿用外层调用的原因。循环套循环时内层每个外层轮次各有一次首代，不受影响。包装器槽位上的 `retry-node` 占位行计一次人工重试，不算一次调用。（实现门后的修订，见 plan.md §4.3 第 16 至 18 条。）**RFC-751 改**：跑完的包装器可以接着跑，新的一条（`wrapper-goes-on`，归 `cascade`）与前面的几条共用一个身体，内部行都挂在第一条下面；一条内部行所在的调用按 `seq` 认，不按挂在谁下面（`design/RFC-751-finished-wrapper-goes-on/design.md` §8）。
 
 归到 `null` 的行不计入执行次数、失败次数与时长；其中的停驻行由人工门一路表达。调用的原因另有一条规则：`purpose='system'` 的调用一律归 `system`，其余取它所属节点执行的原因。
 
@@ -273,7 +273,7 @@ export interface ProcessTaskFacts {
 - `autoMs`：沿用既有的有效运行时长口径——`running_ms` 减去调用节点等待子任务等人的时间（`taskResourceUsage.ts:30-45` 的同一套账）。已结束而 `running_ms` 为 0 的任务没有运行时长记录，`autoMs` 为 null。
 - `descendants`：沿 `parent_task_id` 逐层取子任务（走 `idx_tasks_list_parent_started_id`），层数以调用深度上限为界；每个子任务通过 `node_runs.child_task_id`（走 `idx_node_runs_child_task`）找到父任务里的调用节点；更深的后代沿用第一层祖先所挂的调用节点。
 - `executions`：`node_runs` 按 `task_id IN (…)` 过滤，只取 `role` 不是 `container` 的行，`GROUP BY task_id, node_id, rerun_cause, container_run_id, wg_round`，取次数、已结束次数、失败次数、中断次数和 `SUM(finished_at - started_at)`（只累加两个时间都有的行）。返回的是**原始的重跑原因**，归类在引擎里做（§4.1），所以人工重试的占位行也在结果里，引擎用它数人工重试次数、不把它当执行。失败只认状态 `failed`；被评审取代而置为 `canceled` 的行不算失败。失败码另用一条 `GROUP BY task_id, node_id, failure_code` 的查询（同样排除占位行）。走索引 `idx_node_runs_task`。
-- `wrappers`：`role='container'` 的行，一次包装器调用一行，带 `seq`、所在帧（`container_run_id`、`iteration`）、终态；轮数为以它为 `container_run_id` 的内部行的 `MAX(iteration) + 1`，分片数为内部行里不同 `shard_key` 的个数。走索引 `idx_node_runs_container`。
+- `wrappers`：`role='container'` 的行，一次包装器调用一行，带 `seq`、所在帧（`container_run_id`、`iteration`）、终态；轮数为以它为 `container_run_id` 的内部行的 `MAX(iteration) + 1`，分片数为内部行里不同 `shard_key` 的个数。走索引 `idx_node_runs_container`。（RFC-751 起，接着跑的一串算一个循环：轮数取共用的那个身体的，终态取最后一条的，历时照旧各算；见 `design/RFC-751-finished-wrapper-goes-on/design.md` §8。）
 - `nodeRunIndex`：返回 `role` 不是 `container`、重跑原因不归 `null` 的行的 ID、任务、节点、重跑原因、所在包装器调用、工作组轮次与 `shard_key`。按任务分块取，不按节点执行 ID 分块。
 - 评审节点自己的节点执行不在这一路表达：它的起止时间不代表单轮评审（`reviewRoundTiming.ts:3-18`）。
 - 所有 `IN` 查询由调用方按 500 分块，接口对超过 500 的入参抛 `RangeError`，与 `taskObservationFacts.ts:20,77-80` 一致。

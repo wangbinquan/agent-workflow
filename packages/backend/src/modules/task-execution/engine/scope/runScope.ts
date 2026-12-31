@@ -1,9 +1,12 @@
-import { isDaemonInterruptionAbortReason } from '@agent-workflow/shared'
+import { isDaemonInterruptionAbortReason, type WorkflowNode } from '@agent-workflow/shared'
 import type { DagNodeOutcome, DagScopeArgs, DagScopePorts } from '../../application/ports/dagScope'
+import { runsByPlace } from '../../domain/runsByPlace'
+import { hasLeftUnendedWork } from '../../domain/steppingAside'
 import { TaskScopeHandoffSignal, type TaskScopeOutcome } from '../../domain/taskEngine'
-import { deriveFrontier } from './dagFrontier'
+import { deriveFrontier, type Frontier } from './dagFrontier'
 import { buildScopeUpstreams, findScopeCycle } from './dagGraph'
-import { decideScopeOutcome, leavesHalfAChange } from './frontierRules'
+import { decideScopeOutcome, leavesHalfAChange, WRAPPER_KINDS } from './frontierRules'
+import { handOverScope } from './handOver'
 
 // RFC-409 — the DAG scope interpreter (design §5.2): the completion-driven scope loop that every root
 // drive and every wrapper's recursive scope runs. Moved verbatim from composition/taskDagScope.ts; node
@@ -13,6 +16,7 @@ export async function runScope(
   ports: DagScopePorts,
   args: DagScopeArgs,
 ): Promise<TaskScopeOutcome> {
+  if (args.handOver === true) return handOverScope(ports, args)
   const { taskId, definition } = ports.task
   const { scopeId, scopeIds, containerRunId, iteration, log } = args
 
@@ -89,9 +93,15 @@ export async function runScope(
   // rerun mints a FRESH pending row (mid-run clarify answer / review
   // decision); this set bounds that bypass to one release per row id.
   const dispatchedPendingRowIds = new Set<string>()
+  // Wrappers that bring back what they have now, for a node in front of them (node id → run id), and those that could not:
+  // a person has to act first, or it failed.
+  const steppingAside = new Map<string, string>()
+  const stayedInTheWay = new Set<string>()
   const parkedDetail = new Map<string, { summary: string; message: string }>()
   let handoffObserved = false
   let firstFailureDetail: { summary: string; message: string; nodeId?: string } | undefined
+  // The first wrapper that could not bring back what it has. It is still open, and so is the scope unless a node failed.
+  let brokeOffDetail: { summary: string; message: string; nodeId?: string } | undefined
 
   // RFC-098 B1: in-flight auto commit&push promises are keyed
   // 'commitpush:<nodeId>:<iter>:<sequence>' — a unique NON-node key, so
@@ -160,6 +170,41 @@ export async function runScope(
     )
   }
 
+  // An open wrapper that has stepped aside has left half of its work in the task's folder. Nothing is committed until it
+  // ends: then its own commit, or that of the next node, takes in everything.
+  const holdsUnendedWork = (
+    rows: Awaited<ReturnType<DagScopePorts['persistence']['nodeExecution']['list']>>,
+  ): boolean => {
+    if (steppingAside.size > 0) return true
+    const runs = runsByPlace(rows)
+    return scopeNodes.some(
+      (node) =>
+        WRAPPER_KINDS.has(node.kind) &&
+        hasLeftUnendedWork({ nodeId: node.id, containerRunId, iteration }, runs),
+    )
+  }
+  const stepAside = async (node: WorkflowNode): Promise<DagNodeOutcome> => {
+    // The commits that are on their way must not take in what comes back now.
+    await commitPushTail
+    return ports.signal?.aborted === true
+      ? { kind: 'canceled', summary: 'task canceled', message: 'signal aborted' }
+      : ports.executeNode({ node, containerRunId, iteration, log, handOver: true })
+  }
+  const track = (nodeId: string, work: Promise<DagNodeOutcome>): void => {
+    inFlight.set(
+      nodeId,
+      work.then(
+        (result) => ({ nodeId, result }),
+        (error: unknown) => {
+          if (error instanceof TaskScopeHandoffSignal) {
+            return { nodeId, result: { kind: 'handoff' as const } }
+          }
+          throw error
+        },
+      ),
+    )
+  }
+
   // RFC-370 — the drive before this one may have left changes unpublished: a
   // daemon restart or a lost execution lease cut their auto commit&push short
   // (within a repository, or before its next one), or their merge was only
@@ -175,6 +220,7 @@ export async function runScope(
     commitPushResumePending = false
     for (const row of rows)
       if (row.containerRunId === null && (await leavesHalfAChange(row, rows))) return
+    if (holdsUnendedWork(rows)) return
     // RFC-395 II-a: HEAD selects by the persisted cause across the task, without role labels.
     const commits = await ports.persistence.selection.familyHistory(
       ports.task.rowId,
@@ -281,7 +327,7 @@ export async function runScope(
       (ports.execution !== undefined &&
         (await ports.persistence.intents.hasPendingGateSuccessor(taskId)))
 
-    let f: Awaited<ReturnType<typeof deriveFrontier>> | undefined
+    let f: Frontier | undefined
     if (!handoffRequested) {
       // RFC-140 W2 — auto-redispatch the auto-split-DEFERRED task questions (marker set at batch
       // dispatch + still undispatched + still staged) BEFORE deriving the frontier. The tick re-
@@ -328,26 +374,22 @@ export async function runScope(
         openClarify.askingRunIds,
         dispatchedPendingRowIds,
         deferredHandlerNodeIds,
+        stayedInTheWay,
       )
 
+      for (const [nodeId, runId] of f.stepsAside) {
+        const node = scopeNodeById.get(nodeId)
+        if (node === undefined) continue
+        steppingAside.set(nodeId, runId)
+        track(nodeId, stepAside(node))
+      }
       for (const nodeId of f.ready) {
         const node = scopeNodeById.get(nodeId)
         if (node === undefined) continue
         dispatchedThisInvocation.add(nodeId)
         const anchor = f.pendingAnchors.get(nodeId)
         if (anchor !== undefined) dispatchedPendingRowIds.add(anchor)
-        inFlight.set(
-          nodeId,
-          ports.executeNode({ node, containerRunId, iteration, log }).then(
-            (result) => ({ nodeId, result }),
-            (error: unknown) => {
-              if (error instanceof TaskScopeHandoffSignal) {
-                return { nodeId, result: { kind: 'handoff' as const } }
-              }
-              throw error
-            },
-          ),
-        )
+        track(nodeId, ports.executeNode({ node, containerRunId, iteration, log }))
       }
     }
 
@@ -359,12 +401,14 @@ export async function runScope(
       // > done > stalled) lives in the pure decideScopeOutcome (RFC-095,
       // dispatchFrontier.ts) so it is table-testable; the stalled branch now
       // names the blocked nodes (audit S-12) instead of a bare message.
-      const outcome = decideScopeOutcome(f, firstFailureDetail)
+      const outcome = decideScopeOutcome(f, firstFailureDetail ?? brokeOffDetail)
       if (outcome.kind === 'awaiting_human' || outcome.kind === 'awaiting_review') {
         return { kind: outcome.kind, detail: detailFor(outcome.nodeId, parkedDetail) }
       }
-      return outcome.kind === 'ok' && dispatchedThisInvocation.size === 0
-        ? { kind: 'ok', idle: true }
+      const nothingElseFailed =
+        firstFailureDetail === undefined && f.failed.length === 0 && f.exhausted.length === 0
+      return outcome.kind === 'failed' && brokeOffDetail !== undefined && nothingElseFailed
+        ? { ...outcome, brokeOff: true }
         : outcome
     }
 
@@ -412,6 +456,17 @@ export async function runScope(
         detail: { summary: result.summary, message: result.message, nodeId },
       }
     }
+    const steppedAside = steppingAside.get(nodeId)
+    if (steppedAside !== undefined) {
+      steppingAside.delete(nodeId)
+      if (result.kind === 'ok') {
+        // It goes on when what is before it is complete, like one that has not been started in this invocation.
+        dispatchedThisInvocation.delete(nodeId)
+        dispatchedPendingRowIds.delete(steppedAside)
+        continue
+      }
+      stayedInTheWay.add(nodeId)
+    }
     if (result.kind === 'awaiting_review' || result.kind === 'awaiting_human') {
       // Park: record the detail and re-derive next tick. Other branches may
       // still be in flight; only when the scope goes quiescent does the
@@ -427,9 +482,9 @@ export async function runScope(
       // in `dispatchedThisInvocation`, so deriveFrontier will NOT re-dispatch
       // it this call (it lands in the `failed` bucket); a fresh invocation
       // (resume/retry) re-mints it via isDispatchable (N1).
-      if (firstFailureDetail === undefined) {
-        firstFailureDetail = { summary: result.summary, message: result.message, nodeId }
-      }
+      const detail = { summary: result.summary, message: result.message, nodeId }
+      if (result.brokeOff === true) brokeOffDetail ??= detail
+      else firstFailureDetail ??= detail
       continue
     }
     // ok — auto commit&push after a top-level node completes (startCommitPush).
@@ -440,7 +495,12 @@ export async function runScope(
       !nodeId.startsWith('commitpush:')
     ) {
       const node = scopeNodeById.get(nodeId)
-      if (node !== undefined) startCommitPush(node)
+      const rows = await ports.persistence.nodeExecution.list({
+        taskId,
+        containerRunId,
+        parentNodeRunId: null,
+      })
+      if (node !== undefined && !holdsUnendedWork(rows)) startCommitPush(node)
     }
   }
 }

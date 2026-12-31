@@ -146,12 +146,13 @@ export interface ProcessDescendantRow {
   readonly callNodeRunId: string | null
 }
 
-/** Node runs of one (task, node, rerun cause, wrapper invocation, workgroup round). */
+/** Node runs of one (task, node, rerun cause, wrapper run that drove them, workgroup round). */
 export interface ProcessExecutionRow {
   readonly taskId: string
   readonly nodeId: string
   /** The raw rerun cause; classification happens in the engine. */
   readonly rerunCause: string | null
+  /** The run of the wrapper around them that drove them; null outside of wrappers. */
   readonly containerRunId: string | null
   readonly wgRound: number | null
   readonly runs: number
@@ -166,7 +167,8 @@ export interface ProcessExecutionRow {
 /**
  * One row on a wrapper's slot (loop, fan-out, git). Usually an invocation; a
  * manual retry aimed at the wrapper leaves a placeholder there too, told apart
- * by its rerun cause.
+ * by its rerun cause. A wrapper that goes on after it had finished has one row
+ * more, and both rows share one body.
  */
 export interface ProcessWrapperRow {
   readonly taskId: string
@@ -174,16 +176,18 @@ export interface ProcessWrapperRow {
   readonly nodeId: string
   /** The raw rerun cause of the wrapper's own row; classification happens in the engine. */
   readonly rerunCause: string | null
-  /** The frame the invocation itself sits in. */
+  /** The run of the wrapper around it that drove it; null at the top. */
   readonly containerRunId: string | null
   readonly iteration: number
   readonly seq: number
   readonly status: NodeRunStatus
   readonly startedAt: number | null
   readonly finishedAt: number | null
-  /** Highest inner iteration + 1; 0 when nothing ran inside, or when counts were not asked for. */
+  /** A later row went on with its body: whoever counts loops counts the last of them only. */
+  readonly wentOnLater: boolean
+  /** Rounds of the body, all of its rows together; 0 when nothing ran inside, or when counts were not asked for. */
   readonly rounds: number
-  /** Distinct shard keys among the inner rows; 0 when counts were not asked for. */
+  /** Distinct shard keys in the body; 0 when counts were not asked for. */
   readonly shards: number
 }
 
@@ -193,6 +197,7 @@ export interface ProcessNodeRunRow {
   readonly nodeRunId: string
   readonly nodeId: string
   readonly rerunCause: string | null
+  /** The run of the wrapper around it that drove it; null outside of wrappers. */
   readonly containerRunId: string | null
   readonly wgRound: number | null
   readonly shardKey: string | null

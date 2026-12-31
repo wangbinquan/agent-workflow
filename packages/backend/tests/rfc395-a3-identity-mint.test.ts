@@ -17,6 +17,7 @@ import { installAbortTrigger, dropAbortTrigger, abortMessages } from './helpers/
 const roles: readonly Pick<NodeRunMintInput, 'nodeId' | 'cause' | 'role' | 'syntheticKind'>[] = [
   { nodeId: 'agent', cause: 'initial', role: 'node-attempt', syntheticKind: null },
   { nodeId: 'wrapper', cause: 'wrapper-init', role: 'container', syntheticKind: null },
+  { nodeId: 'wrapper', cause: 'wrapper-goes-on', role: 'container', syntheticKind: null },
   { nodeId: '__repo_prep__', cause: 'initial', role: 'synthetic', syntheticKind: 'repo-prep' },
   {
     nodeId: '__commit_push__:agent',

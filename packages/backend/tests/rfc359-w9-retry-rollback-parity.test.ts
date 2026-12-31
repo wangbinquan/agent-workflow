@@ -634,7 +634,7 @@ describeEachProvider('RFC-359 W9 —— retry 级联的 kind 矩阵', (harness) 
 // `canceled` / `interrupted` 行，那不是「要重跑」的信号，而是「要接着跑」的信号——
 // 在它上面铸一条 failed 占位行会把那条可恢复的行盖住，于是 wrapper 从第 0 轮重来，
 // 而不是从中断处继续。两份实现各写了一遍这条豁免，此前没有任何东西比较过它们。
-// 变异实证：让 PG 那份不再认这条豁免（`wrapperRevival` 恒 false）⇒ 两格都红。
+// 变异实证：让 PG 那份不再认这条豁免（`keepsItsRun` 恒 false）⇒ 两格都红。
 describeEachProvider('RFC-359 W9 —— 被点的 wrapper 自己的取消行是复活信号', (harness) => {
   const fixtures: Fixture[] = []
   afterEach(() => {

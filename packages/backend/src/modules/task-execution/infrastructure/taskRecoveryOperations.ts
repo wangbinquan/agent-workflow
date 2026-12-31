@@ -49,6 +49,7 @@ import type {
   TaskRecoveryStuckTaskSnapshot,
 } from '../application/ports/taskRecoveryOperations'
 import { isLegacyTaskGateContinuationPayload } from '../domain/humanGateContinuation'
+import { waitsAside } from '../domain/steppingAside'
 import { resolveHandlerRun } from '../application/resolveHandlerRun'
 
 /** Exact RFC-120 designer-park evidence used by stuck detection. Keeping the
@@ -115,18 +116,7 @@ function rowsByTask<T extends { readonly taskId: string }>(
   return grouped
 }
 
-function runProjection(row: {
-  readonly id: string
-  readonly taskId: string
-  readonly nodeId: string
-  readonly status: string
-  readonly pid: number | null
-  readonly startedAt: number | null
-  readonly spawnBinaryPath: string | null
-  readonly spawnLaunchNonce: string | null
-  readonly parentNodeRunId: string | null
-  readonly childTaskId: string | null
-}): TaskRecoveryRunRecord {
+function runProjection<R extends TaskRecoveryRunRecord>(row: R): Readonly<R> {
   return Object.freeze({ ...row })
 }
 
@@ -772,7 +762,7 @@ export function createTaskRecoveryOperations(
         childTaskId: nodeRuns.childTaskId,
       }
       const runCandidates = await db
-        .select(runProjectionFields)
+        .select({ ...runProjectionFields, mergeState: nodeRunColumns.mergeState })
         .from(nodeRuns)
         .where(inArray(nodeRuns.status, ['running', 'pending']))
       const pendingContinuations = await db
@@ -801,7 +791,9 @@ export function createTaskRecoveryOperations(
         .map((task) => Object.freeze({ ...task }))
       const bootRuns = runCandidates
         .filter((run) => !(run.status === 'pending' && preservedTaskIds.has(run.taskId)))
-        .map(runProjection)
+        .flatMap(({ mergeState, ...run }) =>
+          waitsAside({ status: run.status, mergeState }) ? [] : [runProjection(run)],
+        )
       const heldLeaseRunIds = [
         ...new Set(
           (
@@ -853,6 +845,8 @@ export function createTaskRecoveryOperations(
           spawnLaunchNonce: nodeRunColumns.spawnLaunchNonce,
           parentNodeRunId: nodeRuns.historicalParentId,
           containerRunId: nodeRuns.containerRunId,
+          iteration: nodeRuns.iteration,
+          rerunCause: nodeRuns.rerunCause,
           childTaskId: nodeRuns.childTaskId,
         })
         .from(nodeRuns)
@@ -887,6 +881,8 @@ export function createTaskRecoveryOperations(
           spawnLaunchNonce: nodeRunColumns.spawnLaunchNonce,
           parentNodeRunId: nodeRuns.historicalParentId,
           containerRunId: nodeRuns.containerRunId,
+          iteration: nodeRuns.iteration,
+          rerunCause: nodeRuns.rerunCause,
           childTaskId: nodeRuns.childTaskId,
         })
         .from(nodeRuns)

@@ -831,7 +831,8 @@ else:
 
 `continueOnMaxIterations` 只容忍“末轮 inner scope 成功但退出条件仍未满足”；inner
 failed/canceled/awaiting 与最终 merge conflict/failure 均保持原失败或停泊语义。字段缺失严格
-等价于 `false`，`maxIterations=N` 仍最多执行 N 轮，不会多跑第 N+1 轮。
+等价于 `false`，`maxIterations=N` 时一次运行仍最多执行 N 轮，不会多跑第 N+1 轮。跑完之后又接着跑
+的是另一次运行，轮数重新数（§6.5“接着跑与让路”）。
 
 注意 v1 **不实现跨轮反馈端口**：每轮迭代是 wrapper 内子图的一次独立执行；跨轮的"状态"完全靠 worktree 文件落盘（fix 写文件 → 下轮 audit 看新内容）。
 
@@ -842,6 +843,8 @@ failed/canceled/awaiting 与最终 merge conflict/failure 均保持原失败或�
 都铸一条新的生成行，内层行挂在它下面，所以 loop 嵌 loop 任意深度都不会把外层第 1 轮与
 第 2 轮的内层行混成同一把键（审计 S-6 的静默 no-op 已由 `rfc354-nested-loop-frames`
 翻转锁定）。`scope_path` 是派生的只写面包屑（`wrapperId:iteration/…`），调度从不读它。
+跑完之后接着跑的也铸一条新的生成行（cause `wrapper-goes-on`），但内层行仍挂在开了身体的那一条下面，
+所以按生成行找内层行要经 `domain/wrapperBody.ts` 的 `bodyFrameOf`，不能直接拿自己的 id。
 
 读取按**词法环境**解析（`domain/environmentChain.ts`）：入边是参数、出边是返回值、
 穿越 wrapper 边界的边是闭包——同帧读本地，来源在外层作用域时沿生成行逐层向外走一跳
@@ -882,7 +885,22 @@ on exit (内部所有节点 done 后，同样在写锁内):
 #   - 进入前已删除且 wrapper 内未重建 → 不出现；被重建 → 保留
 # diff 失败 fail-closed：wrapper failed（git-diff-failed，audit S-24），不再
 # 静默降级空 git_diff。
+# 改名按删一个、加一个算（--no-renames），两个名字都在清单里。
 ```
+
+**一段一段地做（RFC-751，`domain/gitWrapperList.ts`）**：包装器让路之后接着做、跑完之后接着跑、因为前面
+变了而从头开始、人处理完它的合并冲突之后重开，每一次都在新抄出来的目录里开始新的一段。把上面 on exit
+的结果记作“改过(开始时的状态)”，一段结束时：
+
+```
+清单 := 改过(第一段开始时的状态) ∩ (上一段结束时的清单 ∪ 改过(这一段开始时的状态))
+```
+
+第一项去掉改了又改回去的，第二项去掉别的节点在两段之间改的、别人提交的；只有一段时就是上面的式子。
+改动合并到外面，这一段才算结束。最后那次合并没有成，或者停在人手里时目录没了的，上一段结束时的清单不变，
+下一条运行从它接着算。
+第一段与这一段开始时的状态、上一段的清单都在 wrapperProgress 里。外层包装器从头开始时，里面的 git
+包装器在新的身体里第一次列清单，往外找它上一次列过的。
 
 嵌套：
 
@@ -894,10 +912,24 @@ on exit (内部所有节点 done 后，同样在写锁内):
   铸一条新的生成行，内层各轮的行挂在该生成行下；内层 exitCondition / outputBindings 只读
   本代际的行，穿墙边按闭包绑定到外层帧
 - **loop wrapper 嵌套 git wrapper 内**：git wrapper 的 baseline/preDirty 在 loop 第一轮启动前抓，post 在 loop 成功退出（满足条件 / 达到上限后按策略继续）后抓 → 输出整个 loop 期间的总 diff；loop exhausted 仍按失败传播
-- **跨代 interplay（已知开放点，RFC-098 修订 #9 记录）**：wrapper 因上游 rerun
-  判 stale 重跑时**不回滚 worktree**（wrapper 行不抓 preSnapshot），第二代的
-  preDirty 会把第一代残留当作 pre-existing 脏改动扣掉——与"wrapper 整体重跑无
-  回滚"同源，另立工作包处理
+- **跨代 interplay（RFC-098 修订 #9 记录的开放点，RFC-751 结掉）**：wrapper 因上游 rerun
+  判 stale 重跑时**不回滚 worktree**（wrapper 行不抓 preSnapshot），第一代的改动仍在
+  目录里。它们在“上一段结束时的清单”里，不再被当作本来就脏的扣掉
+
+#### 接着跑与让路（RFC-751，git 与循环包装器）
+
+- **接着跑**：包装器跑完之后，它身体最后一轮里又有了没有收尾的运行（看板派来的问题、重试、评审退回），
+  调度器就再启动它（`domain/wrapperBody.ts` 的 `unfinishedBodyRun`；套着几层时逐层适用）。新的一条运行接着
+  原来的身体：里面与这条运行不相干的、排在它前面的都不重做，连批准过的评审一起；排在它后面的重跑，评审再问
+  一次，批准过的也一样。循环从停下的那一轮接着，做完再判一次退出条件。包装器后面的节点读过旧的输出，照常过期、
+  重跑。没有开 `continueOnMaxIterations` 的循环，上限从停下的那一轮重新数（那一轮算第一轮）；开了的上限不变。
+  读到的上游变了，或者同步改过包装器的结构，就从头开始（`domain/wrapperOpening.ts`）；只有同步、身体里没有要做的，
+  不启动它
+- **让路**：前面的节点要重新执行，而后面的包装器还开着（停着等人、被打断、被取消）时，包装器先把手里的改动
+  合并到外面，回到 `pending`（事件 `step-aside`；`engine/scope/handOver.ts`），前面的节点在完整的代码上做。
+  做完之后包装器用同一条运行、在新抄出来的目录里从同一轮接着，身体里读过旧值的重新执行，其余不动。正在执行的
+  包装器不打断，前面的节点等它停下。让过路、还没有收尾的包装器在时，顶层不自动提交，由它收尾时那一次带上全部
+- 分片包装器不在内：跑完的不接着跑，每次继续都重新拆
 
 ### 6.6 输出节点
 
@@ -934,6 +966,24 @@ on exit (内部所有节点 done 后，同样在写锁内):
 5. 重新启动调度
 ```
 
+#### 包装器：失败、停下之后打开哪一条运行（RFC-751）
+
+- `domain/wrapperOpening.ts` 定，账本（`engine/wrapper/wrapperRunLedger.ts`）照做：停着、被打断、被取消、等待中的
+  继续原来那条；失败的，只有接着跑过或让过路的那种继续原来那条、还在那一轮，别的从头开始。从头开始时，旧的身体里
+  还没有开始的运行写成 `canceled`，做完而没有落定的合并写成 `abandoned`；还等着人的评审与反问收回
+  （`collaboration/application/callOffGates.ts`）：评审那一版写成 `superseded`、原因 `wrapper-started-anew`，反问那一轮
+  写成 `canceled`（跨 agent 的写成 `abandoned`），还没有下发的问题从看板上去掉，等着的运行写成 `canceled`
+- 重试包装器自己：被取消的、被打断的、让过路正等着的，还有上面那种失败的，直接接着原来那条。别的都写一条占位，
+  从头开始；正等着人的也是（页面上没有它的重试按钮，只有接口与 MCP 能这样做），原来那条写成 `canceled`
+- 用完轮数的循环（`exhausted`）不再派发：继续任务、重试里面的节点，任务立刻再失败一次。写在它自己位置上的占位才让
+  它从头开始：重试它自己，或者连后面的一起重试它前面的节点、而连线画到循环身上（只画到里面节点的不算）。它在别的
+  包装器里时，失败的还有外面那一层，继续任务就从外面那一层从头开始
+- 重试提问的节点，不带上接它问题的那个节点
+- 连后面的一起重试，而后面有还开着的 git、循环包装器：它让路、再接着做，不从第一轮重来；里面接它参数的节点和
+  排在它们后面的，在它现在的那一轮里重跑
+- 让路时合并出错、或执行途中抛错的，包装器写成 `interrupted`，继续时从那里再试。任务失败后，每小时的清理留着还要
+  接着用的包装器的目录；目录不在了的，包装器从头开始
+
 #### Retry whole task
 
 - 不重用旧 task 数据；以同一组 `(workflow_id, repo_path, base_branch, inputs)` 启动新 task
@@ -944,6 +994,8 @@ on exit (内部所有节点 done 后，同样在写锁内):
 - 对每个 node_run：检查 `pid` 是否仍存活（`kill -0 pid`）
   - 存活 → SIGKILL（孤儿子进程），node_run.status = `interrupted`
   - 已死 → node_run.status = `interrupted`
+- 还没有开始的 node_run（`pending`）也标 `interrupted`；让过路、正等着前面节点的包装器除外（RFC-751，
+  `domain/steppingAside.ts` 的 `waitsAside`）：没有什么被打断，仍是 `pending`
 - task.status = `interrupted`，error_message = `daemon-restart`
 - 用户可手动 resume
 
@@ -1311,12 +1363,13 @@ pending ──► running ──► done
 - Loop wrapper 在退出条件满足后转 `done`；达到 `maxIterations` 仍未满足时，缺失/false 的
   `continueOnMaxIterations` → `exhausted`（task → failed），true → 提升末轮输出并完成
   loop-private canonical merge 后转 `done`、继续下游。该开关不吞 inner/merge 错误。
+- 还开着的 git、循环包装器给前面的节点让路时 `running → pending`，随后同一行接着跑（RFC-751，§6.5）
 - 多进程节点的父节点在所有 shard 结束后转 `done`（即便部分 shard `failed`，错误信息聚合到 `errors` port）
 - **Review 节点（RFC-005）**：进入 `running` 后框架快照 `doc_versions` → 节点立刻转 `awaiting_review`，**task.status 也同步设为 `awaiting_review`**；阻塞至 `POST /reviews/:taskId/:nodeId/decision` 返回。决策后：
   - `approve` → 节点 `done`，docPort 写 body_md；reviewOutcomePort = `'approve'`
   - `reject` → 节点 `done`（reviewOutcome = `'reject'`），框架把 `rerunOnReject` 列表内的节点（含同上游派生出的兄弟 review 节点）回 `pending`，task 进入 `running` 重跑
   - `iterate` → 节点 `done`（reviewOutcome = `'iterate'`），把 `rerunOnIterate` 内节点回 `pending`，相同上游兄弟 review 不连锁；prompt 模板可读 `{{__review_comments__}}` / `{{__iterate_target_port__}}`
-- **Reject / iterate 上游重跑（RFC-011）**：上面两条提到的"回 `pending`"在实现层不是就地改状态，而是 **mint 一行新的 `node_run`**：原行 `status='canceled'` + `errorMessage='superseded-by-review-{decision}: …'` 保留其 `promptText` / outputs；新行 `retry_index = prev.retry_index + 1`，状态 `pending`，继承 `preSnapshot`。scheduler 的 `pendingExisting` 谓词与 `resolveUpstreamInputs` 的 "latest by retryIndex" 都向后兼容。这样 task 详情 drawer 的 Prompt-tab attempts 切换器可以列出每一轮 review 重跑各自实际发出去的 prompt（review iterate / reject 之前的 prompt 不再被覆写）。同一 (taskId, nodeId, iteration) 下因此可累积多条 `retry_index` 行 —— 既来自技术性 retry，也来自 review reject / iterate 重跑。
+- **Reject / iterate 上游重跑（RFC-011）**：上面两条提到的"回 `pending`"在实现层不是就地改状态，而是 **mint 一行新的 `node_run`**：原行 `status='canceled'` + `errorMessage='superseded-by-review-{decision}: …'` 保留其 `promptText` / outputs；新行 `retry_index = prev.retry_index + 1`，状态 `pending`，继承 `preSnapshot`。scheduler 的 `pendingExisting` 谓词与 `resolveUpstreamInputs` 的 "latest by retryIndex" 都向后兼容。这样 task 详情 drawer 的 Prompt-tab attempts 切换器可以列出每一轮 review 重跑各自实际发出去的 prompt（review iterate / reject 之前的 prompt 不再被覆写）。同一 (taskId, nodeId, iteration) 下因此可累积多条 `retry_index` 行 —— 既来自技术性 retry，也来自 review reject / iterate 重跑。要换下的是那个节点在它外面现在开着的那一轮（或跑完的包装器的最后一轮）里最新的一次，不按评审自己的轮次找；它若失败、被取消或被打断，旧行留着，在旁边另铸一行（RFC-751）。
 - **Clarify 节点（RFC-023）**：不主动调度。当上游 agent 吐出 `<workflow-clarify>` 信封，runner 在原 agent node_run 仍维持 `done`（agent 完成了一次有效"反问表达"）的同时调 `clarify.createClarifySession(...)`，mint 一行 clarify-node node_run 立即落 `awaiting_human`，**task.status 同步切 `awaiting_human`**（与 `awaiting_review` 互斥但 awaiting_human **优先级更高**：clarify 等用户答题比 review 等用户决议语义更主动、面板更紧迫）。submit answers 后 clarify service 把 clarify node_run 标 done、mint 一行 source agent 的 rerun：`clarify_iteration = source.clarify_iteration + 1`、`retry_index = 0`、`shard_key` / `parent_node_run_id` / `pre_snapshot` 透传。scheduler 的 resume "latest per node_id" 比较从 `retry_index` 单维改成 `(retry_index, clarify_iteration)` tuple，让 clarify rerun 行不被旧 done 行盖过。**agent-multi shard fanout**：每个反问 shard mint 独立 clarify_session + 独立 clarify node_run（按 source_shard_key 分组）；只要还有 shard `awaiting_human`，父 multi-process 节点维持 `awaiting_human` 不聚合。
 - **clarify channel 边在调度图里被剔除**：`agent.__clarify__ → clarify.questions` + `clarify.answers → agent.__clarify_response__` 这两条由反向拖动注入的边形成一个**显式环**；`buildScopeUpstreams` 与 `topologicalOrder` 都跳过 portName 为 `__clarify__` / `__clarify_response__` 的边，所以拓扑序里 clarify 节点不挂 agent 的上游、agent 也不依赖 clarify。answer 通过 `clarify_sessions.answers_json` + `buildClarifyPromptContext(...)` 注入到 agent 下一轮 prompt，并非沿这条 visual 边走 dataflow。
 

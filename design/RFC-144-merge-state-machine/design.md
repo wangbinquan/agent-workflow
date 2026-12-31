@@ -405,6 +405,9 @@ WHERE merge_state IN ('isolating', 'pending-merge', 'conflict-human')
 - **D4 live/replay 同边**：`via` payload 只进日志，不拆事件（转移图保持最小）。
 - **D5 merge-failed 保持终态 sink 且不入 abandon from 集**：它已冒泡任务 failed、不是 replay
   值；重试走新行。原地重试合并是独立产品问题。
+  **RFC-751 改**：对 wrapper 行，它就是那个问题的答案——还开着的，以及失败但还没有完的（接着跑过或
+  让过路的）wrapper，继续任务时经 `reenter-isolation`（from 集加上 `merge-failed`）原地再合并一次，
+  `merge-failed` 不再是终态。代理节点的行不变（`design/RFC-751-finished-wrapper-goes-on/design.md` §6.6）。
 - **D6 弃 replay status 过滤**（设计过程反转）：wrapper 行在 pending-merge 时刻 status 仍
   `running`，崩溃后被孤儿收割成 `interrupted`——合法 replay 候选的 status 集不收敛
   （done/interrupted/awaiting_human 混杂），加过滤会漏合法行。僵尸排除由 abandoned 单机制承担，
@@ -476,6 +479,9 @@ WHERE merge_state IN ('isolating', 'pending-merge', 'conflict-human')
   RFC-144 前的空 pre-set 兜底（多报不吞、不覆写 progress）。两态由 SQL-NULL 判别子分流。
   崩溃矩阵测试：「reenter 清列后崩溃 + 旧目录残留」→ 容忍清理 + 重建不 wedge；源码顺序锁：
   CAS 先于 discard。
+  **RFC-751 改（第三半、第四半里 progress 的那部分）**：reenter 只清 iso 基那几列，progress 留下，
+  baseline / preDirty 仍是第一段开始时的，不重捕；`git_diff` 由「一段一段」的式子算，上一代的文件是
+  「上一段结束时的清单」，本来就该列出（`design/RFC-751-finished-wrapper-goes-on/design.md` §4、§6.9）。
 
 ## 13. 测试策略（test-with-every-change 清单）
 

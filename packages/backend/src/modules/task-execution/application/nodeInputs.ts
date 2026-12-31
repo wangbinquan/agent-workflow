@@ -239,29 +239,17 @@ export async function readPortInScope(
   )
 }
 
-/**
- * The encoded consumed-inputs record of the newest earlier top-level attempt of a fan-out node in one round (the
- * asking attempt excluded); null when there is none.
- *
- * RFC-420: moved verbatim from the wrapper data binding (`composition/wrapperMechanics.ts` `priorFanoutConsumed`).
- */
+/** The encoded consumed-inputs record of the newest of these runs of a fan-out that has one; null when none has. */
 export async function priorFanoutConsumedJson(
   persistence: NodeExecutionPersistence,
   taskId: string,
-  nodeId: string,
-  iteration: number,
-  excludeRunId: string,
+  runIds: readonly string[],
 ): Promise<string | null> {
   return persistence.snapshotRead(async (snapshot) => {
-    const rows = await snapshot.list({ taskId, nodeId, iteration })
     const previous = (
       await snapshot.selection.familyHistory(
         taskId,
-        {
-          nodeId,
-          iteration,
-          runIds: rows.filter((row) => row.id !== excludeRunId).map((row) => row.id),
-        },
+        { runIds },
         { topLevelOnly: true, consumedOnly: true },
       )
     ).at(-1)

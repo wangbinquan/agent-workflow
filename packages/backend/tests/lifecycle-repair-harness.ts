@@ -118,6 +118,8 @@ export async function insertNodeRun(
     iteration?: number
     reviewIteration?: number
     clarifyIteration?: number
+    /** The run of the wrapper around the node; none when it is left out. */
+    containerRunId?: string
     shardKey?: string | null
     startedAt?: number
     finishedAt?: number | null
@@ -136,6 +138,7 @@ export async function insertNodeRun(
     iteration: opts.iteration ?? 0,
     retryIndex: opts.retryIndex ?? 0,
     reviewIteration: opts.reviewIteration ?? 0,
+    containerRunId: opts.containerRunId ?? null,
     shardKey: opts.shardKey ?? null,
     status: opts.status,
     startedAt: opts.startedAt ?? Date.now() - 1000,

@@ -31,6 +31,8 @@ export interface DispatchAggregatorArgs {
   ports: AgentNodeExecutionPorts
   wrapperId: string
   wrapperRunId: string
+  /** See DispatchShardArgs.generations. */
+  generations: readonly string[]
   aggNode: WorkflowNode
   aggAgent: Agent
   iteration: number
@@ -103,7 +105,7 @@ async function dispatchFanoutAggregatorAttempt(
   // RFC-098 B3 (audit S-21): row picking is done-only + freshest-per-shardKey
   // via pickReusableShardRun — the EXACT picker the shard dispatch uses — and
   // the anchor is relaxed in lockstep with dispatchFanoutShard's (taskId,
-  // nodeId, iteration, parentNodeRunId IS NOT NULL): a cross-generation done
+  // nodeId, iteration, a parent in `generations`): a cross-generation done
   // child the dispatch phase replayed would otherwise be invisible here
   // (silent empty aggregation). The old form read with NO status filter and
   // took SELECT-order first-match — a stale outputless child shadowed the
@@ -138,6 +140,7 @@ async function dispatchFanoutAggregatorAttempt(
         shardRequests.push(request)
         const selected = await ledger.shardSet(taskId, {
           wrapperRunId,
+          generations: args.generations,
           iteration,
           shards: [request],
         })
@@ -163,6 +166,7 @@ async function dispatchFanoutAggregatorAttempt(
       shardRequests.push(request)
       const selected = await ledger.shardSet(taskId, {
         wrapperRunId,
+        generations: args.generations,
         iteration,
         shards: [request],
       })
@@ -179,8 +183,8 @@ async function dispatchFanoutAggregatorAttempt(
   }
 
   // RFC-098 B3 (audit S-21) — aggregator idempotency, mirroring the shard
-  // branches. Candidates: (taskId, aggNodeId, iteration, shardKey IS NULL,
-  // parentNodeRunId IS NOT NULL) — the aggregator is the convergence point so
+  // branches. Candidates: (taskId, aggNodeId, iteration, shardKey IS NULL, a
+  // parent in `generations`) — the aggregator is the convergence point so
   // its row carries no shardKey, and the relaxed anchor lets a retried
   // wrapper generation see the previous generation's aggregator row.
   //   1. freshest is done + fresher than EVERY participating inner row + reuse
@@ -203,6 +207,7 @@ async function dispatchFanoutAggregatorAttempt(
   const selectAggregator = () =>
     ledger.shardSet(taskId, {
       wrapperRunId,
+      generations: args.generations,
       iteration,
       shards: shardRequests,
       aggregatorNodeId: aggNode.id,

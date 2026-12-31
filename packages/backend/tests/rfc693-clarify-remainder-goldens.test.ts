@@ -11,6 +11,10 @@
 // row or committed event. `AW_RFC693_RECORD_GOLDENS=1` re-records (only ever on HEAD). One exception: S05 was re-recorded
 // on the replay fix of 2026-12-11 — HEAD's sweep counted a replayed SQLite attempt twice (result and committed event);
 // the fixed sweep counts only the committed attempt (`tests/transaction-replay-accumulation.test.ts`).
+//
+// RFC-751 re-recorded (2026-12-30): a dispatch reads where the runs of the task are and what each of them has read, to say who follows the
+// nodes that start again. Checked on the unhashed recordings of both engines: that read is all that was added; every outcome, row and
+// committed event is as before.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

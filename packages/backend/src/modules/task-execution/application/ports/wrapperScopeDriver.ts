@@ -9,5 +9,7 @@ export interface WrapperScopeDriverPort {
     readonly containerRunId: string
     readonly iteration: number
     readonly workspace: WrapperWorkspaceScene
+    /** Only end the merges of the body, and have the open wrappers in it bring back what they have. */
+    readonly handOver?: true
   }): Promise<TaskScopeOutcome>
 }

@@ -37,9 +37,15 @@ export function createWrapperRunLedgerPorts(state: TaskMechanicsState): WrapperR
       get nodeRuns() {
         return state.opts.persistence.nodeRuns
       },
+      get mergeStates() {
+        return state.opts.persistence.mergeStates
+      },
       get nodeExecution() {
         return state.opts.persistence.nodeExecution
       },
+    },
+    get collaboration() {
+      return state.opts.collaborationRuntime
     },
     consumedInputs: (record) => prepareConsumedInputs({ record }),
   }

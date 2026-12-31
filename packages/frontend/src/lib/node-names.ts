@@ -76,6 +76,34 @@ export function resolveNodeNameFromSnapshot(
   return null
 }
 
+/** What the canvas prints on a wrapper: which kind it is. */
+export const WRAPPER_KIND_LABELS = {
+  'wrapper-git': 'wrapperNode.labelGit',
+  'wrapper-loop': 'wrapperNode.labelLoop',
+  'wrapper-fanout': 'wrapperNode.labelFanout',
+} as const
+
+/**
+ * What a sentence calls a node: its name on the canvas. A wrapper that was dropped there has no title, and nobody has seen
+ * its id: it is called by its kind. Null while the snapshot is not loaded, and for a node that has no name either.
+ */
+export function nodeNameInASentence(
+  snapshot: unknown,
+  nodeId: string,
+  t: (key: string) => string,
+): string | null {
+  const title = resolveNodeNameFromSnapshot(snapshot, nodeId, t)
+  if (title !== null) return title
+  const nodes = (snapshot as { nodes?: unknown } | null | undefined)?.nodes
+  if (!Array.isArray(nodes)) return null
+  const kind = (nodes as { id?: unknown; kind?: string }[]).find(
+    (node) => node?.id === nodeId,
+  )?.kind
+  return kind !== undefined && kind in WRAPPER_KIND_LABELS
+    ? t(WRAPPER_KIND_LABELS[kind as keyof typeof WRAPPER_KIND_LABELS])
+    : null
+}
+
 /**
  * The nodes a question can be given to. All members of a workgroup share one node, so nothing tells which of them would
  * take a question that is posed to it. Only a question that a member asked goes back there: `own` names the node that

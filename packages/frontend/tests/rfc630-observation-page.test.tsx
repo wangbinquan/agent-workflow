@@ -1087,7 +1087,7 @@ describe('RFC-630 page: the split of each aspect', () => {
     const lines = Array.from(notes.querySelectorAll('p')).map((line) => line.textContent)
     expect(lines).toHaveLength(3)
     expect(lines[0]).toBe(
-      '其它重跑：上游环节重跑后，下游的旧结果作废被重新派发；以及人工重试、任务中断恢复后的再次执行。',
+      '其它重跑：上游环节重跑后，下游的旧结果作废被重新派发；包装器跑完之后又接着跑；以及人工重试、任务中断恢复后的再次执行。',
     )
     expect(lines[1]).toBe(
       '系统工作：平台替任务发起的模型调用，不是环节在执行。这里是：记忆提取 160、custom-kind 40。',

@@ -10,7 +10,10 @@
 // showed no other difference in any call of the three suites that read them. On 2026-12-27 one refusal got a new text (the
 // members' shared node as a target, in M01 and R02); nothing else in the two scenarios changed. The same day M02, R01 and
 // R04 got one read more, of the task's runs: is the node that gets the question still going to run? Without that read
-// every old recording replayed on both engines.
+// every old recording replayed on both engines. On 2026-12-30, for RFC-751, every card of the list got two fields, for what
+// sending it does to the wrappers of the workflow, and the list one read more, of that workflow, while a question is not
+// sent (L01, L02 and the list in M02); and the read of the task's runs in M02, R01 and R04 got the fields that tell which run
+// a wrapper goes on from. The unhashed recordings of both engines, before and after, differ in nothing else.
 //
 // Per call it keeps the outcome (the response's hash, or the error's class, code, category, message and details), every
 // side event in order — the question write lock B (request, enter, exit), task-execution's participant calls (with the

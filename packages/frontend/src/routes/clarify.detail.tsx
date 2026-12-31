@@ -12,6 +12,7 @@ import {
   isClarifyAnswerConfirmed,
   isMindmapRound,
   withoutStaleClarifySkip,
+  WRAPPER_STARTED_ANEW,
   type ClarifyQuestion,
   type ClarifyDraftValue,
 } from '@agent-workflow/shared'
@@ -1209,7 +1210,9 @@ export function ClarifyDetailPage() {
                 ? t('clarify.roundSealedByTaskTerminal')
                 : cause === 'wg-clarify-disabled'
                   ? t('clarify.roundDismissedNoHuman')
-                  : t('clarify.detail.roundSealedFooter')
+                  : cause === WRAPPER_STARTED_ANEW
+                    ? t('clarify.roundTakenBack')
+                    : t('clarify.detail.roundSealedFooter')
             return (
               <NoticeBanner tone="info" size="compact" className="clarify-round-sealed">
                 {copy}
@@ -1218,9 +1221,9 @@ export function ClarifyDetailPage() {
           })()}
       </FeedbackStack>
 
-      {/* RFC-056: abandoned chip — surfaces when the session was answered
-          but its parent task failed before the designer consumed the
-          feedback. The CR-1 invariant flipped status='abandoned'. */}
+      {/* RFC-056: abandoned chip — a cross round that was closed before its
+          answer was delivered: the task ended, or the wrapper around the
+          gate started over (RFC-751). */}
       {isCross && s.status === 'abandoned' && (
         <StatusChip
           kind="danger"

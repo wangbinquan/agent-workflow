@@ -27,6 +27,12 @@ export const TERMINAL_NODE_RUN_STATUSES = [
   'exhausted',
 ] as const satisfies readonly NodeRunStatus[]
 
+/**
+ * Written on what waited for a person in the body of a wrapper that started over, when it was closed: on the run
+ * (`errorMessage`) and on a version of a document (`decisionReason`). The pages have a text for it.
+ */
+export const WRAPPER_STARTED_ANEW = 'wrapper-started-anew'
+
 export function isTerminalNodeRunStatus(s: NodeRunStatus): boolean {
   return (TERMINAL_NODE_RUN_STATUSES as readonly NodeRunStatus[]).includes(s)
 }
@@ -55,6 +61,7 @@ export type NodeRunTransitionEvent =
   | { kind: 'cancel-by-supersede'; reason: string } // pending|running|awaiting_* → canceled
   | { kind: 'mark-skipped'; reason?: string } // pending → skipped
   | { kind: 'mark-exhausted' } // running → exhausted
+  | { kind: 'step-aside' } // running → pending (an open wrapper has brought back what it has; something before it runs first)
 
 // ---------------------------------------------------------------------------
 // Errors.
@@ -147,6 +154,9 @@ export function nextNodeRunStatus(cur: NodeRunStatus, ev: NodeRunTransitionEvent
       throw new IllegalNodeRunTransition(cur, ev.kind)
     case 'mark-exhausted':
       if (cur === 'running') return 'exhausted'
+      throw new IllegalNodeRunTransition(cur, ev.kind)
+    case 'step-aside':
+      if (cur === 'running') return 'pending'
       throw new IllegalNodeRunTransition(cur, ev.kind)
     default: {
       // exhaustiveness — adding a new NodeRunTransitionEvent kind without handling it
@@ -524,9 +534,12 @@ export type MergeState = (typeof MERGE_STATES)[number]
 export type MergeStateOrNull = MergeState | null
 
 /** Terminal merge states: once reached, no out-transition is legal.
- *  `abandoned` (RFC-144) means "this row was superseded by a fresher run;
- *  its delta will never reach canonical" — the invariant is
- *  abandoned ⇔ a fresher sibling generation exists.
+ *  `abandoned` (RFC-144) means "its delta will never reach canonical": a
+ *  fresher run has superseded this row, or it is a wrapper's row whose folder
+ *  is gone, and the wrapper's next run starts anew.
+ *  `merge-failed` is NOT terminal: an open wrapper's folder is kept, and the
+ *  merge is tried once more when the wrapper is opened again
+ *  (`reenter-isolation`). Nothing opens an agent's row again.
  *  `merged` is deliberately NOT terminal (Codex impl-gate P2): wrapper rows
  *  are multi-generation — a crash inside mergeBackWrapperIso gets its
  *  pending-merge replayed to 'merged' at the next entry, then the SAME row is
@@ -534,10 +547,7 @@ export type MergeStateOrNull = MergeState | null
  *  `reenter-isolation`. merged is a per-generation settled point, guarded by
  *  every other event's from-set (only reenter-isolation may leave it), and it
  *  is NOT in the abandon from-set (fanout undo needs merged history intact). */
-export const TERMINAL_MERGE_STATES = [
-  'merge-failed',
-  'abandoned',
-] as const satisfies readonly MergeState[]
+export const TERMINAL_MERGE_STATES = ['abandoned'] as const satisfies readonly MergeState[]
 
 export function isTerminalMergeState(s: MergeStateOrNull): boolean {
   return s !== null && (TERMINAL_MERGE_STATES as readonly MergeState[]).includes(s)
@@ -569,7 +579,7 @@ export type MergeStateTransitionEvent =
   // human conflict resolution completes on resume (§6.3)
   | { kind: 'complete-human-resolution' } // conflict-human → merged
   // same-row wrapper revival opens a NEW isolation generation (Codex impl-gate P2)
-  | { kind: 'reenter-isolation' } // merged|conflict-human → isolating (createOrRebuildWrapperIso on a revived wrapper row)
+  | { kind: 'reenter-isolation' } // merged|conflict-human|merge-failed → isolating (createOrRebuildWrapperIso on a revived wrapper row)
   // readonly script success (RFC-253 D8 / RFC-276 regression fix): the iso copy
   // is discarded BY DESIGN — the generation settles with zero delta. Target is
   // 'merged' (the per-generation settled point): observationally identical to a
@@ -577,7 +587,7 @@ export type MergeStateTransitionEvent =
   // pending-merge — that would open a crash window where the entry replay
   // merges a readonly node's writes into canonical.
   | { kind: 'discard-readonly' } // isolating → merged (no bytes reach canonical)
-  // supersede (RFC-144): a fresher generation replaces this row
+  // a fresher generation replaces this row (RFC-144), or a wrapper's folder is gone
   | { kind: 'abandon'; reason: string } // isolating|pending-merge|conflict-human → abandoned
 
 export class IllegalMergeStateTransition extends Error {
@@ -671,9 +681,11 @@ export function nextMergeState(cur: MergeStateOrNull, ev: MergeStateTransitionEv
       // prior generation already settled (crash inside mergeBackWrapperIso →
       // entry replay flipped it 'merged'; or canceled while parked
       // 'conflict-human') is revived in place (findResumableWrapperRun) and
-      // must isolate AGAIN for its next generation. Fired only from
+      // must isolate AGAIN for its next generation. An open wrapper that has
+      // brought back its work comes from 'merged' too, and one whose merge
+      // broke off with an error from 'merge-failed'. Fired only from
       // createOrRebuildWrapperIso; isolating/NULL rows never emit it.
-      return ok(['merged', 'conflict-human'])
+      return ok(['merged', 'conflict-human', 'merge-failed'])
     case 'abandon':
       // Every in-flight state may be superseded. NULL is deliberately NOT
       // abandonable: a non-isolated row has no delta to orphan, and keeping

@@ -29,6 +29,7 @@ export function createFanoutAttempts(
         ports,
         wrapperId: input.wrapperId,
         wrapperRunId: input.wrapperRunId,
+        generations: input.generations,
         aggNode: input.node,
         aggAgent: input.agent,
         iteration: input.iteration,

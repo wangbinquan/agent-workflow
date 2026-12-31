@@ -140,6 +140,8 @@ const asker = {
   confirmation: 'open',
   staged: false,
   autoDispatchDeferred: false,
+  goesOn: null,
+  stepsAside: [],
   sealed: false,
   answerSummary: null,
 }

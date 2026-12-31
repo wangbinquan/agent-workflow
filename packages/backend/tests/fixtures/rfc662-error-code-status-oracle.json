@@ -1595,7 +1595,7 @@
       "422": 1
     },
     "manual-question-target-never-run": {
-      "422": 2
+      "422": 3
     },
     "manual-question-target-required": {
       "422": 1
@@ -2793,9 +2793,6 @@
     },
     "task-question-not-sealed": {
       "409": 2
-    },
-    "task-question-open-wrapper-behind-target": {
-      "409": 1
     },
     "task-question-reassign-invalid": {
       "422": 1

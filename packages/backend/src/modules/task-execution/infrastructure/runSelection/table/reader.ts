@@ -415,12 +415,14 @@ export function createRunSelectionReader(db: PersistenceDb): TableRunSelectionRe
       const superseded = supersededIds(rows)
       const forced = wrapper.processRetryIndex !== undefined
       const participating: RunRef[] = []
+      const { generations } = wrapper
       const inSlot = (slot: RunSlot) =>
         rows.filter(
           (row) =>
             row.slotKey === encodeCanonicalRunSlot(slot) &&
             hasKnownIdentity(row) &&
-            row.recordMode === 'executable',
+            row.recordMode === 'executable' &&
+            (generations === undefined || generations.includes(row.parentNodeRunId ?? '')),
         )
       const shards = wrapper.shards.map((request) => {
         const slot = {

@@ -173,6 +173,9 @@ handler 原样把四个新旧字段透传进 body。**两条互斥校验在路�
 | `stage_task_question`         | `POST .../questions/:entryId/stage`                          | `tasks:execute` | 否                                  |
 | **`dispatch_task_questions`** | `POST /api/tasks/:id/questions/dispatch`                     | `tasks:execute` | **是**                              |
 
+**RFC-751 改**：`raise_task_question` 的 `targetNodeId` 是必填的（没有它的，服务端一直拒绝），所以总是落待下发
+（`design/RFC-751-finished-wrapper-goes-on/design.md` §8）。
+
 **每个描述必须写明「这一步会不会推进任务」**（`proposal.md §10` 风险项）：
 `dispatch_task_questions` 是唯一会推进的，描述里写 _"This is the step that resumes the run."_
 

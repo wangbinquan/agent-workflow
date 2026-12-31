@@ -76,9 +76,10 @@ person doesn't count towards the time limit.
 
 ## Nodes that contain or start other nodes
 
-- **Git wrapper** records the repository before its first inner node and after
-  its last one. Its output `git_diff` is the list of changed paths, including
-  uncommitted and new files.
+- **Git wrapper** records the repository each time its nodes start to work and
+  when they are done. Its output `git_diff` is the list of the paths they have
+  changed since the first time, including uncommitted and new files, and without
+  what only other nodes changed meanwhile.
 - **Loop wrapper** repeats its inner nodes until its exit condition holds or
   `maxIterations` is reached; reaching the maximum fails the task. Rounds share
   state through files in the worktree.
@@ -88,6 +89,15 @@ person doesn't count towards the time limit.
   wrapper successfully with empty outputs.
 - **Calls** start another workflow or a workgroup as an independent child task
   and wait for its result.
+
+The nodes in a git or loop wrapper work on a copy of the worktree, and the
+wrapper merges the result back when it is done. If a node inside is to run again
+after that (a question, a retry, a rejected review), the wrapper goes on from
+where it had stopped and merges once more. If a node before a wrapper that is
+not done has to run again, the wrapper steps aside: it merges what it has so
+far, lets that node work on the complete code, and then continues.
+[The workflow reference](./workflow-yaml.md#when-a-wrapper-runs-again) has the
+details.
 
 Wrappers can be nested in any combination. The complete list of node kinds and
 their fields is in [the workflow reference](./workflow-yaml.md).

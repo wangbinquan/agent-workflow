@@ -124,6 +124,20 @@ describe('buildTaskSyncRules — child-task list re-validation (RFC-245)', () =>
   })
 })
 
+// RFC-751 — what the board says of a question that is not sent follows from the workflow of the task: whether a wrapper
+// goes on with what it has, or starts over because its structure was changed. A workflow sync changes that and starts no
+// node, so its frames are task.status only, and nothing else reads the questions again. The card went on promising that
+// the wrapper goes on, and once the question was sent every node in it ran again.
+// tests/question-dispatch-hint.test.tsx shows the sentence change.
+describe('buildTaskSyncRules — the board follows a workflow sync (RFC-751)', () => {
+  test.each([
+    { id: 8, type: 'task.status', status: 'awaiting_human' },
+    { id: 9, type: 'task.done', status: 'done' },
+  ] as const)('$type refreshes the questions', (frame) => {
+    expect(keysFor(frame)).toContainEqual(TASK_QUERY_KEYS.questions(TASK))
+  })
+})
+
 // RFC-319 B81 —— 成员面板的编辑快照必须在这张表的失效面之外。
 //
 // TaskMembersPanel 把「管理会话仍有效」定义为它的 members query

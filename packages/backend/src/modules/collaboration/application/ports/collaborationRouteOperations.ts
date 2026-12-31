@@ -20,6 +20,7 @@ import type {
   ReviewSummary,
   Role,
   TaskActorRole,
+  TaskQuestionDispatchEffects,
   TaskQuestionPhase,
 } from '@agent-workflow/shared'
 import type {
@@ -61,7 +62,7 @@ export interface CollaborationRouteActor {
   readonly authorityRevision?: number
 }
 
-export interface CollaborationTaskQuestionView {
+export interface CollaborationTaskQuestionView extends TaskQuestionDispatchEffects {
   readonly id: string
   readonly taskId: string
   readonly originNodeRunId: string | null

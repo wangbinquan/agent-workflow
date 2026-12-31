@@ -88,7 +88,7 @@ export interface SealRoundQuestionsArgs {
    *  same transaction. When omitted the
    *  round's existing directive is preserved, defaulting to 'continue' — NB this default is
    *  also what the §18 designer park requires (the scheduler's park read,
-   *  taskDagCollaborationOperations.ts loadParkEntries, filters directive='continue'), so a
+   *  holdingQuestions.ts loadParkEntries, filters directive='continue'), so a
    *  full continue-seal correctly parks until board dispatch. */
   directive?: ClarifyDirective
   /** RFC-128 (用户 2026-07-01) — AUTO-STAGE: when true, stamp `staged_at` on THIS call's sealed

@@ -397,7 +397,7 @@ export const observationZh = {
     nth: '{{cause}} #{{n}}',
     note: {
       otherRerun:
-        '其它重跑：上游环节重跑后，下游的旧结果作废被重新派发；以及人工重试、任务中断恢复后的再次执行。',
+        '其它重跑：上游环节重跑后，下游的旧结果作废被重新派发；包装器跑完之后又接着跑；以及人工重试、任务中断恢复后的再次执行。',
       system: '系统工作：平台替任务发起的模型调用，不是环节在执行。这里是：{{kinds}}。',
     },
   },
@@ -1800,7 +1800,7 @@ export const observationEn: ObservationMessages = {
     nth: '{{cause}} #{{n}}',
     note: {
       otherRerun:
-        'Other reruns: a downstream stage dispatched again after its upstream reran, and executions after a manual retry or after an interrupted task resumed.',
+        'Other reruns: a downstream stage dispatched again after its upstream reran, a wrapper that continued after it had finished, and executions after a manual retry or after an interrupted task resumed.',
       system:
         'System work: model calls the platform makes for a task, not a stage executing. Here: {{kinds}}.',
     },

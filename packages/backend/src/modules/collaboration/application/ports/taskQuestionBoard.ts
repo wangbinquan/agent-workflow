@@ -10,6 +10,7 @@
 // The use cases read, decide and throw where HEAD did; the members decide nothing.
 import type {
   ClarifySkipStatus,
+  TaskQuestionDispatchEffects,
   TaskQuestionPhase,
   TaskQuestionRoleKind,
   TaskQuestionSourceKind,
@@ -69,7 +70,7 @@ export type TaskQuestionAnswerProjection = Pick<
   'firstAnswer'
 >
 
-export interface TaskQuestionDTO {
+export interface TaskQuestionDTO extends TaskQuestionDispatchEffects {
   id: string
   taskId: string
   /** The clarify/cross-clarify round's node-run id (the `/clarify/$id` page). NULL for a
@@ -133,11 +134,36 @@ export interface CreateManualTaskQuestionInput {
   targetNodeId?: string | null
 }
 
-/** A run and where it is: in the wrapper run around it, or in none. That of a loop knows the round it has come to. */
+/**
+ * A run, where it is, in the wrapper run around it or in none, what it has read, and what tells how far a wrapper has come:
+ * its round, whether it has brought back what it has, and whose body it goes on with.
+ */
 export type TaskRunPlace = Pick<
   NodeRunFactSnapshot,
-  'id' | 'seq' | 'nodeId' | 'status' | 'containerRunId' | 'iteration' | 'wrapperProgressJson'
+  | 'id'
+  | 'seq'
+  | 'nodeId'
+  | 'status'
+  | 'containerRunId'
+  | 'iteration'
+  | 'parentNodeRunId'
+  | 'wrapperProgressJson'
+  | 'rerunCause'
+  | 'mergeState'
+  | 'supersededByReview'
+  | 'consumedUpstreamRunsJson'
 >
+
+/**
+ * What a person has to do before a node counts as done and what is behind it goes on. The scheduler goes by the same reads
+ * (`infrastructure/holdingQuestions.ts`).
+ */
+export interface HoldingQuestions {
+  /** The entries that hold their node back as long as they are not sent, sent ones included. */
+  readonly entryIds: ReadonlySet<string>
+  /** The runs that have asked something and have no answer yet. */
+  readonly askingRunIds: ReadonlySet<string>
+}
 
 /**
  * The board's reads on the root handle: each member is one HEAD statement or task-execution participant call (or one
@@ -152,8 +178,10 @@ export interface TaskQuestionBoardReads {
   entries(taskId: string): PromiseLike<readonly TaskQuestionEntry[]>
   /** The task's node runs (task-execution's node-run read, `list({ taskId })`). */
   taskRuns(taskId: string): Promise<readonly NodeRunFactSnapshot[]>
-  /** The same runs, each with no more than its state and the wrapper run around it. */
+  /** The same runs, each with no more than its state, the wrapper run around it and what it has read. */
   runPlaces(taskId: string): Promise<readonly TaskRunPlace[]>
+  /** What the nodes of the task wait for a person with. */
+  holdingQuestions(taskId: string): Promise<HoldingQuestions>
   /** The subset of the runs that produced an output (no read for an empty list). */
   runIdsWithOutput(runIds: string[]): Promise<Set<string>>
   /** The round's recorded answers (the answer projection, whole). */

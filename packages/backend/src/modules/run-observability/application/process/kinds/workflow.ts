@@ -19,7 +19,6 @@ import {
 import { hintsOf } from '../../../domain/process/hints'
 import {
   capabilityGroupKey,
-  unitEnded,
   type ProcessStage,
   type ProcessUnitFacts,
 } from '../../../domain/process/model'
@@ -30,7 +29,11 @@ import {
   workflowStageCatalog,
   type WorkflowStageCatalog,
 } from '../../../domain/process/stages'
-import { stageRowsOf, stageTotalsOf } from '../../../domain/process/stageSummary'
+import {
+  stageRowsOf,
+  stageTotalsOf,
+  stageWrapperAggregatesOf,
+} from '../../../domain/process/stageSummary'
 import { gateSpan, unionLength } from '../../../domain/process/timeline'
 import {
   commonMetrics,
@@ -244,14 +247,8 @@ function workflowHintsOf(input: {
   const rework = reworkTokensOf(current)
   const metrics = commonMetrics(current)
   const loopRows = new Map(rows.filter((row) => row.loop !== null).map((row) => [row.key, row]))
-  // The invocations the cap rate is a share of: those of ended units (stageSummary's loop facts).
-  const loopRuns = new Map<string, number>()
-  for (const unit of facts) {
-    if (!unitEnded(unit.unit)) continue
-    for (const wrapper of unit.wrappers) {
-      loopRuns.set(wrapper.stageKey, (loopRuns.get(wrapper.stageKey) ?? 0) + 1)
-    }
-  }
+  // The loops the cap rate is a share of; how many there are does not depend on their settings.
+  const wrappers = stageWrapperAggregatesOf(current, undefined)
   return hintsOf({
     kind: input.kind,
     units: current.length,
@@ -264,7 +261,7 @@ function workflowHintsOf(input: {
       const loop = loopRows.get(key)?.loop
       return loop
         ? {
-            loopRuns: loopRuns.get(key) ?? 0,
+            loopRuns: wrappers.get(key)?.loop.runs ?? 0,
             loopCapRate: loop.capRate,
             loopRoundsMean: loop.roundsMean,
           }

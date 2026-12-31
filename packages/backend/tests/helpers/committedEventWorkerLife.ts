@@ -5,10 +5,7 @@
 // definition, dispatcher, persistence and task-lifecycle consumers; the terminal gate close is bound to the production
 // sweep, as `bootstrap/daemonSession.ts` binds it. Run as a program, this file is the first life: it works until it is
 // killed.
-import type { Database } from 'bun:sqlite'
 import { fileURLToPath } from 'node:url'
-import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { openDb } from './sqliteDatabase'
 import { createHumanGateTerminalSweepCommand } from '@/modules/collaboration/composition'
 import {
   createTaskLifecycleDurableConsumerDefinitions,
@@ -23,58 +20,9 @@ import {
 import type { JobOutcomeReporter } from '@/platform/background/jobOutcomes'
 import { configureLogger } from '@/platform/logging/logger'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
-import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
-import type { ProviderApplicationBinding } from './eachProvider'
+import { openSharedDatabase, type SharedDatabase } from './sharedDatabase'
 import { uncheckedRounds } from './jobOutcomes'
 import { taskExecutionParticipants } from './taskExecutionParticipantBindings'
-
-export type SharedDatabase = Readonly<
-  | { provider: 'sqlite'; path: string }
-  | { provider: 'postgresql'; url: string; generationId: string }
->
-
-const URL_ENV = 'AW_TEST_POSTGRESQL_URL'
-
-/** Opens the shared database as a process of its own would. */
-export function openSharedDatabase(shared: SharedDatabase): {
-  readonly binding: ProviderApplicationBinding
-  execute(statement: string): Promise<void>
-  close(): Promise<void>
-} {
-  if (shared.provider === 'sqlite') {
-    const db = openDb({ path: shared.path, skipMigrations: true })
-    const native: Database = db.$client
-    return {
-      binding: { provider: 'sqlite', db },
-      execute: async (statement) => void native.exec(statement),
-      close: async () => native.close(),
-    }
-  }
-  const databaseConfig = {
-    provider: 'postgresql' as const,
-    urlEnv: URL_ENV,
-    poolMax: 8,
-    connectTimeoutMs: 10_000,
-    statementTimeoutMs: 30_000,
-    idleTimeoutMs: 30_000,
-  }
-  const runtime = createPostgresqlDatabaseRuntime({
-    config: databaseConfig,
-    generationId: shared.generationId,
-    env: { [URL_ENV]: shared.url },
-  })
-  return {
-    binding: {
-      provider: 'postgresql',
-      db: createPostgresqlDatabaseClient(runtime, { liveSchema: persistenceSchemaBinding }),
-      runtime,
-      databaseConfig,
-    },
-    execute: async (statement) => void (await runtime.providerPool().unsafe(statement)),
-    close: async () => await runtime.close(),
-  }
-}
 
 export type FirstLife = Readonly<{
   maxAttempts: number

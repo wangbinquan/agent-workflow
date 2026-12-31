@@ -6,6 +6,7 @@
 // (impl-gate P2 — the resolver must NOT reclassify raw TypeErrors, that
 // masked app bugs as outages); details scalars interpolate with truncation;
 // one code for several cases: `details.kind` picks `errors.<code>__<kind>`;
+// a text about a node names it as the page does (`nodeName`);
 // describeApiError (string shell) keeps `: <raw>` appended for the
 // domain/fallback tiers ONLY (design-gate P1 — string-only surfaces must
 // not lose the diagnostic while exact matches stay clean sentences).
@@ -235,6 +236,38 @@ describe('resolveApiError', () => {
     )
     // no throw; unknown family lands on the misc domain template
     expect(r.matched).toBe('domain')
+  })
+})
+
+// RFC-751 — a question that a node cannot hear is refused, and the picker goes back to the node that has it. "This node
+// will not run again" stood below that one then, so it seemed to be about the wrong node.
+describe('a refusal about a node of the workflow names it', () => {
+  const refused = (code: string, nodeName?: (nodeId: string) => string | null) =>
+    resolveApiError(
+      new ApiError(409, code, 'raw', { nodeId: 'agent-single_7f3a' }),
+      nodeName === undefined ? undefined : { nodeName },
+    ).title
+  const CODES = [
+    'task-question-target-will-not-rerun',
+    'task-question-target-in-fan-out',
+    'manual-question-target-never-run',
+  ]
+
+  test.each(CODES)('%s: as the page calls it, in both languages', (code) => {
+    for (const [language, name] of [
+      ['zh-CN', '“编码”'],
+      ['en-US', '"编码"'],
+    ] as const) {
+      setLanguage(language)
+      expect(refused(code, (nodeId) => (nodeId === 'agent-single_7f3a' ? '编码' : null))).toContain(
+        name,
+      )
+    }
+  })
+
+  test.each(CODES)('%s: by its id where the page has no name for it', (code) => {
+    expect(refused(code, () => null)).toContain('“agent-single_7f3a”')
+    expect(refused(code)).toContain('“agent-single_7f3a”')
   })
 })
 

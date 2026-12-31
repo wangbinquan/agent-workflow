@@ -7,7 +7,7 @@
 //   1. gitChangedFiles returns tracked + untracked paths, deduped, no
 //      empty entries.
 //   2. gitChangedFiles works against HEAD (no rev-parse).
-//   3. Empty worktree (clean tree) → empty array.
+//   3. Empty worktree (clean tree) → empty array. A renamed file counts with both names (RFC-751).
 //   4. scheduler.ts finalize block uses gitChangedFiles, not gitDiffSnapshot.
 //   5. The git_diff port content is the newline join (downstream consumers
 //      that split on '\n' get the right list).
@@ -87,6 +87,23 @@ describe('RFC-060 PR-E — gitChangedFiles helper', () => {
       cleanup()
     }
   })
+
+  // RFC-751: the lists of several stretches of a wrapper's work are compared path by path, and git takes a deleted and a
+  // new file for a renamed one or not, depending on their content and on the user's settings.
+  test.each(['true', 'copies', 'false'])(
+    'a renamed file counts with both names (diff.renames=%s)',
+    async (renames) => {
+      const { dir, cleanup } = await makeRepo()
+      try {
+        await runGit(dir, ['config', 'diff.renames', renames])
+        await runGit(dir, ['mv', 'README.md', 'GUIDE.md'])
+        const files = await gitChangedFiles(dir, 'HEAD')
+        expect(files.sort()).toEqual(['GUIDE.md', 'README.md'])
+      } finally {
+        cleanup()
+      }
+    },
+  )
 })
 
 describe('RFC-060 PR-E — wrapper finalize uses gitChangedFiles, not gitDiffSnapshot', () => {

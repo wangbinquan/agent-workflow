@@ -433,7 +433,11 @@ describeEachProvider('RFC-359 rfc120-manual-questions database behavior', (harne
       } catch (e) {
         threw = e
       }
-      expect((threw as { code?: string }).code).toBe('manual-question-target-never-run')
+      // The page writes the name of the node into this refusal, so the refusal has to say which one it is.
+      expect(threw).toMatchObject({
+        code: 'manual-question-target-never-run',
+        details: { nodeId: QUESTIONER },
+      })
       const { taskQuestions } = tablesOf(db)
       const rows = await db.select().from(taskQuestions).where(eq(taskQuestions.taskId, taskId))
       expect(rows.length).toBe(0)
@@ -933,7 +937,11 @@ describeEachProvider('RFC-359 rfc120-manual-questions database behavior', (harne
       } catch (e) {
         threw = e
       }
-      expect((threw as { code?: string }).code).toBe('manual-question-target-never-run')
+      // The page writes the name of the node into this refusal, so the refusal has to say which one it is.
+      expect(threw).toMatchObject({
+        code: 'manual-question-target-never-run',
+        details: { nodeId: QUESTIONER },
+      })
       expect((await listOne(db, taskId))?.effectiveTargetNodeId).toBe(FIXER) // unchanged
       // run DESIGNER → allowed.
       await reassignTaskQuestion(db, taskExecutionParticipants, id, DESIGNER, actor)

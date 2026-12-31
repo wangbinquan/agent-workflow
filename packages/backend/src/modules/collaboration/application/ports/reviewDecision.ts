@@ -38,6 +38,7 @@ import type { BegunHumanGateOperation } from './humanGateOperationStore'
 import type { NodeRunWorkspaceRollbackScope } from './nodeRunWorkspaceRollback'
 import type { ReviewDocumentBodies } from './reviewDocumentBodies'
 import type { ReviewNodeMutationLock } from './reviewNodeMutationLock'
+import type { TaskQuestionBoardReads } from './taskQuestionBoard'
 
 /** The review gate's decide operation, as the compatibility replay reads it (`SELECT *`, the columns it uses). */
 export type ReviewGateOperationRow = Readonly<{
@@ -69,6 +70,8 @@ export interface ReviewDecisionReads {
     upstreamRunId: string,
     portName: string,
   ): Promise<Readonly<{ archiveJson: string | null }> | null>
+  /** Where the task's runs are, as the question board reads them: they tell where a rerun has to wait. */
+  runPlaces: TaskQuestionBoardReads['runPlaces']
   /** The task's node-run workspace rollback scope (task-execution's; null when the task has no workspace record). */
   workspaceRollback(taskId: string): Promise<NodeRunWorkspaceRollbackScope | null>
   /** A sibling review node's runs at the iteration (task-execution's node-run read). */

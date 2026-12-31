@@ -1,5 +1,5 @@
 import { testTaskCommandContext } from './helpers/taskCommandContext'
-import type { OracleRunRow } from '@/modules/task-execution/infrastructure/migration/oracle/rows'
+import type { SequencedOracleRunRow } from '@/modules/task-execution/infrastructure/migration/oracle/rows'
 import { nodeRunFixtureColumns } from './helpers/model/nodeRun'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 // RFC-109 —— `syncWorkflow`：把工作流的最新定义换进任务的冻结快照并从断点继续。
@@ -44,6 +44,7 @@ import { runGit } from '../src/platform/execution/local/gitProcess'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createEachProviderTaskExecution } from './helpers/eachProviderTaskExecution'
 import { registerProviderFixtureCleanup } from './helpers/providerFixtureCleanup'
+import { graph, runs } from './helpers/wrapperRuns'
 import {
   migrateWorkflowDefinitionToLatest,
   type WorkflowDefinition,
@@ -497,13 +498,17 @@ describe('RFC-109 selectSyncRollbackTargets (Codex F4)', () => {
 })
 
 describe('RFC-109 buildSyncRunSummary — live wrapper state (Codex re-review P2)', () => {
-  type Row = OracleRunRow
+  type Row = SequencedOracleRunRow
+  let seq = 0
   const wrun = (over: Partial<Row>): Row =>
     ({
       id: ulid(),
       taskId: 't',
       nodeId: 'w',
+      seq: ++seq,
       parentNodeRunId: null,
+      containerRunId: null,
+      rerunCause: null,
       iteration: 0,
       retryIndex: 0,
       reviewIteration: 0,
@@ -511,8 +516,9 @@ describe('RFC-109 buildSyncRunSummary — live wrapper state (Codex re-review P2
       wrapperProgressJson: null,
       ...over,
     }) as unknown as Row
+  const definition = graph({ w: ['inner'] })
   const live = (rows: Row[], nodeId: string) =>
-    buildSyncRunSummary(rows).get(nodeId)?.hasLiveWrapperState ?? false
+    buildSyncRunSummary(rows, definition).get(nodeId)?.hasLiveWrapperState ?? false
 
   test('terminal-breadcrumb wrappers (done/failed/exhausted + progress) are NOT live', () => {
     for (const status of ['done', 'failed', 'exhausted'] as const) {
@@ -542,5 +548,55 @@ describe('RFC-109 buildSyncRunSummary — live wrapper state (Codex re-review P2
     const doneChild = wrun({ id: '01D', nodeId: 'inner', parentNodeRunId: '01P', status: 'done' })
     expect(live([parent, liveChild], 'w')).toBe(true)
     expect(live([parent, doneChild], 'w')).toBe(false)
+  })
+
+  // RFC-751: when a wrapper starts anew, the ones in its former body are left as they were. Counted, they refused every
+  // sync of the task from then on, also of one that was done.
+  test.each<[string, string[], string]>([
+    [
+      'the open ones, at any depth',
+      ['git:awaiting_human made=1', 'loop:awaiting_human@git made=1'],
+      'git loop',
+    ],
+    [
+      'not the one that waits in a body that was given up',
+      [
+        'git:failed made=1',
+        'loop:awaiting_human@git made=1',
+        'git:done made=1',
+        'loop:done@git made=1',
+      ],
+      '',
+    ],
+    ['nor one that has run again since', ['loop:canceled made=1', 'loop:done made=1'], ''],
+    [
+      'nor one of an earlier round',
+      ['loop:awaiting_human', 'git:interrupted@loop#0 made=1', 'git:done@loop#1 made=1'],
+      'loop',
+    ],
+    [
+      'the one that waits in the body that the next run has gone on with',
+      ['git:done made=1', 'loop:awaiting_human@git made=1', 'git:awaiting_human goes-on made=1'],
+      'git loop',
+    ],
+    [
+      'a fan-out with a part at work, not one in a body that was given up',
+      [
+        'git:failed made=1',
+        'fan:failed@git',
+        'part:running@fan',
+        'git:running made=1',
+        'fanB:running@git',
+        'partB:running@fanB',
+      ],
+      'fanB git',
+    ],
+  ])('RFC-751 of the wrappers in the middle of a round only %s', (_, texts, expected) => {
+    // Only the kinds of the wrappers matter here.
+    const layers = graph({ git: [], loop: [], fan: [], fanB: [] })
+    const inTheMiddle = [...buildSyncRunSummary(runs(...texts), layers)].flatMap(
+      ([nodeId, { hasLiveWrapperState }]) => (hasLiveWrapperState ? [nodeId] : []),
+    )
+    expect(inTheMiddle.sort().join(' ')).toBe(expected)
   })
 })

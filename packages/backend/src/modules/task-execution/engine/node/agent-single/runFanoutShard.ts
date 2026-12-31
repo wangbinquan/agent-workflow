@@ -40,6 +40,8 @@ export interface DispatchShardArgs {
   ports: AgentNodeExecutionPorts
   wrapperId: string
   wrapperRunId: string
+  /** The runs of the fan-out in its place, this one among them. */
+  generations: readonly string[]
   innerNode: WorkflowNode
   innerAgent: Agent
   iteration: number
@@ -126,10 +128,12 @@ async function dispatchFanoutShardAttempt(args: DispatchShardArgs): Promise<Disp
   const valueHash = shard === null ? null : rules.shardValueHash(shard.value)
 
   // Idempotent (re)dispatch — RFC-098 B3 (audit S-19): candidates are anchored
-  // on (taskId, innerNodeId, iteration, shardKey, parentNodeRunId IS NOT NULL),
-  // RELAXED from the old "parentNodeRunId = this wrapperRunId" so a retried
-  // wrapper generation (failed → resume mints a FRESH wrapperRunId) can replay
-  // the previous generation's done children instead of re-running every shard.
+  // on (taskId, innerNodeId, iteration, shardKey, a parent among the runs of the
+  // fan-out in its place), RELAXED from the old "parentNodeRunId = this
+  // wrapperRunId" so a retried wrapper generation (failed → resume mints a FRESH
+  // wrapperRunId) can replay the previous generation's done children instead of
+  // re-running every shard. Not those of a fan-out in another body: what they
+  // changed is not in the files around this one.
   // The non-null parent filter keeps frontier invisibility intact (deriveFrontier
   // / buildFreshestSettledPerNode / pickFreshestRun all skip child rows) AND
   // excludes the top-level inert placeholder rows retryNode mints for inner
@@ -159,6 +163,7 @@ async function dispatchFanoutShardAttempt(args: DispatchShardArgs): Promise<Disp
     (
       await ledger.shardSet(taskId, {
         wrapperRunId,
+        generations: args.generations,
         iteration,
         shards: [{ nodeId: innerNode.id, shardKey: rowShardKey, valueHash }],
         reuseDisabled: args.reuseDisabled,

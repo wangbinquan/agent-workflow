@@ -66,6 +66,7 @@ export type RepairAction =
       kind: 'review-dispatch'
       definition: WorkflowDefinition
       node: WorkflowNode
+      containerRunId: string | null
       iteration: number
       scopeRoot: WorkspaceRef | ''
     }>

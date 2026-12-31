@@ -25,8 +25,10 @@ import type {
 import type { HumanGateTaskLockPort } from '../../composition/required-ports'
 import { readClarifyAnswerProjection } from '../clarifyAnswerQueries'
 import { createCollaborationCommandContext } from '../collaborationCommandContext'
+import { readHoldingQuestions } from '../holdingQuestions'
 import { runIdsWithOutput } from '../nodeRunOutputPresence'
 import type { TaskExecutionParticipantBindings } from '../taskExecutionParticipantBindings'
+import { readTaskRunPlaces } from '../taskRunPlaces'
 import { reconcileRoundEntriesTx } from './taskQuestionEntries'
 
 /**
@@ -94,17 +96,10 @@ export function createTaskQuestionBoardReads(input: Handle): TaskQuestionBoardRe
       return taskExecutionParticipants.createNodeRunQueries(db).list({ taskId: taskId })
     },
     runPlaces(taskId) {
-      return taskExecutionParticipants
-        .createNodeRunQueries(db)
-        .listFields({ taskId }, [
-          'id',
-          'seq',
-          'nodeId',
-          'status',
-          'containerRunId',
-          'iteration',
-          'wrapperProgressJson',
-        ])
+      return readTaskRunPlaces(db, taskExecutionParticipants, taskId)
+    },
+    holdingQuestions(taskId) {
+      return readHoldingQuestions(db, taskId)
     },
     runIdsWithOutput(runIds) {
       return runIdsWithOutput(db, taskExecutionParticipants, runIds)

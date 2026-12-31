@@ -12,6 +12,7 @@ import {
   parseTriggerContextJson,
   type Task,
   type TaskStatus,
+  type WorkflowDefinition,
   type WorkflowSyncPreview,
 } from '@agent-workflow/shared'
 import type { WorkflowCatalogDetail } from '@/modules/resource-catalog/public/types'
@@ -22,6 +23,7 @@ import { taskSubjectFromDefinition } from '../../domain/taskSubject'
 import {
   builtinWorkflowSyncPreview,
   notSyncableWorkflowPreview,
+  wrappersInTheMiddle,
 } from '../../domain/workflowSyncPreview'
 import { selectSyncRollbackTargets } from '../resumeRollbackTargets'
 import { taskCommandEventIdentity } from '../taskCommandContext'
@@ -44,17 +46,13 @@ type NodeRunRow = NodeRunCheckpointSnapshot
 async function syncRunSummary(
   reads: Pick<TaskRouteCommandReads, 'listRunsWithCheckpoints' | 'runSelection' | 'producedPorts'>,
   taskId: string,
+  definition: WorkflowDefinition,
 ) {
   const runs = await reads.listRunsWithCheckpoints(taskId)
-  const byNode = new Map<string, NodeRunRow[]>()
-  for (const run of runs) {
-    const existing = byNode.get(run.nodeId)
-    if (existing === undefined) byNode.set(run.nodeId, [run])
-    else existing.push(run)
-  }
+  const nodeIds = new Set(runs.map((run) => run.nodeId))
   const freshestDone = new Map<string, NodeRunRow>()
   const selection = reads.runSelection()
-  for (const nodeId of byNode.keys()) {
+  for (const nodeId of nodeIds) {
     const selected = (
       await selection.familyHistory(taskId, { nodeId }, { topLevelOnly: true, statusIn: ['done'] })
     ).at(-1)
@@ -79,23 +77,13 @@ async function syncRunSummary(
       hasLiveWrapperState: boolean
     }
   >()
-  for (const [nodeId, rows] of byNode) {
+  const inTheMiddle = wrappersInTheMiddle(runs, definition)
+  for (const nodeId of nodeIds) {
     const done = freshestDone.get(nodeId)
-    const ids = new Set(rows.map((row) => row.id))
     summary.set(nodeId, {
       hasCompletedRun: done !== undefined,
       producedPorts: done === undefined ? new Set() : (ports.get(done.id) ?? new Set()),
-      hasLiveWrapperState: rows.some(
-        (row) =>
-          (row.parentNodeRunId === null &&
-            row.wrapperProgressJson !== null &&
-            !['done', 'failed', 'exhausted'].includes(row.status)) ||
-          (row.parentNodeRunId !== null &&
-            ids.has(row.parentNodeRunId) &&
-            !['done', 'failed', 'canceled', 'interrupted', 'skipped', 'exhausted'].includes(
-              row.status,
-            )),
-      ),
+      hasLiveWrapperState: inTheMiddle.has(nodeId),
     })
   }
   return summary
@@ -269,7 +257,7 @@ export async function syncWorkflow(
   const diff = diffWorkflowForSync(
     frozenDefinition,
     workflow.definition,
-    await syncRunSummary(dependencies.store.reads, input.taskId),
+    await syncRunSummary(dependencies.store.reads, input.taskId, frozenDefinition),
   )
   if (!diff.differs) {
     throw new ConflictError(

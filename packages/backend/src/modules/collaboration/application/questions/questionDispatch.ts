@@ -71,7 +71,6 @@ import {
 import { TASK_QUESTION_CONFLICT } from '../../domain/taskQuestionConflicts'
 import {
   CLOSED_LEDGER,
-  computeUpstreamFrontier,
   decisionResultFromEnvelope,
   effectiveTarget,
   entryOriginIds,
@@ -97,14 +96,13 @@ import {
   isDispatchedEntryConsumed,
 } from '../clarify/rerunLedger'
 import { evaluateDesignerRerunReadiness } from '../clarify/designerReadiness'
-import { assertNoneIsLeftBehind, rerunReachOf } from './rerunReach'
+import { rerunReachOf, waitingForAnother } from './rerunReach'
 import { taskNodeHasRun } from './taskQuestionBoard'
 import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { createLogger } from '@/platform/logging/logger'
 import { committedEventGroupId, type CommittedEventRef } from '@/platform/events/committed/types'
 import {
-  buildWorkflowScopeParentMap,
   type RunLineageView,
   type WorkflowDefinition,
   WORKGROUP_TURN_LEADER_NODE_ID as WG_LEADER_NODE_ID,
@@ -579,18 +577,20 @@ async function planDispatchFrontier(
     )
   }
   const affected = new Set(byTarget.keys())
-  //    What the runs say matters only when a wrapper is around one of them, here and further down (5b, 6).
-  const wrapped = buildWorkflowScopeParentMap(definition)
-  const reach = [...affected].some((nodeId) => wrapped.has(nodeId))
-    ? await rerunReachOf(dependencies.boardReads, taskId, definition)
-    : null
-  //    A rerun in a wrapper that is over waits for that wrapper: until the next round of a loop, or for good. The agent
-  //    behind it goes on now, with its answers. Left to wait as well, it was passed over in the round that it is in.
-  const frontier = computeUpstreamFrontier(
-    definition,
-    affected,
-    new Set([...affected].filter((nodeId) => reach?.waitsForItsWrapper(nodeId) !== true)),
-  )
+  const reach = await rerunReachOf(dependencies.boardReads, taskId, definition)
+  //    The others run by themselves behind those, and find their answers then. A rerun in a wrapper that is over brings
+  //    nobody anything: it waits for that wrapper, until the next round of a loop, or for good. The agent behind it goes on
+  //    now, with its answers. Left to wait as well, it was passed over in the round that it is in.
+  const frontier = new Set(reach.needARerun(affected))
+  //    One of them may wait for another all the same: that one is before the wrapper around it, or a sync has put it before
+  //    the node. An answer that was sent alone may have got it a rerun already, and then that takes these too
+  //    (findOpenDispatchTarget).
+  const waiting = waitingForAnother(frontier, reach)
+  if (waiting.length > 0) {
+    const runs = await reads.listDispatchFacts(taskId)
+    for (const nodeId of waiting)
+      if (areStillToReadTheirAnswers(await openRunsOf(nodeId, runs))) frontier.delete(nodeId)
+  }
 
   // 5. Multi-source readiness — for EVERY affected GRAPH-DESIGNER node (frontier AND
   //    non-frontier), BEFORE stamping any dispatched_at (Codex H2 re-gate). The deferred
@@ -613,9 +613,6 @@ async function planDispatchFrontier(
   for (const nodeId of frontier) {
     await assertSafeFrontierTarget(dependencies, taskId, nodeId)
   }
-  //     And none of them may leave another one behind, inside a wrapper that is still open.
-  if (reach !== null) assertNoneIsLeftBehind(reach, affected)
-
   // 5c. Codex (ship-gate) — DO NOT mint a second cross-clarify-answer rerun on a node that
   //     already holds an OPEN (unconsumed) dispatched designer question: two reruns on the
   //     same (node, iteration) conflict (ULID freshness picks the newer, the older's bound
@@ -684,7 +681,7 @@ async function planDispatchFrontier(
           cause,
           definition,
           sk === null ? undefined : sk,
-          reach?.openFrameAround(nodeId) ?? null,
+          reach.openFrameAround(nodeId),
         ),
       )
     }),
@@ -1454,6 +1451,41 @@ interface OpenDispatchBlocker {
 }
 
 /**
+ * The node-wide open run obligation — the top-level runs that still owe work. Codex rounds 5-6:
+ *   • ACTIVE runs (pending/running/awaiting_*) are executable and adopted by the scheduler /
+ *     workgroup engine even when a NEWER done row exists in the same shard (recovery/legacy) →
+ *     ALWAYS a live obligation.
+ *   • A REVIVABLE-TERMINAL run (failed/canceled/interrupted) owes a retry ONLY while it has NOT
+ *     been superseded — i.e. it is still the freshest (max-id) row of its shard. A failed attempt
+ *     followed by a newer done retry is dead (else the stale failed row deadlocks the legacy
+ *     ledger forever, round-4/5).
+ *   • done/skipped/exhausted → finished, no obligation.
+ */
+async function openRunsOf(
+  nodeId: string,
+  runs: ReadonlyArray<DispatchRunRow>,
+): Promise<readonly DispatchRunRow[]> {
+  const history = await createRunHistorySnapshot(
+    '',
+    runs.map((row) => ({ ...row, taskId: '' })),
+  ).familyHistory('', { nodeId }, { topLevelOnly: true })
+  const freshestByShard = new Map(history.map((row) => [row.shardKey, row]))
+  return runs.filter((r) => {
+    if (r.nodeId !== nodeId || r.parentNodeRunId !== null) return false
+    if (r.status === 'pending' || r.status === 'running') return true
+    if (r.status === 'awaiting_review' || r.status === 'awaiting_human') return true
+    if (r.status === 'failed' || r.status === 'canceled' || r.status === 'interrupted') {
+      return freshestByShard.get(r.shardKey ?? null)?.id === r.id // revivable only while not superseded
+    }
+    return false // done / skipped / exhausted → finished
+  })
+}
+
+/** There is one, and none of them has started: what is sent to the node now is read as well. */
+const areStillToReadTheirAnswers = (openRuns: readonly DispatchRunRow[]): boolean =>
+  openRuns.length > 0 && openRuns.every(({ status }) => isStillToReadItsAnswers(status))
+
+/**
  * Codex (ship-gate) — the FIRST affected node that already holds an OPEN (unconsumed)
  * dispatched question, or null. "Unconsumed" is the SAME oracle the read-side uses
  * (resolveHandlerRun lineage): a dispatched entry is open while its handler run is
@@ -1532,39 +1564,15 @@ async function findOpenDispatchTarget(
       eShard === null &&
       mintShards !== undefined &&
       [...mintShards].some((s) => s !== null)
-    // The node-wide open run obligation — a top-level run that still owes work. Codex rounds 5-6:
-    //   • ACTIVE runs (pending/running/awaiting_*) are executable and adopted by the scheduler /
-    //     workgroup engine even when a NEWER done row exists in the same shard (recovery/legacy) →
-    //     ALWAYS a live obligation.
-    //   • A REVIVABLE-TERMINAL run (failed/canceled/interrupted) owes a retry ONLY while it has NOT
-    //     been superseded — i.e. it is still the freshest (max-id) row of its shard. A failed attempt
-    //     followed by a newer done retry is dead (else the stale failed row deadlocks the legacy
-    //     ledger forever, round-4/5).
-    //   • done/skipped/exhausted → finished, no obligation.
-    // (openRun is also the surfaced blocker below.)
-    const history = await createRunHistorySnapshot(
-      '',
-      inputs.runs.map((row) => ({ ...row, taskId: '' })),
-    ).familyHistory('', { nodeId: target }, { topLevelOnly: true })
-    const freshestByShard = new Map(history.map((row) => [row.shardKey, row]))
-    const openRuns = inputs.runs.filter((r) => {
-      if (r.nodeId !== target || r.parentNodeRunId !== null) return false
-      if (r.status === 'pending' || r.status === 'running') return true
-      if (r.status === 'awaiting_review' || r.status === 'awaiting_human') return true
-      if (r.status === 'failed' || r.status === 'canceled' || r.status === 'interrupted') {
-        return freshestByShard.get(r.shardKey ?? null)?.id === r.id // revivable only while not superseded
-      }
-      return false // done / skipped / exhausted → finished
-    })
-    const openRun = openRuns[0]
+    const openRuns = await openRunsOf(target, inputs.runs)
+    const openRun = openRuns[0] // also the surfaced blocker below
     // Nothing is minted here: an earlier node of the batch goes first. So a rerun that is still to read its answers takes
     // these too: one that waits, and one that was cut short, by a restart of the service or by a failure, and starts
     // again. It is the one that an answer sent alone got while that earlier node still waited for its own: it cannot
     // start before the batch goes, and refusing the batch until it is done would leave both waiting for good.
     if (
       queuedCauseByTarget.get(target) === causeClassForEntry(e) &&
-      openRun !== undefined &&
-      openRuns.every((r) => isStillToReadItsAnswers(r.status))
+      areStillToReadTheirAnswers(openRuns)
     ) {
       continue
     }

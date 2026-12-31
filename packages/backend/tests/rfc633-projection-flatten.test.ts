@@ -866,6 +866,24 @@ describe('RFC-633 §4 step 3 — what a re-projection writes', () => {
     expect(diff.update[0]!.nRounds).toBe(4)
   })
 
+  // The database engine counts loops from these rows, so a run that is not the last of its loop has to say so there.
+  test('a wrapper run that the wrapper went on from later is void; the last one is stored as it always was', () => {
+    const facts = richFacts()
+    const voidOf = (wentOnLater: boolean) =>
+      rowOf(
+        flattenUnit(
+          richInput({
+            ...facts,
+            wrappers: [wrapperOf({ ...facts.wrappers[0]!, wentOnLater })],
+          }),
+        ).facts,
+        'wrapper',
+        'w-1',
+      ).bVoid
+    expect(voidOf(true)).toBe(true)
+    expect(voidOf(false)).toBeNull()
+  })
+
   // Design §3.7 / §4 step 3: "a unit that ran one more node writes the rows of that node and
   // nothing else" (rowDiff.ts). The rows of the other runs, calls and gates are the same rows.
   test('one more node run writes that run’s row and nothing else', () => {

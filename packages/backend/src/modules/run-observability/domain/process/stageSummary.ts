@@ -193,7 +193,10 @@ export function stageAggregatesOf(totals: StageTotals): StageAggregates {
 
 /** A loop's and a fan-out's own invocations at one stage (`loopFactsOf`, the fan-out row). */
 export interface StageWrapperAggregates {
-  /** Invocations in ended units; `capped` uses the stage's loop settings. */
+  /**
+   * Loops in ended units; `capped` uses the stage's loop settings. One that went on after it had finished is one loop, with
+   * all the rounds it went and the end it came to: it may have gone more rounds than the setting allows in one go.
+   */
   readonly loop: {
     readonly runs: number
     readonly roundsSum: number
@@ -242,7 +245,7 @@ export function stageWrapperAggregatesOf(
       entry.fanout.shardsSum += wrapper.shards
       if (wrapper.shards > 0) entry.fanout.withShards++
       if (wrapper.status === 'failed' && wrapper.shards > 0) entry.fanout.failedWithShards++
-      if (!ended) continue
+      if (!ended || wrapper.wentOnLater) continue
       const settings = loops?.get(wrapper.stageKey)
       const max = settings?.maxIterations ?? null
       const continuesAtCap = settings?.continuesAtCap ?? false

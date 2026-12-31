@@ -11,12 +11,33 @@ import { directNodeIdsOf } from './executionScope'
 // wrapper run lifecycle and the run-liveness report (via public/queries) share it.
 
 /** Safe read of a wrapper node's inner `nodeIds` (absent / non-array → []). */
-function innerNodeIdsOf(node: WorkflowNode | undefined): readonly string[] {
+export function innerNodeIdsOf(node: WorkflowNode | undefined): readonly string[] {
   // RFC-409: inside task-execution, wrapper membership is read through the scope index's one reader
   // (RFC-339 lock); same array guard and string filter as before.
   return node === undefined
     ? []
     : directNodeIdsOf(node as unknown as { readonly nodeIds?: unknown })
+}
+
+/** The nodes directly in each wrapper, by the wrapper. */
+type Members = ReadonlyMap<string, readonly string[]>
+const membersOf = (definition: WorkflowDefinition): Members =>
+  new Map(definition.nodes.map((node) => [node.id, innerNodeIdsOf(node)]))
+
+/** Adds to `inside` what is in a wrapper, at any depth; nothing for a node that is none. */
+function addMembers(
+  wrapperNodeId: string,
+  members: Members,
+  inside: Set<string>,
+  visiting: Set<string> = new Set(),
+): Set<string> {
+  if (visiting.has(wrapperNodeId)) return inside
+  visiting.add(wrapperNodeId)
+  for (const id of members.get(wrapperNodeId) ?? []) {
+    inside.add(id)
+    addMembers(id, members, inside, visiting)
+  }
+  return inside
 }
 
 /**
@@ -27,17 +48,36 @@ function innerNodeIdsOf(node: WorkflowNode | undefined): readonly string[] {
 export function wrapperInnerDescendants(
   wrapperNodeId: string,
   definition: WorkflowDefinition,
-  acc: Set<string> = new Set(),
-  visiting: Set<string> = new Set(),
 ): Set<string> {
-  if (visiting.has(wrapperNodeId)) return acc
-  visiting.add(wrapperNodeId)
-  const node = definition.nodes.find((n) => n.id === wrapperNodeId)
-  for (const id of innerNodeIdsOf(node)) {
-    acc.add(id)
-    wrapperInnerDescendants(id, definition, acc, visiting)
-  }
-  return acc
+  return addMembers(wrapperNodeId, membersOf(definition), new Set())
+}
+
+/** An edge that brings a value: who reads it, whom the edge names, and whose value it is. */
+interface Inflow {
+  readonly reader: string
+  readonly from: string
+  readonly source: string
+}
+
+function inflowsOf(definition: WorkflowDefinition): readonly Inflow[] {
+  const parents = buildWorkflowScopeParentMap(definition)
+  return definition.edges.flatMap((e) => {
+    // An input of a wrapper around the reader. That one is at work as long as the reader is: whatever fills the input, it has
+    // read, and its own run says nothing about that. `buildScopeUpstreams` leaves these edges out as well.
+    if (e.boundary !== undefined) return []
+    // RFC-147: same shared registry projection buildScopeUpstreams uses —
+    // the historical hand-copied block (whose comment demanded "keep the
+    // two in lockstep") is gone; lockstep is now structural.
+    if (channelEdgeDataflowSkip(e)) return []
+    const resolved = resolveWorkflowSourceRef(definition, e.source, e.target.nodeId, parents)
+    return [
+      {
+        reader: e.target.nodeId,
+        from: e.source.nodeId,
+        source: resolved.ok ? resolved.source.nodeId : e.source.nodeId,
+      },
+    ]
+  })
 }
 
 /**
@@ -72,20 +112,40 @@ export function wrapperExternalUpstreamSources(
 ): Set<string> {
   const scope = wrapperInnerDescendants(wrapperNodeId, definition)
   scope.add(wrapperNodeId)
-  const parents = buildWorkflowScopeParentMap(definition)
-  const sources = new Set<string>()
-  for (const e of definition.edges) {
-    if (!scope.has(e.target.nodeId)) continue
-    if (scope.has(e.source.nodeId)) continue
-    // RFC-147: same shared registry projection buildScopeUpstreams uses —
-    // the historical hand-copied block (whose comment demanded "keep the
-    // two in lockstep") is gone; lockstep is now structural.
-    if (channelEdgeDataflowSkip(e)) continue
-    const resolved = resolveWorkflowSourceRef(definition, e.source, e.target.nodeId, parents)
-    sources.add(resolved.ok ? resolved.source.nodeId : e.source.nodeId)
-  }
   // RFC-354 (schema v6): review / output dependencies are ordinary edges, so the
-  // edge walk above already covers them (the implicit `inputSource` /
+  // edge walk already covers them (the implicit `inputSource` /
   // `ports[].bind` mirror of buildScopeUpstreams retired with those fields).
-  return sources
+  return new Set(
+    inflowsOf(definition)
+      .filter(({ reader, from }) => scope.has(reader) && !scope.has(from))
+      .map(({ source }) => source),
+  )
+}
+
+/**
+ * Every node that this one waits for, over any number of steps: what it or the body of a wrapper reads on the canvas, and
+ * what that comes from, with all that is in a wrapper among them. Whether it starts again once one of them has run again is
+ * another question: that goes by what its last run has read (`runsAgain.ts`).
+ */
+export function nodesBefore(nodeId: string, definition: WorkflowDefinition): ReadonlySet<string> {
+  // The workflow is read once and not again for every node on the way: the scheduler asks at every step.
+  const members = membersOf(definition)
+  const inflowsTo = new Map<string, Inflow[]>()
+  for (const inflow of inflowsOf(definition)) {
+    const others = inflowsTo.get(inflow.reader)
+    if (others === undefined) inflowsTo.set(inflow.reader, [inflow])
+    else others.push(inflow)
+  }
+  const before = new Set<string>()
+  const open = [nodeId]
+  for (let next = open.pop(); next !== undefined; next = open.pop()) {
+    const scope = addMembers(next, members, new Set([next]))
+    for (const { from, source } of [...scope].flatMap((id) => inflowsTo.get(id) ?? [])) {
+      if (scope.has(from) || before.has(source)) continue
+      before.add(source)
+      addMembers(source, members, before)
+      open.push(source)
+    }
+  }
+  return before
 }

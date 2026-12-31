@@ -99,10 +99,10 @@ export function mountTaskQuestionRoutes(app: Hono, operations: CollaborationRout
     },
   )
 
-  // RFC-120 §15 — author a MANUAL question (自主新增/复制). Member-gated (任务成员；ACL
-  // 同 reassign/stage). Body { title, body, targetNodeId? }: title+body required; if
-  // targetNodeId is given it must be a workflow agent node and the row is created staged
-  // (待下发) ready for batch-dispatch (§15.2), else 待指派. Dispatch + manual_body injection
+  // RFC-120 §15 — author a MANUAL question (自主新增). Member-gated (任务成员；ACL
+  // 同 reassign/stage). Body { title, body, targetNodeId }, all three required: the target is a
+  // workflow agent node that has run at least once, and the row is created staged (待下发),
+  // ready for batch-dispatch (§15.2). Dispatch + manual_body injection
   // reuse the §18 per-node queue (which requires a deferred-dispatch task). The creator is
   // recorded for audit only — NEVER enters a prompt (RFC-099 prompt-isolation).
   registerRoute(

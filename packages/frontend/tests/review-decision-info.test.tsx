@@ -2,8 +2,8 @@
 //
 // 锁定 design D1 的展示规则：
 //   - rejected：决策 chip + 决策人 + 时间 + 「退回原因」全文；原因缺失显示占位。
-//   - superseded：决策人为系统（不渲染 AttributionChip）+ 'upstream-refreshed'
-//     映射为系统作废说明文案。
+//   - superseded：决策人为系统（不渲染 AttributionChip）+ 'upstream-refreshed'、
+//     'wrapper-started-anew' 映射为系统作废说明文案。
 //   - iterated：显示决策人/时间，但**不**重复展示 decisionReason（它是渲染态
 //     评论块，与冻结评论重复）。
 //   - pending / 无决策：整块不渲染。
@@ -68,6 +68,25 @@ describe('ReviewDecisionInfo', () => {
       'Upstream output refreshed',
     )
   })
+
+  test.each([
+    ['zh-CN', '所在的包装器已从头开始，本版已被系统作废。'],
+    ['en-US', 'The wrapper around it started over — this version was retired by the system.'],
+  ])(
+    'superseded：包装器从头开始时收回的一版写明原因，不显示机器标记（%s）',
+    async (language, text) => {
+      await i18n.changeLanguage(language)
+      render(
+        <ReviewDecisionInfo
+          decision="superseded"
+          decisionReason="wrapper-started-anew"
+          decidedAt={1751000000000}
+          decidedBy="system"
+        />,
+      )
+      expect(screen.getByTestId('review-decision-reason').textContent).toBe(text)
+    },
+  )
 
   test('iterated：显示决策人/时间，但不重复展示 decisionReason', async () => {
     await i18n.changeLanguage('en-US')

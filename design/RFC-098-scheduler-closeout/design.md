@@ -93,6 +93,8 @@ errorSummary='snapshot-lost')` + HTTP 抛错；scheduler 重试路径 → 节点
     重跑）；innerRows 改 done-filter + freshest-per-shardKey；锚与 shard 同步放宽。
   - findResumableWrapperRun 不动（failed 保持 terminal；复用走子行锚）——loop/git resume
     测试零波及。
+    **RFC-751 改**：接着跑过或让过路而失败的 loop/git wrapper，resume 时原来那条接着做；别的失败的
+    仍如上文（`design/RFC-751-finished-wrapper-goes-on/design.md` §3.4、§6.6）。
 - S-28：三处 wrapper fresh-mint 后补 `transitionNodeRunStatus(mark-running)`、广播后移；
   markWrapperTerminal allowedFrom 去 'pending' + 注释修正；runner eager 广播下移到
   mark-running 之后；lifecycle.ts 固化「先写 DB 后广播」注释。
@@ -100,6 +102,8 @@ errorSummary='snapshot-lost')` + HTTP 抛错；scheduler 重试路径 → 节点
   {canceled, interrupted} 时不铸 failed 占位行（行本身即复活信号）；kindOf map 提前到无条件
   构建；下游 cascade 占位保留。retry-cascade-kind-matrix 钉点按其头注预告翻转；先给
   rfc095-wrapper-canceled-revival 补 wrapper-自身-行目标 RED 用例。
+  **RFC-751 改**：让过路正等着的（`pending`）、接着跑过或让过路而失败的也不铸；下游还开着的 loop/git
+  wrapper 不再铸 cascade 占位（`design/RFC-751-finished-wrapper-goes-on/design.md` §3.4）。
 
 ## B4 — WP-10（survey §wp6d-wp10 后半）
 
@@ -171,6 +175,9 @@ format + build:binary；推送后 CI 绿再进下一批。
    consumed，resume 不覆盖**（终态自然判 stale → 下轮全量重跑，多一轮但收敛正确）。
    正文 B3「每次进入覆盖写（对齐 fanout）」作废。同 invocation 内 wrapper done→stale 落
    blocked('stale-done-in-invocation-dedup') 的有界退化（resume 可解）写入失败模式表。
+   **RFC-751 改**：停着时外部源变了的 wrapper，resume 时先把手里的改动合并出去、从外面重新抄一份，
+   再重写 consumed——变化真的读进来了，不会被掩盖；上面那种退化也不再有。没有让路的 resume 仍不覆盖
+   （`design/RFC-751-finished-wrapper-goes-on/design.md` §6.3、§6.9）。
 7. **S-20 reuseDisabled 持久化**（攻击面 1c 成立——内存 flag 在 crash-resume 后丢失，比较
    基线已被覆盖，路径族 shard 跨代回放旧结果）：`reuseDisabled` 落 wrapperProgressJson
    （markWrapperTerminal 时清除）。
@@ -183,7 +190,7 @@ format + build:binary；推送后 CI 绿再进下一批。
    （=今日累计语义，多报而非丢报；「纯路径集」降级方向作废——会把真改动扣掉）；hash-equal
    扣除裁决为正确（与 git 状态语义一致），钉「pre-dirty 改又改回 → 不出现在 git_diff」用例；
    'deleted' 哨兵按状态比较；跨代 interplay（stale 重跑第二代把第一代残留当 preDirty）与
-   「wrapper 重跑无回滚」开放点同源，记录。
+   「wrapper 重跑无回滚」开放点同源，记录（清单的一半由 RFC-751 结掉，见 `design/design.md` §6.5）。
 10. **工厂 running 直铸裁清**（攻击面 6）：RFC-053 状态机只管 update 不管 insert——收编 =
     搬调用点不改语义（不做两步 insert+transition）；工厂加断言
     `status==='running' ⟹ parentNodeRunId 非 null`（frontier 不可见性约束）违反即 throw +

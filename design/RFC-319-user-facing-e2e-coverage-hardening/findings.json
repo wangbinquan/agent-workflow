@@ -1,7 +1,7 @@
 {
   "generatedAt": "2026-08-24",
   "note": "逐条依据/证据/补测建议见同目录 findings.md；本文件只是它的机器索引",
-  "total": 846,
+  "total": 847,
   "rows": [
     {
       "id": "AGENT-01",
@@ -6382,6 +6382,15 @@
       "coverage": "browser-e2e",
       "gapKind": "covered",
       "risk": "P2",
+      "verdict": "confirmed-covered"
+    },
+    {
+      "id": "HUMAN-54",
+      "domain": "人机交互门：澄清 / 评审 / 反问 / 人工门",
+      "title": "审计的问题交给跑完的 git 包装器里的编码：回答页与看板卡片先说明会再跑什么，从看板下发之后包装器接着跑，运行历史写“接着跑”",
+      "coverage": "browser-e2e",
+      "gapKind": "covered",
+      "risk": "P1",
       "verdict": "confirmed-covered"
     },
     {

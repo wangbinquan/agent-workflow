@@ -7,7 +7,7 @@ import {
   TERMINAL_TASK_STATUSES,
   type TaskStatus,
 } from '@agent-workflow/shared'
-import { sql, type SQLWrapper } from 'drizzle-orm'
+import { and, eq, isNull, sql, type SQLWrapper } from 'drizzle-orm'
 import {
   storedRepositoryRef,
   storedWorkspaceRef,
@@ -27,7 +27,9 @@ import type {
   WorkspaceGcMount,
   WorkspaceGcTask,
 } from '../application/ports/taskWorkspaceMaintenance'
+import { hasWrapperToTakeUp } from '../domain/wrapperBody'
 import { existingTaskIds } from './existingTaskIds'
+import { nodeRunReadColumns } from './nodeRunQueries'
 
 interface RawWorkspaceTaskRow extends Record<string, unknown> {
   readonly id: string
@@ -217,6 +219,35 @@ export class TaskWorkspaceMaintenanceStore
     `)
     return rows.some(
       ({ status }) => !isTerminalTaskStatus(status as TaskStatus) || status === 'interrupted',
+    )
+  }
+
+  async hasWrapperToTakeUp(taskId: string): Promise<boolean> {
+    const { nodeRuns } = tablesOf(this.database)
+    const run = nodeRunReadColumns(this.database)
+    return hasWrapperToTakeUp(
+      await this.database
+        .select({
+          id: run.id,
+          seq: run.seq,
+          nodeId: run.nodeId,
+          containerRunId: run.containerRunId,
+          iteration: run.iteration,
+          parentNodeRunId: run.parentNodeRunId,
+          status: run.status,
+          rerunCause: run.rerunCause,
+          wrapperProgressJson: run.wrapperProgressJson,
+          supersededByReview: run.supersededByReview,
+        })
+        .from(nodeRuns)
+        .where(
+          and(
+            eq(nodeRuns.taskId, taskId),
+            eq(nodeRuns.recordMode, 'executable'),
+            eq(nodeRuns.role, 'container'),
+            isNull(nodeRuns.containerRunId),
+          ),
+        ),
     )
   }
 

@@ -489,7 +489,7 @@ describe('RFC-636 the styles the layout rests on (the test DOM lays nothing out)
       .filter((match) =>
         match[1]!
           .split(',')
-          .map((part) => part.trim())
+          .map((part) => part.trim().replace(/\s+/g, ' '))
           .includes(selector),
       )
       .map((match) => match[2]!)
@@ -646,6 +646,19 @@ describe('RFC-636 the styles the layout rests on (the test DOM lays nothing out)
     expect(select).toMatch(/max-width:\s*220px/)
     expect(rules('.mindmap-workspace__detail .mindmap-question__handler .clarify-handler')).toMatch(
       /margin:\s*0/,
+    )
+  })
+
+  // The handler's box holds the sentences about the wrappers too. Left as it was, their width pushed the picker off the row.
+  test('what sending the question does stands on its own line; the picker stays at the end of the number row', () => {
+    const box = '.mindmap-question__handler:has(> .question-dispatch-hint)'
+    expect(rules('.mindmap-question__eyebrow')).toMatch(/flex-wrap:\s*wrap/)
+    expect(rules(box)).toMatch(/display:\s*contents/)
+    expect(rules(`.mindmap-workspace__detail ${box} > .clarify-handler`)).toMatch(
+      /margin-left:\s*auto/,
+    )
+    expect(rules(`.mindmap-workspace__detail ${box} > :not(.clarify-handler)`)).toMatch(
+      /flex:\s*1 0 100%/,
     )
   })
 

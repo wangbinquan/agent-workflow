@@ -166,6 +166,7 @@ const READ_MEMBERS = [
   'entries',
   'taskRuns',
   'runPlaces',
+  'holdingQuestions',
   'runIdsWithOutput',
   'answerProjection',
   'entry',
@@ -543,6 +544,8 @@ function readFindings(text: string): string[] {
     const calls =
       (/^db\.select\(/.test(member.returns) ? 1 : 0) +
       count(member.returns, 'taskExecutionParticipants.create') +
+      count(member.returns, 'readTaskRunPlaces(db,') +
+      count(member.returns, 'readHoldingQuestions(db,') +
       count(member.returns, 'runIdsWithOutput(db,') +
       count(member.returns, 'readClarifyAnswerProjection(db,')
     if (calls !== 1) findings.push(`${name}: ${calls} calls`)

@@ -1852,6 +1852,8 @@ export const enUS: Resources = {
       decidedAt: 'Decided at',
       rejectReason: 'Rejection reason',
       supersededReason: 'Upstream output refreshed — this version was retired by the system.',
+      wrapperStartedOver:
+        'The wrapper around it started over — this version was retired by the system.',
       reasonMissing: '(not recorded)',
       systemDecider: 'System',
     },
@@ -7100,6 +7102,8 @@ export const enUS: Resources = {
     iterCrossClarify: 'cross-clarify#{{n}}',
     iterRetry: 'Failure retry #{{n}}',
     iterOtherRerun: 'Other reruns',
+    iterWentOn: 'Continued',
+    iterStartedOver: 'Started over',
     iterManualRetry: 'Manual retry',
     iterInitial: 'First execution',
     statDependencyTree: 'Dependency tree',
@@ -7231,6 +7235,7 @@ export const enUS: Resources = {
       'This attempt was replaced by a newer retry after review {{decision}} — files in the worktree were kept; Prompt and outputs are preserved here for reference.',
     rollbackHint:
       'This attempt was canceled after review {{decision}} — worktree files were rolled back to the pre-attempt snapshot.',
+    wrapperStartedOver: 'The wrapper started over, so this run does not go on.',
     decision: {
       iterated: 'iterate',
       rejected: 'reject',
@@ -8356,15 +8361,11 @@ export const enUS: Resources = {
     'task-question-unsafe-dispatch-target':
       'The target node has no prior run to inherit; dispatch would be unsafe.',
     'task-question-target-in-fan-out':
-      'This node is inside a fan-out wrapper, whose nodes do not read questions from the board.',
+      '"{{node}}" is inside a fan-out wrapper, whose nodes do not read questions from the board.',
     'task-question-target-in-fan-out__hint': 'Give the question to another node.',
     'task-question-target-will-not-rerun':
-      'This node will not run again: the wrapper around it has finished, or its branch was not taken.',
+      '"{{node}}" will not run again: its branch was not taken, or the loop around it has used up its rounds.',
     'task-question-target-will-not-rerun__hint': 'Give the question to another node.',
-    'task-question-open-wrapper-behind-target':
-      'One of the nodes is inside a wrapper that has not finished, and a node before the wrapper cannot run again together with it.',
-    'task-question-open-wrapper-behind-target__hint':
-      'Give the question to a node inside the same wrapper, or back to the node that asked it.',
     'manual-question-title-required': 'Question title is required.',
     'manual-question-title-too-long': 'Question title exceeds the length limit.',
     'manual-question-body-required': 'Question body is required.',
@@ -8372,9 +8373,9 @@ export const enUS: Resources = {
     'manual-question-target-required': 'A manual question must be assigned to an agent node.',
     'manual-question-target-invalid': 'The assignee is not an agent node in this task workflow.',
     'manual-question-target-never-run':
-      'That node has never run; a manual question cannot be assigned to it.',
+      '"{{node}}" has not run yet, so it cannot be given a question.',
     'manual-question-target-never-run__hint':
-      'Pick a node that has already run, or wait until it runs once.',
+      'Give the question to a node that has run, or wait until this one has.',
     'manual-question-workgroup-member-target':
       'All members of a workgroup share one node, so nothing says which of them the question is for.',
     'manual-question-workgroup-member-target__hint':
@@ -8792,6 +8793,8 @@ export const enUS: Resources = {
       'The owning task has ended; this clarify round is sealed and needs no answer.',
     roundDismissedNoHuman:
       'The workgroup no longer has a human member; this clarify round was withdrawn and needs no answer.',
+    roundTakenBack:
+      'The wrapper around it started over; this clarify round was withdrawn and needs no answer.',
     taskNameLabel: 'Task',
     nav: {
       label: 'Clarify',
@@ -8902,7 +8905,7 @@ export const enUS: Resources = {
     multiSourcePendingLinkLabel: 'Open',
     abandonedChip: 'Feedback not delivered (abandoned)',
     abandonedTooltip:
-      'The designer task failed before this feedback could be consumed. Relaunch the task to retry.',
+      'This round was closed before an answer was delivered: the task had ended, or the wrapper around it started over.',
     inspector: {
       title: 'Cross Clarify',
       sessionModeForQuestioner: 'Questioner rerun session',
@@ -9503,6 +9506,31 @@ export const enUS: Resources = {
     target: 'Handler',
     noTarget: 'Unassigned',
     reassign: 'Reassign handler',
+    // What comes of a question once it is sent (QuestionDispatchHint).
+    goesOnHint:
+      'This node is inside "{{name}}", which has finished. Once the question is dispatched, "{{name}}" continues: this node and the nodes after it run again, then the nodes behind "{{name}}" that use its result. Reviews among them are asked again, including approved ones.',
+    goesOnChangedHint:
+      'The structure of "{{name}}" was changed by a workflow sync after it had finished. Once the question is dispatched, it starts over: every node in it runs again, then the nodes behind "{{name}}" that use its result. Reviews among them are asked again, including approved ones.',
+    goesOnWaitsForNodeHint:
+      '"{{node}}" comes before "{{name}}" and runs first. "{{name}}" waits for it and then starts over: every node in it runs again, then the nodes behind "{{name}}" that use its result. Reviews among them are asked again, including approved ones.',
+    goesOnWaitsForQuestionHint:
+      '"{{node}}", which comes before "{{name}}", has a question that is not dispatched yet. "{{name}}" waits until that question is dispatched and "{{node}}" has finished, and then starts over: every node in it runs again, then the nodes behind "{{name}}" that use its result. Reviews among them are asked again, including approved ones.',
+    goesOnNodeRanAgainHint:
+      '"{{node}}", which comes before "{{name}}", has run again since "{{name}}" finished. Once the question is dispatched, "{{name}}" starts over: every node in it runs again, then the nodes behind "{{name}}" that use its result. Reviews among them are asked again, including approved ones.',
+    goesOnAfterNodeHint:
+      '"{{node}}" comes before "{{name}}" and runs first. "{{name}}" waits for it and then continues.',
+    goesOnAfterQuestionHint:
+      '"{{node}}", which comes before "{{name}}", has a question that is not dispatched yet. "{{name}}" waits until that question is dispatched and "{{node}}" has finished, and then continues.',
+    goesOnLoopHint_one:
+      '"{{name}}" checks its exit condition again and, if it does not hold, runs up to {{count}} more full round.',
+    goesOnLoopHint_other:
+      '"{{name}}" checks its exit condition again and, if it does not hold, runs up to {{count}} more full rounds.',
+    goesOnStartsOverHint:
+      'The board also has a question for a node before "{{name}}". If both are dispatched together, "{{name}}" starts over and every node in it runs again.',
+    stepsAsideHint:
+      '"{{name}}" has not finished yet. Once the question is dispatched, it first merges back what it has changed so far, waits for the nodes before it, and then continues where it stopped.',
+    // The same sentence for several wrappers without a title.
+    sameForWrappers: '{{sentence}} (There are {{wrappers}} such wrappers.)',
     // RFC-163 — grouped pre-dispatch card handler rows (asker + reassign-added designer).
     handlerAsker: 'Asker (reruns itself)',
     handlerDesigner: 'Added revision handler',

@@ -9,6 +9,10 @@
 // difference: a statement added, dropped, reordered or re-bound, a lock or port call moved across a statement, a clock or
 // id draw moved, a different response, error, row or committed event. `AW_RFC683_RECORD_GOLDENS=1` re-records (only ever
 // on HEAD).
+//
+// RFC-751 re-recorded (2026-12-30): a dispatch reads where the runs of the task are and what each of them has read, to say who follows the
+// nodes that start again. Checked on the unhashed recordings of both engines: that read is all that was added; every outcome, row and
+// committed event is as before.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

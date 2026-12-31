@@ -217,6 +217,9 @@ export const TEST_BACKEND_POSTGRESQL_FILES = Object.freeze([
   // RFC-731: the change narrative's record — claiming, ending, canceling and interrupting a generation are conditional
   // updates and an upsert, which race differently per engine; the core shards run the SQLite half.
   'packages/backend/tests/rfc731-change-narrative-record.test.ts',
+  // RFC-751: a daemon killed after each write with which a wrapper goes on, or brings back what it has; what is stored by
+  // then differs per engine. The core shards run the SQLite half.
+  'packages/backend/tests/wrapper-goes-on-after-a-kill.test.ts',
 ] as const)
 
 /**

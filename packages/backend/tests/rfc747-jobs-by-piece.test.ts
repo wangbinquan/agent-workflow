@@ -197,6 +197,9 @@ const CASES: Record<
       parentNodeRunId: null,
       containerRunId: null,
       childTaskId: null,
+      seq: 1,
+      iteration: 0,
+      rerunCause: null,
     })
     const operations: TaskPeriodicRecoveryOperations = {
       listPeriodicReconcileCandidates: async () => work.waiting().map(run),

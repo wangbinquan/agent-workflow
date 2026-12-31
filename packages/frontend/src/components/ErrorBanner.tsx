@@ -29,6 +29,8 @@ interface ErrorBannerProps {
   retryAriaLabel?: string
   onDismiss?: () => void
   overrides?: Record<string, string>
+  /** What the page calls the node that the error is about; see `resolveApiError`. */
+  nodeName?: (nodeId: string) => string | null
   /** Root data-testid passthrough (RFC-203 T5b migrations keep anchors). */
   testid?: string
 }
@@ -42,13 +44,17 @@ export function ErrorBanner({
   retryAriaLabel,
   onDismiss,
   overrides,
+  nodeName,
   testid,
 }: ErrorBannerProps) {
   const { t } = useTranslation()
   const resolved =
     error === null || error === undefined
       ? null
-      : resolveApiError(error, overrides !== undefined ? { overrides } : undefined)
+      : resolveApiError(error, {
+          ...(overrides !== undefined ? { overrides } : {}),
+          ...(nodeName !== undefined ? { nodeName } : {}),
+        })
   const msg = message ?? (resolved === null ? t('common.unknownError') : resolved.title)
   // RFC-214: explicit `action` always wins (RFC-203 back-compat); otherwise
   // `onRetry` materializes the one canonical retry button.

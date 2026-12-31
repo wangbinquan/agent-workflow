@@ -15,6 +15,8 @@ export interface DagScopeArgs {
   readonly iteration: number
   /** Runs whose change the recovery right before this drive has merged into the task (the root scope only). */
   readonly landed?: ReadonlySet<string>
+  /** Nothing is started here: the open wrappers of the scope bring back what they have, because the one around them does. */
+  readonly handOver?: true
   readonly log: Logger
 }
 
@@ -24,6 +26,8 @@ export interface DagNodeOutcome {
   readonly summary: string
   readonly message: string
   readonly processUnreaped?: true
+  /** With `failed`: an open wrapper could not bring back what it has (`NodeStepOutcome.brokeOff`). */
+  readonly brokeOff?: true
 }
 
 /**
@@ -63,6 +67,7 @@ export interface DagScopePorts {
     readonly containerRunId: string | null
     readonly iteration: number
     readonly log: Logger
+    readonly handOver?: true
   }): Promise<DagNodeOutcome>
   /**
    * RFC-075 auto commit&push after a top-level node completes. `settled` names the commit rows the node's run already

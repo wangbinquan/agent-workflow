@@ -76,6 +76,7 @@ function run(
     shardKey: null,
     consumedUpstreamRunsJson: JSON.stringify(consumed),
     supersededByReview: null,
+    rerunCause: null,
     wrapperProgressJson: null,
   }
 }

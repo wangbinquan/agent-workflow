@@ -11,6 +11,12 @@
 // dropped, reordered, re-bound or moved to another connection, an empty transaction skipped, a refusal thrown inside a
 // transaction that HEAD committed (or the other way round), lock B taken earlier or later, a draw moved, a different
 // response, error or row. `AW_RFC688_RECORD_GOLDENS=1` re-records (only ever on HEAD).
+//
+// RFC-751 re-recorded M01 and R01: the refusal of a node that has never run names that node in its details. Checked on the
+// unhashed recordings of both engines: those details are all that moved.
+//
+// 2026-12-30 re-recorded: where the board reads the places of the runs, it reads what each of them has read as well, and a refused dispatch
+// (D01) reads them too. Checked the same way: these reads are all that moved.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

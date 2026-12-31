@@ -28,6 +28,8 @@ export interface NodeStepRequest<K extends NodeKind = NodeKind> {
   readonly containerRunId: string | null
   readonly iteration: number
   readonly execution: NodeExecutionContextRef
+  /** An open wrapper is only to bring back what it has: something before it runs first. */
+  readonly handOver?: true
 }
 
 /** Does the node run this time? A node on a branch that was not taken settles without running. */
@@ -41,4 +43,6 @@ export interface NodeStepOutcome {
   readonly summary: string
   readonly message: string
   readonly processUnreaped?: true
+  /** With `failed`: an open wrapper could not bring back what it has. It is still open, and so is each one around it. */
+  readonly brokeOff?: true
 }

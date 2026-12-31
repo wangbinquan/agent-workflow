@@ -244,6 +244,20 @@ describe('RFC-630 guard: the names of proposal §7 outside the page', () => {
         bundle.observation.unit.operations.action['task-retry-node'],
       )
     }
+    // Two names that the observation page does not have. It counts these runs of a wrapper as "其它重跑": all that its
+    // figures ask is whether a run was the first. In the history the rows stand one above the other, and only their names
+    // say whether the wrapper kept what it had done.
+    expect([zhCN.nodeDrawer.iterWentOn, zhCN.nodeDrawer.iterStartedOver]).toEqual([
+      '接着跑',
+      '重新开始',
+    ])
+    expect([enUS.nodeDrawer.iterWentOn, enUS.nodeDrawer.iterStartedOver]).toEqual([
+      'Continued',
+      'Started over',
+    ])
+    for (const bundle of [zhCN, enUS])
+      for (const name of [bundle.nodeDrawer.iterWentOn, bundle.nodeDrawer.iterStartedOver])
+        expect(Object.values(bundle.observation.cause)).not.toContain(name)
     // The four token classes, their sum and the execution time come from the observation
     // vocabulary; the drawer's own keys for them are gone.
     for (const key of [

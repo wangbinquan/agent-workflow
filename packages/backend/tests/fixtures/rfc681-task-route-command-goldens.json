@@ -1821,16 +1821,16 @@
           [19, "history.check"],
           [20, "history.decision"],
           [35, "publish"],
-          [145, "publish"],
-          [145, "resumeRuntimeFor"],
-          [145, "children.resume"],
-          [162, "publish"],
-          [162, "children.resume.moved"],
-          [164, "workflowQueries.create"]
+          [143, "publish"],
+          [143, "resumeRuntimeFor"],
+          [143, "children.resume"],
+          [160, "publish"],
+          [160, "children.resume.moved"],
+          [162, "workflowQueries.create"]
         ],
         "stepDetails": "0ebbe2640a89630869e383b8",
-        "statementCount": 166,
-        "statements": "9ec7732a2de9db5fbed172ca",
+        "statementCount": 164,
+        "statements": "caf376df8419e788af310a91",
         "rows": "247a33d9c4cea6c1bffd5725",
         "committed": [
           [
@@ -1862,7 +1862,7 @@
           ]
         ],
         "logs": [
-          "166 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+          "164 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
         ]
       }
     ],
@@ -3209,16 +3209,16 @@
           [17, "history.check"],
           [18, "history.decision"],
           [28, "publish"],
-          [104, "publish"],
-          [104, "resumeRuntimeFor"],
-          [104, "children.resume"],
-          [115, "publish"],
-          [115, "children.resume.moved"],
-          [117, "workflowQueries.create"]
+          [102, "publish"],
+          [102, "resumeRuntimeFor"],
+          [102, "children.resume"],
+          [113, "publish"],
+          [113, "children.resume.moved"],
+          [115, "workflowQueries.create"]
         ],
         "stepDetails": "76be4d3a3e6ab051ca865495",
-        "statementCount": 119,
-        "statements": "62ff645625079c65daf4a468",
+        "statementCount": 117,
+        "statements": "5affa9b9317c7d32492be841",
         "rows": "b02486af2caa5f2cf24e2675",
         "committed": [
           [
@@ -3250,7 +3250,7 @@
           ]
         ],
         "logs": [
-          "119 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+          "117 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
         ]
       }
     ],

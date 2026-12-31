@@ -41,7 +41,8 @@ export interface WriteTarget {
 }
 
 const flat = (statement: string): string => statement.replace(/\s+/g, ' ').trim()
-const writes = (statement: string, target: WriteTarget): boolean =>
+/** Whether a statement, in either engine's words, makes this write. */
+export const makesWrite = (statement: string, target: WriteTarget): boolean =>
   new RegExp(
     `^${target.verb === 'insert' ? 'insert into' : 'update'} (?:"agent_workflow"\\.)?"?${target.table}"?\\b`,
     'i',
@@ -99,7 +100,7 @@ export async function refuseWrite(
   if (binding.provider === 'sqlite') {
     let refused = 0
     const restore = interceptSqlite(binding.db.$client, (statement, execute) => {
-      if (refused < times && writes(statement, target)) {
+      if (refused < times && makesWrite(statement, target)) {
         refused += 1
         throw sqliteError('SQLITE_BUSY')
       }
@@ -222,7 +223,7 @@ function faultedSqlite(
     if (/^rollback\b/i.test(flat(statement))) faults.rolledBack = true
     for (const table of faults.unreadable)
       if (reads(statement, table)) throw sqliteError('SQLITE_IOERR')
-    if (faults.lostCommit !== null && writes(statement, faults.lostCommit.target)) {
+    if (faults.lostCommit !== null && makesWrite(statement, faults.lostCommit.target)) {
       losing = faults.lostCommit.how
       faults.lostCommit = null
     }
@@ -314,7 +315,7 @@ async function faultedPostgresql(
         if (
           inTransaction &&
           faults.lostCommit !== null &&
-          writes(query, faults.lostCommit.target)
+          makesWrite(query, faults.lostCommit.target)
         ) {
           armed = faults.lostCommit.how
           faults.lostCommit = null

@@ -410,7 +410,7 @@ describeEachProvider('RFC-120 PR-B writes (confirm / reassign / stage)', (harnes
   })
 
   /** Seed an answered cross round (one questioner card per question) and return its taskId. */
-  async function seedAnsweredCross(db: PersistenceDb, questionIds = ['q1']) {
+  async function seedAnsweredCross(db: PersistenceDb) {
     const taskId = await seedTask(db)
     await seedRound(db, taskId, {
       id: 'x1',
@@ -418,16 +418,16 @@ describeEachProvider('RFC-120 PR-B writes (confirm / reassign / stage)', (harnes
       askingNodeId: 'auditor', // questioner
       targetConsumerNodeId: 'coder', // graph designer (not auto-added)
       intermediaryNodeRunId: 'x1-int',
-      questions: JSON.stringify(questionIds.map((questionId) => Q(questionId))),
+      questions: JSON.stringify([Q('q1')]),
       status: 'answered',
-      answers: JSON.stringify(
-        questionIds.map((questionId) => ({
-          questionId,
+      answers: JSON.stringify([
+        {
+          questionId: 'q1',
           selectedOptionIndices: [],
           selectedOptionLabels: [],
           customText: 'x',
-        })),
-      ),
+        },
+      ]),
     })
     return taskId
   }
@@ -634,13 +634,12 @@ describeEachProvider('RFC-120 PR-B writes (confirm / reassign / stage)', (harnes
     expect(list.some((e) => e.roleKind === 'questioner')).toBe(true)
   })
 
-  // 2026-12-27 — the asker waits inside a wrapper that has not finished, and `coder` comes before that wrapper: the two
-  // cannot run again together (tests/rerun-out-of-reach.test.ts). It does not matter which card of the question a person
-  // moves; and once the asker has this answer, `coder` may get the question for a later revision, whatever else of the
-  // round is still to be sent.
-  test('a handler before the open wrapper of the asker is refused, by either card, until the asker has its answer', async () => {
+  // RFC-751 — the asker waits inside a wrapper that has not finished, and `coder` comes before that wrapper. This used to be
+  // refused until the asker had its answer. Now the wrapper stands aside for the node and goes on after it
+  // (tests/open-wrapper-stands-aside.test.ts), so either card of the question may go there, at any time.
+  test('a handler before the open wrapper of the asker is taken, by either card, before and after the answer is sent', async () => {
     const db = harness.db
-    const taskId = await seedAnsweredCross(db, ['q1', 'q2'])
+    const taskId = await seedAnsweredCross(db)
     const { nodes } = JSON.parse(AGENT_SNAPSHOT) as { nodes: unknown[] }
     const box = { id: 'box', kind: 'wrapper-loop', nodeIds: ['auditor', 'fixer'] }
     const edge = {
@@ -669,35 +668,29 @@ describeEachProvider('RFC-120 PR-B writes (confirm / reassign / stage)', (harnes
       status: 'done',
       containerRunId: 'y2-box',
     })
-    const cards = async () =>
-      (await listTaskQuestions(db, taskExecutionParticipants, taskId)).filter(
-        (card) => card.questionId === 'q1',
-      )
-    const move = (id: string, to: string) =>
-      reassignTaskQuestion(db, taskExecutionParticipants, id, to, ACTOR)
-    const refused = {
-      code: 'task-question-open-wrapper-behind-target',
-      details: { nodeId: 'auditor', wrapperNodeId: 'box', beforeNodeId: 'coder' },
+    const card = async (roleKind: 'questioner' | 'designer') =>
+      (await listTaskQuestions(db, taskExecutionParticipants, taskId)).find(
+        (entry) => entry.roleKind === roleKind,
+      )!
+    const move = async (roleKind: 'questioner' | 'designer', to: string) =>
+      reassignTaskQuestion(db, taskExecutionParticipants, (await card(roleKind)).id, to, ACTOR)
+
+    expect(await move('questioner', 'coder')).toBe('added-designer')
+    expect((await card('designer')).effectiveTargetNodeId).toBe('coder')
+    for (const to of ['fixer', 'coder']) {
+      await move('designer', to)
+      expect((await card('designer')).effectiveTargetNodeId).toBe(to)
     }
-    const [asker] = await cards()
-    await expect(move(asker!.id, 'coder')).rejects.toMatchObject(refused)
-    await move(asker!.id, 'fixer')
-    const handler = (await cards()).find((card) => card.roleKind === 'designer')!
-    await expect(move(handler.id, 'coder')).rejects.toMatchObject(refused)
-    expect((await cards()).map((card) => card.effectiveTargetNodeId).sort()).toEqual([
-      'auditor',
-      'fixer',
-    ])
 
     const { taskQuestions } = tablesOf(db)
     await db
       .update(taskQuestions)
       .set({ dispatchedAt: Date.now() })
-      .where(eq(taskQuestions.id, asker!.id))
-    await move(handler.id, 'coder')
-    expect(
-      (await cards()).find((card) => card.roleKind === 'designer')?.effectiveTargetNodeId,
-    ).toBe('coder')
+      .where(eq(taskQuestions.id, (await card('questioner')).id))
+    for (const to of ['fixer', 'coder']) {
+      await move('designer', to)
+      expect((await card('designer')).effectiveTargetNodeId).toBe(to)
+    }
   })
 
   // RFC-162 — reassigning back to the ASKING node removes the designer (back to single card).

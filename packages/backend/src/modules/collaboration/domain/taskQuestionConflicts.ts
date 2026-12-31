@@ -24,8 +24,6 @@ export const TASK_QUESTION_CONFLICT = {
   notFound: 'task-question-not-found',
   /** Dispatch demanded before the entry's answers were sealed. */
   notSealed: 'task-question-not-sealed',
-  /** A node before a wrapper that has not finished would rerun together with a node inside it, which then never goes on. */
-  openWrapperBehindTarget: 'task-question-open-wrapper-behind-target',
   /** Reassign target failed validation (unknown node / self-loop / kind). */
   reassignInvalid: 'task-question-reassign-invalid',
   /** The owning clarify round row is gone (FK race / manual deletion). */

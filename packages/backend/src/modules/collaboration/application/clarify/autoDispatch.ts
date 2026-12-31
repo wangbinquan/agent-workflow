@@ -410,10 +410,10 @@ async function dispatchSealedDesignerEntries(
       // isolation: its asker was parked above (step 4), so dispatching the designer alone here
       // would run the upstream + cascade the asker's node while the asker ENTRY lingers
       // undispatched (a later board dispatch would then redundantly re-mint it). Such a designer
-      // rides the §18 park with its asker until the board's UNIFIED computeUpstreamFrontier
-      // dispatches both together. (Every RFC-162 clarify designer is reassign-created and thus
-      // has a coexisting asker — so this quick designer auto-dispatch is effectively board-only
-      // now; kept + gated rather than removed for defense.)
+      // rides the §18 park with its asker until the board dispatches both together. (Every RFC-162
+      // clarify designer is reassign-created and thus has a coexisting asker — so this quick
+      // designer auto-dispatch is effectively board-only now; kept + gated rather than removed for
+      // defense.)
       const undispatchedAskerKeys = new Set(
         (await dependencies.reads.undispatchedAskerKeys(round.taskId)).map(
           (a) => `${a.originNodeRunId}:${a.questionId}`,
@@ -779,9 +779,8 @@ export async function autoDispatchClarifyRound(
   // RFC-162 (Codex impl-gate P1) — a question with a COEXISTING undispatched designer (given to another handler as well
   // before the submit) must NOT quick-dispatch its asker in isolation. The quick path splits self/questioner (step 5)
   // from designer (step 7) into two frontier computations, so an asker DOWNSTREAM of that handler would be minted
-  // directly here — out of order with (and not cascading from) the true upstream frontier. Both ride the §18 park until
-  // the board's UNIFIED dispatchTaskQuestions computes ONE computeUpstreamFrontier over them (the earlier handler
-  // starts, the asker cascades).
+  // directly here — out of order with (and not cascading from) the handler. Both ride the §18 park until the board
+  // dispatches them together: the handler starts, and the asker cascades, or gets a rerun of its own behind it.
   // The other answers of the round wait with it, for one rerun of the asker: sent alone, they would mint one that cannot
   // start, because the parked handler before it has not finished; a member of a workgroup would finish its card without
   // the answer that was given away. A round without such a question (the common case) goes at once.

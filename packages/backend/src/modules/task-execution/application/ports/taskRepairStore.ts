@@ -37,6 +37,8 @@ export interface RepairNodeRun {
   readonly taskId: string
   readonly nodeId: string
   readonly status: NodeRunStatus
+  /** The run of the wrapper this one was run in; null = outside every wrapper. */
+  readonly containerRunId: string | null
   readonly iteration: number
   readonly reviewIteration: number
   readonly shardKey: string | null

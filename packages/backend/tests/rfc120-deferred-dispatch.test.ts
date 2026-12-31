@@ -2148,16 +2148,12 @@ describeEachProviderHttpApplication(
         inputs: JSON.stringify({}),
         startedAt: Date.now(),
       })
-      for (const n of [A, B]) {
-        await nodeRunFixture(db, {
-          id: ulid(),
-          taskId,
-          nodeId: n,
-          status: 'done',
-          retryIndex: 0,
-          iteration: 0,
-        })
-      }
+      const runOfA = ulid()
+      const done = { taskId, status: 'done', retryIndex: 0, iteration: 0 } as const
+      await nodeRunFixture(db, { ...done, id: runOfA, nodeId: A })
+      // B has read it, so the scheduler starts B again behind A.
+      const consumedEdges = [{ producerNodeId: A, producerRunId: runOfA }]
+      await nodeRunFixture(db, { ...done, id: ulid(), nodeId: B, consumedEdges })
       const openSession = async (
         q: string,
         cc: string,

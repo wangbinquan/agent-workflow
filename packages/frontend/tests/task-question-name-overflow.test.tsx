@@ -55,6 +55,8 @@ const entry = (over: Partial<TaskQuestionEntry>): TaskQuestionEntry => ({
   confirmation: 'open',
   staged: false,
   autoDispatchDeferred: false,
+  goesOn: null,
+  stepsAside: [],
   sealed: false,
   answerSummary: null,
   ...over,
@@ -75,6 +77,7 @@ async function wrap(entries: TaskQuestionEntry[]) {
             { id: LONG_NODE_ID, label: LONG_LABEL },
             { id: 'fixer', label: 'fixer' },
           ]}
+          workflowSnapshot={undefined}
         />
       </QueryClientProvider>
     ),
@@ -146,6 +149,13 @@ describe('styles.css — truncation rules that keep long names inside the card (
     const select = css.match(/\.task-questions__meta-pair\s+\.select\s*\{([^}]*)\}/)
     expect(select).not.toBeNull()
     expect(select![1]).toMatch(/min-width:\s*0/)
+  })
+
+  test('the sentences that name a wrapper break inside a title of one long word', async () => {
+    const css = await fs.readFile(STYLES_SRC, 'utf8')
+    const hint = css.match(/\.question-dispatch-hint\s*\{([^}]*)\}/)
+    expect(hint).not.toBeNull()
+    expect(hint![1]).toMatch(/overflow-wrap:\s*anywhere/)
   })
 
   test('filter chip truncates its label but never its count', async () => {

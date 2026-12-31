@@ -11,6 +11,7 @@ import {
   childLaunchFailureCode,
   isToleratedChildCancelRace,
 } from '../../../../application/childCallErrors'
+import { readsAreCurrent } from '../../../../domain/consumedInputs'
 import type { NodeStepOutcome, NodeStepRequest } from '../../../../domain/nodeExecution'
 import { pickString } from '../../../../domain/nodeFields'
 import { describeEffectError } from '../../../../domain/effectErrorDescription'
@@ -299,6 +300,17 @@ export async function runChildCallNode(
     }
   }
   const childTaskId: string = adoptedChildTaskId ?? (launchedChildId as string)
+  // A child that is taken back was told what was there when it was launched. If something of that has run again since, this
+  // row is out of date the moment it is done, and the scheduler, which starts a node once in a drive, would never go on. So
+  // the workflow is called once more, with what is there now.
+  const ended = async (): Promise<NodeStepOutcome> =>
+    adoptedChildTaskId === null ||
+    readsAreCurrent(
+      latestExisting?.consumedUpstreamRunsJson,
+      (upstreamId) => consumedUpstream[upstreamId],
+    )
+      ? { kind: 'ok', summary: `child task ${childTaskId} done`, message: '' }
+      : await runChildCallNode(ports, request)
 
   // ---- W: await the child's terminal state, keeping the §4.5 human-wait
   // ledger current (observed at CALL_CHILD_OBSERVE_MS granularity) and
@@ -595,7 +607,7 @@ export async function runChildCallNode(
   }
   if (mergeStateNow === null && liveIso === null) {
     // Passthrough/mock harness adoption: nothing persisted to merge.
-    return { kind: 'ok', summary: `child task ${childTaskId} done`, message: '' }
+    return await ended()
   }
   if (mergeStateNow !== 'merged') {
     let handle = liveIso
@@ -659,7 +671,7 @@ export async function runChildCallNode(
     }
     await ports.workspace.discardNodeIso(handle)
   }
-  return { kind: 'ok', summary: `child task ${childTaskId} done`, message: '' }
+  return await ended()
 }
 
 /** Settle a call row into a terminal status with its failure metadata. */

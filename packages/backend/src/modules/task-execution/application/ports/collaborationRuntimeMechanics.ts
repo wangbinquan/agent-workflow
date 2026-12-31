@@ -128,6 +128,15 @@ export interface CollaborationClarifySuppressionInput {
   readonly shardKey?: string | null
 }
 
+export interface CollaborationGateCallOffInput {
+  readonly taskId: string
+  /** Runs of reviews and question gates in a body that a wrapper has given up. */
+  readonly gateRunIds: readonly string[]
+  /** Kept with a document that is taken back. */
+  readonly reason: string
+  readonly executionContext?: TaskExecutionContextRef
+}
+
 export interface CollaborationAutonomousDismissalInput {
   readonly taskId: string
   readonly mode?: string
@@ -167,6 +176,8 @@ export interface CollaborationRuntimeMechanics {
     input: CollaborationAgentClarifyOpenReceipt,
   ): Promise<ClarifyRoundStatus | null>
   isTaskClarifySuppressed(input: CollaborationClarifySuppressionInput): Promise<boolean>
+  /** Takes back what these gates have asked: nobody can decide or answer it any more. Leaves their runs as they are. */
+  callOffGates(input: CollaborationGateCallOffInput): Promise<void>
   dismissOpenClarifyParksForAutonomous(
     input: CollaborationAutonomousDismissalInput,
   ): Promise<CollaborationAutonomousDismissalResult>

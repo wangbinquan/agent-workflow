@@ -658,6 +658,7 @@ describeEachProvider('RFC-395 N-b wave-2 functional regressions', (h) => {
       mergeState: null,
       shardKey: null,
       supersededByReview: null,
+      rerunCause: null,
       wrapperProgressJson: null,
     }
     const rows = [base, { ...base, id: 'child', seq: 2, parentNodeRunId: 'parent' }]

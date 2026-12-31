@@ -1,4 +1,5 @@
 import type { Agent, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
+import type { Place } from '../../domain/runsByPlace'
 import type { WrapperProgress } from '../../domain/wrapperProgress'
 
 export interface WrapperOutputValue {
@@ -40,6 +41,8 @@ export interface WrapperDataPort {
   }): void
 
   persistProgress(runId: string, progress: WrapperProgress): Promise<void>
+  /** The newest run of the task (`seq`): what a hand-over brings back was made up to here. */
+  newestRunSeq(): Promise<number>
   /**
    * RFC-354 — reads are addressed by FRAME `(containerRunId, iteration)`: the
    * wrapper generation row the consumer hangs off plus the round inside it.
@@ -62,11 +65,13 @@ export interface WrapperDataPort {
    * 契约写成 `void` 会让调用方合法地丢掉这次写（2026-09-07 由 no-floating-promises 抓出）。
    */
   recordConsumed(runId: string, consumed: Readonly<Record<string, string>>): Promise<void>
-  priorFanoutConsumed(
-    nodeId: string,
-    iteration: number,
-    excludeRunId: string,
-  ): Promise<string | null>
+  /**
+   * The runs of a fan-out in its place. One in another body, or in another round of the wrapper around it, has done its
+   * parts for other files.
+   */
+  fanoutRuns(place: Place): Promise<readonly string[]>
+  /** What the newest of these runs that has recorded what it read has recorded; null when none has. */
+  priorFanoutConsumed(runIds: readonly string[]): Promise<string | null>
   outputOf(runId: string, portName: string): Promise<WrapperOutputValue | null>
   upsertOutput(input: {
     readonly runId: string

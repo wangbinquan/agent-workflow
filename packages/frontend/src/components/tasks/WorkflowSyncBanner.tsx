@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next'
 
 import { api } from '@/api/client'
 import { BannerDismissButton } from '@/components/NoticeBanner'
+import { TASK_QUERY_KEYS } from '@/lib/query-keys'
 import type { Task, WorkflowSyncPreview } from '@agent-workflow/shared'
 
 import { WorkflowSyncDialog } from './WorkflowSyncDialog'
@@ -56,6 +57,8 @@ export function WorkflowSyncBanner(props: WorkflowSyncBannerProps): ReactElement
       void qc.invalidateQueries({ queryKey: ['tasks', props.taskId, 'node-runs'] })
       void qc.invalidateQueries({ queryKey: ['tasks', props.taskId, 'workflow-sync-preview'] })
       void qc.invalidateQueries({ queryKey: ['tasks'] })
+      // What the question board says about the wrappers follows from the workflow.
+      void qc.invalidateQueries({ queryKey: TASK_QUERY_KEYS.questions(props.taskId) })
       setOpen(false)
     },
     onError: () => {

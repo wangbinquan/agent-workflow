@@ -36,6 +36,10 @@ import { ulid } from 'ulid'
 
 import type { WorkflowDefinition } from '@agent-workflow/shared'
 
+import type { CrossClarifyNodeExecutionPorts } from '@/modules/task-execution/application/ports/humanGateNodeExecution'
+import type { NodeStepRequest } from '@/modules/task-execution/domain/nodeExecution'
+import { runCrossClarifyNode } from '@/modules/task-execution/engine/node/clarify-cross-agent/runCrossClarifyNode'
+import { createNodeRunQueries } from '@/modules/task-execution/infrastructure/nodeRunQueries'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -206,6 +210,45 @@ describeEachProvider('RFC-056 scheduler — no runaway pending cross-clarify row
     const after = await db.select().from(nodeRuns).where(eq(nodeRuns.id, preId))
     expect(after.length).toBe(1)
     expect(after[0]?.status).toBe('pending')
+  })
+
+  // Every body of a wrapper has a gate of its own. Taken for the one that is settled here, a gate that waits in an earlier
+  // body leaves this one without a row for good, and with it the task.
+  test('a live row counts only for the gate in its own body', async () => {
+    const db = harness.db
+    const taskId = await seedTaskAndWorkflow(db)
+    const [before, now] = [ulid(), ulid()]
+    for (const id of [before, now])
+      await nodeRunFixture(db, { id, taskId, nodeId: 'box', status: 'running' })
+    await nodeRunFixture(db, {
+      id: ulid(),
+      taskId,
+      nodeId: 'cross1',
+      containerRunId: before,
+      status: 'awaiting_human',
+    })
+    const definition = defaultDef()
+    const outcomeIn = async (containerRunId: string) =>
+      (
+        await runCrossClarifyNode(
+          {
+            taskId,
+            definition,
+            rows: createNodeRunQueries(db),
+            clarifyDirectives: { get: async () => 'continue' },
+            settleIdleClarify: async () => ({ kind: 'ok', summary: '', message: 'settled' }),
+          } as unknown as CrossClarifyNodeExecutionPorts,
+          {
+            node: definition.nodes.find(({ id }) => id === 'cross1'),
+            containerRunId,
+            iteration: 0,
+          } as NodeStepRequest<'clarify-cross-agent'>,
+        )
+      ).message
+    expect([await outcomeIn(before), await outcomeIn(now)]).toEqual([
+      'cross-clarify-live-row-exists',
+      'settled',
+    ])
   })
 
   test('scheduler does NOT pre-create pending cross-clarify rows on the common path (deferred to runner createClarifyRound)', async () => {

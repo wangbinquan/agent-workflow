@@ -70,6 +70,55 @@ export type TaskQuestionRoundStatus = 'awaiting_human' | 'answered' | 'canceled'
 /** 人工确认覆盖层。 */
 export type TaskQuestionConfirmation = 'open' | 'confirmed'
 
+/** What a rerun of a node does to the wrappers around it that have finished. */
+export interface WrapperGoesOn {
+  /** The outermost of them. It goes on, and so do the finished ones in it that are around the node. */
+  readonly wrapperNodeId: string
+  /** The outermost of them that starts over instead, with everything in it. Null when all of them go on. */
+  readonly startsOver: WrapperStartsOver | null
+  /** The outermost of them that goes on, but not before this node has run. Null when none has to wait. */
+  readonly waitsFor: WrapperWaitsFor | null
+  /**
+   * The loops among them, with the full rounds that each may still go after the one it had ended with. Without those that
+   * have none left, and without what starts over.
+   */
+  readonly loops: readonly { readonly wrapperNodeId: string; readonly moreRounds: number }[]
+  /**
+   * The outermost of them that has read what a node does which another question on the board is for: it starts over when
+   * both are sent together, and goes on when only this one is. Null when there is none, and when that one starts over
+   * anyway.
+   */
+  readonly startsOverWithOthers: string | null
+}
+
+/**
+ * A node before a finished wrapper runs first, and the wrapper waits for it. Either that node runs anyway: it is sent
+ * something along with this question, or has not come to its end yet. Or it has a question that is not sent, and until then
+ * neither the node nor anything behind it goes on.
+ */
+export interface WrapperWaitsFor {
+  readonly wrapperNodeId: string
+  readonly reason: 'waits-for-node' | 'waits-for-question'
+  readonly nodeId: string
+}
+
+/** Why a finished wrapper starts over instead of going on when a node in it runs again. */
+export type WrapperStartsOver =
+  /** A workflow sync has changed its structure since. */
+  | { readonly wrapperNodeId: string; readonly reason: 'structure-changed' }
+  /** It waits for a node whose result it has read. One that a sync has put before it since it has not read. */
+  | WrapperWaitsFor
+  /** A node before it has run again since the wrapper has read it, and has nothing to do any more. */
+  | { readonly wrapperNodeId: string; readonly reason: 'node-ran-again'; readonly nodeId: string }
+
+/** What sending a question does to the wrappers of the workflow. The board says so as long as it is not sent. */
+export interface TaskQuestionDispatchEffects {
+  /** Null when the node that is to hear it is in no finished wrapper, and once the question is sent. */
+  readonly goesOn: WrapperGoesOn | null
+  /** The wrappers that are not finished and step aside before that node runs again. */
+  readonly stepsAside: readonly string[]
+}
+
 /** 一个「应存在的」承接条目身份（reconcile 的输出；service 据此 upsert）。 */
 export interface DesiredTaskQuestionEntry {
   questionId: string

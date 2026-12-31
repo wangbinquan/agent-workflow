@@ -12,96 +12,11 @@ import { and, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type {
   TaskDagCollaborationOperations,
-  TaskDagOpenClarifyEvidence,
   TaskDagUnsentQuestion,
 } from '@/modules/task-execution/public/types'
 import { effectiveTarget, entryShard } from '../domain/questionDispatchPlan'
-import { partitionTaskDagParkTargets, type TaskDagParkEntry } from './taskDagCollaborationReads'
-
-async function loadOpenClarifyEvidence(
-  db: PersistenceDb,
-  taskId: string,
-): Promise<TaskDagOpenClarifyEvidence> {
-  const { clarifyRounds } = tablesOf(db)
-  const rows = await db
-    .select({
-      nodeId: clarifyRounds.intermediaryNodeId,
-      askingRunId: clarifyRounds.askingNodeRunId,
-    })
-    .from(clarifyRounds)
-    .where(
-      and(
-        eq(clarifyRounds.taskId, taskId),
-        eq(clarifyRounds.status, 'awaiting_human'),
-        inArray(clarifyRounds.kind, ['self', 'cross']),
-      ),
-    )
-  return Object.freeze({
-    clarifyNodeIds: new Set(rows.map((row) => row.nodeId)),
-    askingRunIds: new Set(
-      rows.flatMap((row) =>
-        row.askingRunId === null || row.askingRunId.length === 0 ? [] : [row.askingRunId],
-      ),
-    ),
-  })
-}
-
-async function loadParkEntries(
-  db: PersistenceDb,
-  taskId: string,
-): Promise<readonly TaskDagParkEntry[]> {
-  const { taskQuestions } = tablesOf(db)
-  const { clarifyRounds } = tablesOf(db)
-  const projection = {
-    dispatchedAt: taskQuestions.dispatchedAt,
-    triggerRunId: taskQuestions.triggerRunId,
-    defaultTargetNodeId: taskQuestions.defaultTargetNodeId,
-    overrideTargetNodeId: taskQuestions.overrideTargetNodeId,
-  }
-  // RFC-120 T9 (Codex H2): a directive='stop' round skips the designer rerun — never park on it.
-  const clarifyDesigner = await db
-    .select(projection)
-    .from(taskQuestions)
-    .innerJoin(
-      clarifyRounds,
-      eq(taskQuestions.originNodeRunId, clarifyRounds.intermediaryNodeRunId),
-    )
-    .where(
-      and(
-        eq(taskQuestions.taskId, taskId),
-        eq(taskQuestions.roleKind, 'designer'),
-        ne(taskQuestions.confirmation, 'confirmed'),
-        eq(clarifyRounds.status, 'answered'),
-        eq(clarifyRounds.directive, 'continue'),
-      ),
-    )
-  // RFC-120 §15 (Codex impl-gate H1): a MANUAL designer row has a synthetic origin with NO clarify
-  // round, so the INNER JOIN above misses it — yet an undispatched manual row with a handler MUST
-  // park its node exactly like a clarify designer row.
-  const manualDesigner = await db
-    .select(projection)
-    .from(taskQuestions)
-    .where(
-      and(
-        eq(taskQuestions.taskId, taskId),
-        eq(taskQuestions.roleKind, 'designer'),
-        eq(taskQuestions.sourceKind, 'manual'),
-        ne(taskQuestions.confirmation, 'confirmed'),
-      ),
-    )
-  const selfQuestioner = await db
-    .select(projection)
-    .from(taskQuestions)
-    .where(
-      and(
-        eq(taskQuestions.taskId, taskId),
-        inArray(taskQuestions.roleKind, ['self', 'questioner']),
-        ne(taskQuestions.confirmation, 'confirmed'),
-        isNotNull(taskQuestions.sealedAt),
-      ),
-    )
-  return Object.freeze([...clarifyDesigner, ...manualDesigner, ...selfQuestioner])
-}
+import { loadOpenClarifyEvidence, loadParkEntries } from './holdingQuestions'
+import { partitionTaskDagParkTargets } from './taskDagCollaborationReads'
 
 /**
  * An answer counts once it is sealed; a question given to another node, once its round is answered. Nobody is told the

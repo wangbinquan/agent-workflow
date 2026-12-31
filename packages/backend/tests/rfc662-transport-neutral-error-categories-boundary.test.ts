@@ -497,7 +497,9 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
       // skill-migration-operation-authority-invalid and skill-migration-path-unreadable; 1138 → 1133. An installation or a
       // backup from before the floor: + source-version-unsupported (422 × 1); 1133 → 1134. The plan and the restore refuse a
       // PostgreSQL target in one place (postgresql-restore-target-not-empty 409 2 → 1).
-      expect(Object.keys(frozen.codes).length).toBe(1134)
+      // RFC-751: an open wrapper behind the node that gets a question stands aside, so the question is taken
+      // (- task-question-open-wrapper-behind-target); 1134 → 1133.
+      expect(Object.keys(frozen.codes).length).toBe(1133)
       // RFC-737: the codes behind a name, `structural-diff-refs-failed` (500) among them, which RFC-735 took for gone when
       // its one written-out site left.
       expect(Object.keys(frozen.handedCodes).length).toBe(46)

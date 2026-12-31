@@ -209,14 +209,17 @@ port name.
 
 The single output port `git_diff: list<path<*>>` is a newline-delimited,
 sorted changed-path list (tracked and untracked) between the wrapper's before
-and after snapshots.
+and after snapshots. When the wrapper runs again or has stepped aside
+([see below](#when-a-wrapper-runs-again)), the list still holds all that it has
+changed since its first start, and leaves out what only other nodes changed.
 
 A wrapper is a node like any other (RFC-354): an ordinary edge **into** the
 wrapper declares a parameter (the target port name is the parameter name), and
 a `boundary: wrapper-input` edge hands that parameter to a node inside the
 scope. Inner agent ports never leak out on their own; an edge from a node
 outside the wrapper straight to a node inside it is a _closure_ — the inner
-node reads the outer value as it was when the wrapper was entered.
+node reads the outer value as it was when the wrapper was entered, or when it
+continued after stepping aside.
 
 ### `wrapper-loop`
 
@@ -257,7 +260,44 @@ entry into a wrapper opens a fresh _generation_: the inner scope's node runs
 are keyed by the frame `(generation, iteration)`, so an outer loop's second
 round re-executes the inner loop from its first iteration instead of reusing
 the first round's rows, and the inner loop's return edges only ever read the
-current generation.
+current generation. A finished wrapper that goes on for one of its nodes is not
+entered again: it keeps its generation.
+
+#### When a wrapper runs again
+
+`wrapper-git` and `wrapper-loop` behave alike here.
+
+- **It has finished, and a node inside is to run again** — somebody gives that
+  node a question, retries it, or sends a document back that it has to rework.
+  The wrapper _goes on_ with a new run and keeps what is done inside: only that
+  node and the nodes after it run again, then the nodes behind the wrapper that
+  use its result. A loop goes on in the round it had stopped in and evaluates
+  `exitCondition` after it as usual. `maxIterations` counts from that round
+  again; with `continueOnMaxIterations: true` it does not, and the loop has only
+  the rounds that were left.
+- **It has not finished, and a node before it is to run again** — the wrapper
+  _steps aside_: it merges back what it has changed so far, waits for that node,
+  and then continues where it stopped, in the same run, with the new values from
+  outside. What it merges back goes where its result will go: into the wrapper
+  around it, or into the task folder when there is none. The task folder then
+  holds half of its work until it has finished, so a task with auto commit &
+  push commits nothing before.
+- **It starts over**, as a fresh generation, when a node before it has run again
+  since it finished, or when somebody retries the finished wrapper itself. It
+  also does when a node inside is to run again and a workflow sync has changed
+  its structure since it finished: its members, the edges among them or into the
+  wrapper, or its own settings. Its title and position do not count, nor does
+  anything that is set on its members, such as a prompt. The sync alone does not
+  start a finished wrapper. Reviews and questions that still wait in the runs it
+  leaves behind are withdrawn; the new run asks for what it needs.
+- **It has failed** — it starts over too when the task is resumed or something is
+  retried. One that had gone on, or had stepped aside, continues where it stopped
+  instead, unless a node before it has run again, its structure has changed, or
+  there is no going on: a loop inside it has used up its rounds, or a change made
+  inside it could not be merged.
+- **A loop outside of all wrappers has used up its rounds** (`exhausted`) — the
+  task fails again at once when it is resumed or a node in the loop is retried;
+  no node runs. Retry the loop itself: it starts over.
 
 ### `review`
 

@@ -9,7 +9,8 @@
 //   - descendants: called tasks at any depth, under the call node of the unit;
 //   - executions: grouped rows that keep the raw rerun cause, so the engine can
 //     tell a manual retry's placeholder and a review-superseded row from a failure;
-//   - wrappers and node runs: frames, rounds, shards and the agent a run used;
+//   - wrappers and node runs: which wrapper run drove a row (also when the wrapper went on after
+//     it had finished), rounds, shards and the agent a run used;
 //   - every id list is bounded at 500.
 // RFC-630 changed the contract under these tests: `units` takes a list of kinds,
 // `unit` answers with a lookup (single-agent tasks are units, an internal host
@@ -1132,6 +1133,7 @@ describeEachProvider('RFC-616 process task facts', (harness) => {
           status: 'exhausted',
           startedAt: 1_000,
           finishedAt: 9_000,
+          wentOnLater: false,
           rounds: 3,
           shards: 0,
         },
@@ -1145,6 +1147,7 @@ describeEachProvider('RFC-616 process task facts', (harness) => {
           status: 'done',
           startedAt: null,
           finishedAt: null,
+          wentOnLater: false,
           // The body of a git wrapper runs in its own frame's round: highest inner round + 1.
           rounds: 2,
           shards: 0,
@@ -1159,6 +1162,8 @@ describeEachProvider('RFC-616 process task facts', (harness) => {
           status: 'done',
           startedAt: null,
           finishedAt: null,
+          // It was started anew after loop-1, not gone on with: two loops.
+          wentOnLater: false,
           rounds: 1,
           shards: 0,
         },
@@ -1172,6 +1177,7 @@ describeEachProvider('RFC-616 process task facts', (harness) => {
           status: 'failed',
           startedAt: null,
           finishedAt: null,
+          wentOnLater: false,
           rounds: 1,
           shards: 3,
         },
@@ -1185,6 +1191,7 @@ describeEachProvider('RFC-616 process task facts', (harness) => {
           status: 'done',
           startedAt: null,
           finishedAt: null,
+          wentOnLater: false,
           rounds: 0,
           shards: 0,
         },
@@ -1198,6 +1205,124 @@ describeEachProvider('RFC-616 process task facts', (harness) => {
       expect(new Set(seqs).size).toBe(seqs.length)
       expect(rows[0]?.seq).toBe(first.seq)
       expect(rows[2]?.seq).toBe(second.seq)
+    })
+
+    // A question given to the node in a git wrapper in a loop makes both wrappers go on: each gets another run, and the
+    // rows of a body stay in the frame of the run that had started it. The frame alone would call the rounds that the loop
+    // goes on for first executions, and each run a loop of its own.
+    test('wrappers that went on: every row names the run that drove it, and a body is counted once', async () => {
+      const db = harness.db
+      await seedBase(db)
+      const PER_TASK = [
+        ['loop-1', 'loop', 'wrapper-init', null, 0],
+        ['code-1', 'code', 'initial', 'loop-1', 0],
+        ['git-1', 'git', 'wrapper-init', 'loop-1', 0],
+        ['commit-1', 'commit', 'initial', 'git-1', 0],
+        ['code-2', 'code', 'initial', 'loop-1', 1],
+        ['git-2', 'git', 'wrapper-init', 'loop-1', 1],
+        ['commit-2', 'commit', 'initial', 'git-2', 1],
+        ['check-2', 'check', 'initial', 'git-2', 1],
+      ] as const
+      const WENT_ON = [
+        // The question goes to the node; its run is made first, then the wrappers around it go on.
+        ['commit-3', 'commit', 'cross-clarify-answer', 'git-2', 1],
+        ['loop-2', 'loop', 'wrapper-goes-on', null, 0],
+        ['git-3', 'git', 'wrapper-goes-on', 'loop-1', 1],
+        ['check-3', 'check', 'stale-redispatch', 'git-2', 1],
+        ['code-3', 'code', 'initial', 'loop-1', 2],
+        ['git-4', 'git', 'wrapper-init', 'loop-1', 2],
+        ['commit-4', 'commit', 'initial', 'git-4', 2],
+        // Once more, and nothing runs after the node this time.
+        ['commit-5', 'commit', 'cross-clarify-answer', 'git-4', 2],
+        ['loop-3', 'loop', 'wrapper-goes-on', null, 0],
+        ['git-5', 'git', 'wrapper-goes-on', 'loop-1', 2],
+      ] as const
+      // The same workflow twice at the same time: a wrapper of the other task sits at the same place.
+      const tasks = ['went-on', 'once']
+      for (const taskId of tasks) await seedTask(db, taskId)
+      const add = async (
+        taskId: string,
+        [id, nodeId, rerunCause, frame, iteration]:
+          | (typeof PER_TASK)[number]
+          | (typeof WENT_ON)[number],
+      ) =>
+        await seedRun(db, {
+          taskId,
+          id: `${taskId}:${id}`,
+          nodeId,
+          rerunCause,
+          ...(frame === null ? {} : { containerRunId: `${taskId}:${frame}` }),
+          iteration,
+          status: 'done',
+          startedAt: 1_000,
+          finishedAt: 2_000,
+        })
+      for (const row of PER_TASK) for (const taskId of tasks) await add(taskId, row)
+      for (const row of WENT_ON) await add('went-on', row)
+
+      const facts = factsOf(db)
+      const short = (id: string | null) => id?.slice(id.indexOf(':') + 1) ?? null
+      const wrappers = await facts.wrappers(tasks)
+      const wrappersOf = (taskId: string) =>
+        wrappers
+          .filter((row) => row.taskId === taskId)
+          .map((row) => [short(row.runId), short(row.containerRunId), row.wentOnLater, row.rounds])
+      expect(wrappersOf('went-on')).toEqual([
+        // [run, driven by, went on later, rounds of the body]
+        ['loop-1', null, true, 3],
+        ['git-1', 'loop-1', false, 1],
+        ['git-2', 'loop-1', true, 2],
+        ['loop-2', null, true, 3],
+        ['git-3', 'loop-2', false, 2],
+        ['git-4', 'loop-2', true, 3],
+        ['loop-3', null, false, 3],
+        ['git-5', 'loop-3', false, 3],
+      ])
+      expect(wrappersOf('once')).toEqual([
+        ['loop-1', null, false, 2],
+        ['git-1', 'loop-1', false, 1],
+        ['git-2', 'loop-1', false, 2],
+      ])
+
+      const drivers = Object.fromEntries(
+        (await facts.nodeRuns(tasks)).map((row) => [row.nodeRunId, short(row.containerRunId)]),
+      )
+      expect(drivers).toEqual({
+        'went-on:code-1': 'loop-1',
+        'went-on:commit-1': 'git-1',
+        'went-on:code-2': 'loop-1',
+        'went-on:commit-2': 'git-2',
+        'went-on:check-2': 'git-2',
+        'went-on:commit-3': 'git-2',
+        'went-on:check-3': 'git-3',
+        'went-on:code-3': 'loop-2',
+        'went-on:commit-4': 'git-4',
+        'went-on:commit-5': 'git-4',
+        'once:code-1': 'loop-1',
+        'once:commit-1': 'git-1',
+        'once:code-2': 'loop-1',
+        'once:commit-2': 'git-2',
+        'once:check-2': 'git-2',
+      })
+
+      // The lists read the same thing from grouped rows: both must say the same of every run.
+      const runs = [1, 1, 0, 0, 1_000]
+      const twice = [2, 2, 0, 0, 2_000]
+      expect(groupsOf(await facts.executions(tasks))).toEqual({
+        'went-on | code | initial | went-on:loop-1 | ∅': twice,
+        'went-on | code | initial | went-on:loop-2 | ∅': runs,
+        'went-on | commit | initial | went-on:git-1 | ∅': runs,
+        'went-on | commit | initial | went-on:git-2 | ∅': runs,
+        'went-on | commit | initial | went-on:git-4 | ∅': runs,
+        'went-on | commit | cross-clarify-answer | went-on:git-2 | ∅': runs,
+        'went-on | commit | cross-clarify-answer | went-on:git-4 | ∅': runs,
+        'went-on | check | initial | went-on:git-2 | ∅': runs,
+        'went-on | check | stale-redispatch | went-on:git-3 | ∅': runs,
+        'once | code | initial | once:loop-1 | ∅': twice,
+        'once | commit | initial | once:git-1 | ∅': runs,
+        'once | commit | initial | once:git-2 | ∅': runs,
+        'once | check | initial | once:git-2 | ∅': runs,
+      })
     })
 
     test('a row on a wrapper slot carries the cause it was minted with: a review rerun, a manual-retry placeholder', async () => {

@@ -110,17 +110,13 @@ test('a closure port read resolves the source frame and reads the settled row th
   expect(hidden.slots).toEqual([])
 })
 
-test('the prior fan-out provenance excludes the asking attempt and encodes the newest consumed record', async () => {
+test('the prior fan-out provenance encodes the newest consumed record among the given attempts', async () => {
   const calls: unknown[] = []
   const edges = [{ producerNodeId: 'src', producerRunId: 'src-run' }]
   const persistence = (history: readonly { readonly id: string }[]) =>
     ({
       snapshotRead: async (fn: (snapshot: unknown) => Promise<unknown>) =>
         fn({
-          list: async (query: unknown) => {
-            calls.push(['list', query])
-            return [{ id: 'a' }, { id: 'self' }, { id: 'b' }]
-          },
           selection: {
             familyHistory: async (...args: unknown[]) => {
               calls.push(['familyHistory', ...args])
@@ -134,21 +130,15 @@ test('the prior fan-out provenance excludes the asking attempt and encodes the n
         }),
     }) as never
   expect(
-    await priorFanoutConsumedJson(persistence([{ id: 'a' }, { id: 'b' }]), 't', 'fan', 3, 'self'),
+    await priorFanoutConsumedJson(persistence([{ id: 'a' }, { id: 'b' }]), 't', ['a', 'b']),
   ).toBe(encodeConsumedEdges(edges))
   expect(calls).toEqual([
-    ['list', { taskId: 't', nodeId: 'fan', iteration: 3 }],
-    [
-      'familyHistory',
-      't',
-      { nodeId: 'fan', iteration: 3, runIds: ['a', 'b'] },
-      { topLevelOnly: true, consumedOnly: true },
-    ],
+    ['familyHistory', 't', { runIds: ['a', 'b'] }, { topLevelOnly: true, consumedOnly: true }],
     ['consumed', 'b'],
   ])
   calls.length = 0
-  expect(await priorFanoutConsumedJson(persistence([]), 't', 'fan', 3, 'self')).toBeNull()
-  expect(calls.map((call) => (call as unknown[])[0])).toEqual(['list', 'familyHistory'])
+  expect(await priorFanoutConsumedJson(persistence([]), 't', [])).toBeNull()
+  expect(calls.map((call) => (call as unknown[])[0])).toEqual(['familyHistory'])
 })
 
 function agentResources(injection: (agentId: string) => Promise<unknown>) {

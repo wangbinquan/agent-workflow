@@ -8,6 +8,9 @@
 // The last describe block locks another family: the canonical tab must not be
 // written while a navigation to another page is pending. The page is still
 // mounted then, and the write would land on the destination.
+//
+// And what the page hands to its question board: without the workflow the board says nothing about the wrappers that a
+// question makes go on, start over or step aside, and nothing else on the page shows that it is missing.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -39,6 +42,8 @@ const actorState = vi.hoisted(() => ({
 }))
 /** RFC-731: the one case below that needs the real changes panel turns this on. */
 const changesPanel = vi.hoisted(() => ({ real: false }))
+/** The case about what the question board gets turns this on. */
+const questionBoard = vi.hoisted(() => ({ real: false }))
 
 vi.mock('@/hooks/useTaskSync', () => ({ useTaskSync: vi.fn() }))
 vi.mock('@/hooks/useActor', () => ({
@@ -70,9 +75,17 @@ vi.mock('@/components/tasks/WorkflowSyncBanner', () => ({ WorkflowSyncBanner: ()
 vi.mock('@/components/tasks/TaskFeedbackList', () => ({
   TaskFeedbackList: () => <div data-testid="feedback-stub" />,
 }))
-vi.mock('@/components/tasks/TaskQuestionList', () => ({
-  TaskQuestionList: () => <div data-testid="questions-stub" />,
-}))
+vi.mock('@/components/tasks/TaskQuestionList', async (importOriginal) => {
+  const actual = await importOriginal<{ TaskQuestionList: typeof RealTaskQuestionList }>()
+  return {
+    TaskQuestionList: (props: ComponentProps<typeof RealTaskQuestionList>) =>
+      questionBoard.real ? (
+        <actual.TaskQuestionList {...props} />
+      ) : (
+        <div data-testid="questions-stub" />
+      ),
+  }
+})
 vi.mock('@/components/tasks/TaskMembersPanel', () => ({
   TaskMembersDialogButton: () => null,
 }))
@@ -143,6 +156,10 @@ vi.mock('@/components/workgroup/DynamicWorkflowPanel', () => ({
 
 import '../src/i18n'
 import type { ChangeReviewPanel as RealChangeReviewPanel } from '../src/components/changes/ChangeReviewPanel'
+import type {
+  TaskQuestionEntry,
+  TaskQuestionList as RealTaskQuestionList,
+} from '../src/components/tasks/TaskQuestionList'
 import { Route as TaskDetailRoute } from '../src/routes/tasks.detail'
 import { workgroupRoomKey, type WorkgroupRoomResponse } from '../src/lib/workgroup-room'
 import { setBaseUrl, setToken } from '../src/stores/auth'
@@ -421,6 +438,7 @@ beforeEach(() => {
   actorState.answer = Promise.resolve()
   actorState.refetch.mockReset()
   changesPanel.real = false
+  questionBoard.real = false
   setBaseUrl('http://daemon.test')
   setToken('tok')
 })
@@ -647,6 +665,24 @@ describe('/tasks/$id rendered URL-backed panels', () => {
     renderTaskRoute(`/tasks/cancel-${status}`, [task(`cancel-${status}`, { status })])
     await screen.findByRole('heading', { level: 1 })
     expect(screen.queryByRole('button', { name: 'Cancel task' }) !== null).toBe(offered)
+  })
+
+  // RFC-751 — what waited in the old body of a wrapper that started over is closed by the server, with a code as message.
+  test('the table of runs says in words that a wrapper started over, not with the code of the server', async () => {
+    installFetch(() => undefined)
+    const { qc } = renderTaskRoute('/tasks/parent?tab=node-runs', [task('parent')])
+    act(() => {
+      qc.setQueryData(['tasks', 'parent', 'node-runs'], {
+        runs: [nodeRun({ status: 'canceled', errorMessage: 'wrapper-started-anew' })],
+        outputs: [],
+      })
+    })
+    expect(
+      await screen.findByRole('cell', {
+        name: 'The wrapper started over, so this run does not go on.',
+      }),
+    ).toBeTruthy()
+    expect(document.body.textContent).not.toContain('wrapper-started-anew')
   })
 
   test('no-worktree task filters artifact leaves and replaces an old diff deep link', async () => {
@@ -1287,6 +1323,57 @@ describe('/tasks/$id rendered URL-backed panels', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
     expect(attempts).toBe(2)
     expect(screen.getByTestId('workflow-canvas-stub')).toBeTruthy()
+  })
+})
+
+describe('/tasks/$id — the question board', () => {
+  test('it gets the workflow of the task: its card names the wrapper that goes on by the title it has there', async () => {
+    questionBoard.real = true
+    installFetch(() => undefined)
+    const row = task('plain', {
+      status: 'awaiting_human',
+      workflowSnapshot: {
+        $schema_version: 4,
+        inputs: [],
+        nodes: [
+          { id: 'coder', kind: 'agent-single', agentName: 'coder', title: 'Coder' },
+          { id: 'box', kind: 'wrapper-git', title: 'Code and check', nodeIds: ['coder'] },
+        ],
+        edges: [],
+      } as unknown as Task['workflowSnapshot'],
+    })
+    const { qc } = renderTaskRoute('/tasks/plain?tab=details', [row])
+    const question: TaskQuestionEntry = {
+      id: 'e1',
+      questionId: 'q1',
+      questionTitle: 'Which rule holds?',
+      originNodeRunId: 'round-1',
+      sourceKind: 'self',
+      roleKind: 'designer',
+      sourceNodeId: 'auditor',
+      defaultTargetNodeId: 'coder',
+      overrideTargetNodeId: null,
+      effectiveTargetNodeId: 'coder',
+      phase: 'staged',
+      confirmation: 'open',
+      staged: true,
+      autoDispatchDeferred: false,
+      sealed: true,
+      answerSummary: null,
+      goesOn: {
+        wrapperNodeId: 'box',
+        startsOver: null,
+        waitsFor: null,
+        loops: [],
+        startsOverWithOthers: null,
+      },
+      stepsAside: [],
+    }
+    act(() => {
+      qc.setQueryData(['task-questions', 'plain'], [question])
+    })
+    const hint = await screen.findByTestId('tq-dispatch-hint-e1')
+    expect(hint.textContent).toContain('Code and check')
   })
 })
 

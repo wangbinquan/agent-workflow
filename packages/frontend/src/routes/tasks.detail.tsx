@@ -71,6 +71,7 @@ import { ChangeReviewPanel } from '@/components/changes/ChangeReviewPanel'
 import { WorktreeFilesPanel } from '@/components/WorktreeFilesPanel'
 import {
   classifyCanceled,
+  closedBecauseKey,
   displayNoderunStatusKey,
   nodeRunStatusToKind,
 } from '@/lib/noderun-status'
@@ -1451,6 +1452,7 @@ function TaskDetailPage() {
               <TaskQuestionList
                 taskId={id}
                 nodeOptions={agentNodeOptions}
+                workflowSnapshot={task.data?.workflowSnapshot}
                 focusTargetNode={focusTargetNode}
               />
             </section>
@@ -1915,6 +1917,7 @@ function NodeRunsTable({
             // a compute span format identically, with no 人工/非人工 marker. See
             // lib/reviewRunDisplay.
             const { displayStartedAt, durationMs } = reviewRunDisplay(r)
+            const closedBecause = closedBecauseKey(r)
             const nodeKind = resolveNodeKindFromSnapshot(workflowSnapshot, r.nodeId)
             return (
               <tr key={r.id}>
@@ -2011,7 +2014,9 @@ function NodeRunsTable({
                 </td>
                 <td className="data-table__muted">
                   {classifyCanceled(r) === 'manual'
-                    ? (r.errorMessage ?? t('common.emDash'))
+                    ? closedBecause !== null
+                      ? t(closedBecause)
+                      : (r.errorMessage ?? t('common.emDash'))
                     : t('common.emDash')}
                 </td>
               </tr>

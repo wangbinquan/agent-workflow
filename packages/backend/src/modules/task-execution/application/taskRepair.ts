@@ -161,8 +161,8 @@ export interface TaskRepairDependencies {
 /**
  * 「哪一行是卡住的、值得复活的那一行」。评审与澄清**判据不同**，不能共用一套分组：
  *
- * · **评审**（T1）按 `nodeId|iteration|reviewIteration` 分组，组内**任一行 done 就整组跳过**
- *   ——同一轮评审里只要有一行走到 done，这一轮就已经有结论了。
+ * · **评审**（T1）按 `containerRunId|nodeId|iteration|reviewIteration` 分组，组内**任一行 done 就整组跳过**
+ *   ——同一轮评审里只要有一行走到 done，这一轮就已经有结论了；包装器从头开始之前的身体里的结论不算。
  * · **澄清**（T2）按 **`nodeId` 分组**，只看**最新那一行**（max id）：RFC-074 PR-C 写死的
  *   「世代按 id 序、不按 clarifyIteration 归组」。旧世代 done 是**正常历史**——它不该把
  *   新世代那个卡住的轮次一起吞掉。曾经就是「任一 done 即跳组」把这条吞了
@@ -178,7 +178,9 @@ async function latestCandidate(
   for (const run of runs) {
     if (!nodeIds.has(run.nodeId)) continue
     const key =
-      grouping === 'review' ? `${run.nodeId}|${run.iteration}|${run.reviewIteration}` : run.nodeId
+      grouping === 'review'
+        ? `${run.containerRunId ?? ''}|${run.nodeId}|${run.iteration}|${run.reviewIteration}`
+        : run.nodeId
     const group = groups.get(key) ?? []
     group.push(run)
     groups.set(key, group)
@@ -648,6 +650,7 @@ async function preflight(
           kind: 'review-dispatch',
           definition: ctx.definition,
           node,
+          containerRunId: run.containerRunId,
           iteration: run.iteration,
           scopeRoot: await deriveScopeRoot(dependencies, ctx, node.id),
         },
@@ -1058,6 +1061,7 @@ async function applyAction(
         appHome: dependencies.appHome,
         definition: action.definition,
         node: action.node,
+        containerRunId: action.containerRunId,
         iteration: action.iteration,
         scopeRoot: action.scopeRoot,
       })

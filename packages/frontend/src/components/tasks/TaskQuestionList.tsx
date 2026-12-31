@@ -14,9 +14,12 @@
 // Data: GET /api/tasks/:id/questions; writes POST .../{confirm,reassign,stage}.
 
 import { TASK_QUERY_KEYS } from '@/lib/query-keys'
-import type { DispatchTaskQuestionsResponse } from '@agent-workflow/shared'
+import type {
+  DispatchTaskQuestionsResponse,
+  TaskQuestionDispatchEffects,
+} from '@agent-workflow/shared'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useExecutionAvailability } from '@/hooks/useExecutionAvailability'
 import { api, ApiError } from '@/api/client'
@@ -32,13 +35,14 @@ import {
   groupAnswerableQuestions,
 } from '@/components/clarify/CentralizedAnswerDialog'
 import { QuestionAuthorForm } from '@/components/tasks/QuestionAuthorForm'
+import { QuestionDispatchHint } from '@/components/tasks/QuestionDispatchHint'
 import { questionHandlerOptions } from '@/lib/node-names'
 import { groupBoardEntries } from '@/lib/task-question-board'
 
 export type TaskQuestionPhase = 'pending' | 'staged' | 'processing' | 'awaiting_confirm' | 'done'
 // RFC-126: 'closed' 相位移除（不再有 abandon/closed 终态；问题留在原地）。
 
-export interface TaskQuestionEntry {
+export interface TaskQuestionEntry extends TaskQuestionDispatchEffects {
   id: string
   questionId: string
   questionTitle: string
@@ -75,6 +79,8 @@ export interface TaskQuestionListProps {
   taskId: string
   /** Agent node ids of the task's workflow (reassign candidates), with labels. */
   nodeOptions?: { id: string; label: string }[]
+  /** The task's frozen workflow, for the names of its wrappers; undefined while the page still loads it. */
+  workflowSnapshot: unknown
   /**
    * RFC-120 D13: a canvas question-badge click pushes `{ nodeId, key }` here to
    * focus the board on that node. A fresh `key` each click re-applies the
@@ -125,6 +131,7 @@ const DISPATCH_ERROR_KEYS: Record<string, string> = {
 export function TaskQuestionList({
   taskId,
   nodeOptions = [],
+  workflowSnapshot,
   focusTargetNode = null,
 }: TaskQuestionListProps) {
   const { t } = useTranslation()
@@ -395,9 +402,9 @@ export function TaskQuestionList({
       {dispatchError !== null && (
         <ErrorBanner error={dispatchError} overrides={DISPATCH_ERROR_KEYS} />
       )}
-      {/* The picker goes back to the node that still has the question: say why. */}
+      {/* The picker goes back to the node that still has the question. So the refusal names the one it is about. */}
       {reassignM.error !== null && (
-        <ErrorBanner error={reassignM.error} testid="tq-reassign-error" />
+        <ErrorBanner error={reassignM.error} nodeName={labelFor} testid="tq-reassign-error" />
       )}
       <div className="task-questions" data-testid="task-questions-board">
         {PHASE_ORDER.map((phase) => {
@@ -509,23 +516,29 @@ export function TaskQuestionList({
                         data-testid={`tq-handlers-${rep.id}`}
                       >
                         {card.handlers.map((h) => (
-                          <div
-                            className="task-questions__handler-row"
-                            key={h.entry.id}
-                            data-testid={`tq-handler-${h.entry.id}`}
-                          >
-                            <span className="task-questions__handler-role">
-                              {h.entry.roleKind === 'designer'
-                                ? t('taskQuestions.handlerDesigner')
-                                : t('taskQuestions.handlerAsker')}
-                            </span>
-                            <span
-                              className="task-questions__handler-node"
-                              title={labelFor(h.entry.effectiveTargetNodeId)}
+                          <Fragment key={h.entry.id}>
+                            <div
+                              className="task-questions__handler-row"
+                              data-testid={`tq-handler-${h.entry.id}`}
                             >
-                              {labelFor(h.entry.effectiveTargetNodeId)}
-                            </span>
-                          </div>
+                              <span className="task-questions__handler-role">
+                                {h.entry.roleKind === 'designer'
+                                  ? t('taskQuestions.handlerDesigner')
+                                  : t('taskQuestions.handlerAsker')}
+                              </span>
+                              <span
+                                className="task-questions__handler-node"
+                                title={labelFor(h.entry.effectiveTargetNodeId)}
+                              >
+                                {labelFor(h.entry.effectiveTargetNodeId)}
+                              </span>
+                            </div>
+                            <QuestionDispatchHint
+                              effects={h.entry}
+                              workflowSnapshot={workflowSnapshot}
+                              testid={`tq-dispatch-hint-${h.entry.id}`}
+                            />
+                          </Fragment>
                         ))}
                       </div>
                     )}
@@ -559,6 +572,14 @@ export function TaskQuestionList({
                         )}
                       </span>
                     </div>
+                    {/* The card of one node has no rows: it says it under that node. */}
+                    {!card.grouped && (
+                      <QuestionDispatchHint
+                        effects={rep}
+                        workflowSnapshot={workflowSnapshot}
+                        testid={`tq-dispatch-hint-${rep.id}`}
+                      />
+                    )}
                   </Card>
                 )
               })}

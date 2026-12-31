@@ -1123,6 +1123,8 @@ export const RERUN_CAUSES = [
   'fanout-aggregator',
   /** Wrapper (loop / fanout / git) container fresh-mint. */
   'wrapper-init',
+  /** A wrapper that had finished goes on: a node in its body is to run again (a question, a retry). */
+  'wrapper-goes-on',
   /** RFC-075 commit&push container row (task-execution commitPushAttempt). */
   'commit-push',
   /** Commit&push per-session child row (scheduler genViaOpencode). */

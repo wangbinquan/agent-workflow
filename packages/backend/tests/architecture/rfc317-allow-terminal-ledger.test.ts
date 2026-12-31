@@ -64,7 +64,7 @@ const ALLOW_TERMINAL_LEDGER: readonly AllowTerminalLedgerEntry[] = [
     file: 'packages/backend/src/modules/task-execution/engine/wrapper/wrapperRunLedger.ts',
     count: 1,
     rewrites:
-      'pending|awaiting_review|awaiting_human|interrupted|canceled→running 的 wrapper generation 重新认领；同一站点覆盖 git/loop/fanout 三种 wrapper。',
+      'pending|awaiting_review|awaiting_human|interrupted|canceled→running 的 wrapper generation 重新认领；同一站点覆盖 git/loop/fanout 三种 wrapper。RFC-751 加上 failed→running：接着跑过或让过路的 git/loop wrapper 失败后从停下的地方继续。',
   },
   {
     // RFC-406 把 workgroup host 主体从 nodeMechanics.ts 迁到这里（nodeMechanics.ts 删除），全仓总数不变。

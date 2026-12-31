@@ -6,6 +6,7 @@ import { o2Ports } from './helpers/o2Closure'
 import {
   nodeRunFixture,
   patchNodeRunFixture,
+  readNodeRunFixtures,
   readTaskFixtures,
   taskFixture,
   workflowFixture,
@@ -125,6 +126,34 @@ describeEachProvider('reapOrphanRuns', (harness) => {
     expect(t?.errorSummary).toBe('daemon-restart')
     const nr = (await h.db.select().from(nodeRuns).where(eq(nodeRuns.id, runId)))[0]
     expect(nr?.status).toBe('interrupted')
+  })
+
+  // It waits for the nodes before it, as it did when the service was still there. Shown as interrupted, it would seem that
+  // something had been cut off there, and that somebody had to try it again. RFC-751.
+  test('a wrapper that has stood aside stays as it is; one that nobody has begun is interrupted', async () => {
+    const { taskId } = await seedRunning(h.db)
+    for (const [id, mergeState] of [
+      ['stood-aside', 'merged'],
+      ['not-begun', null],
+      ['not-merged', 'isolating'],
+    ] as const)
+      await nodeRunFixture(h.db, { id, taskId, nodeId: id, status: 'pending', mergeState })
+    const { recoveryAdministration } = createTaskExecutionPersistence(h.db, {
+      terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+      humanGateOpen: composeHumanGateOpenParticipantFactory(),
+      historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
+      collaborationReads: o2Ports(h.db).collaborationReads,
+      activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+      recoveryEvents: o2Ports(h.db).recoveryEvents,
+    })
+    expect(await reapOrphanRuns(recoveryAdministration)).toEqual({ tasks: 1, runs: 3 })
+    const runs = await readNodeRunFixtures(h.db, { taskId })
+    expect(Object.fromEntries(runs.map((run) => [run.nodeId, run.status]))).toEqual({
+      a: 'interrupted',
+      'stood-aside': 'pending',
+      'not-begun': 'interrupted',
+      'not-merged': 'interrupted',
+    })
   })
 
   test('a child which survives SIGKILL aborts the barrier and leaves its run live', async () => {

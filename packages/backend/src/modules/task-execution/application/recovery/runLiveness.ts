@@ -43,21 +43,17 @@ import type { WorkflowDefinition } from '@agent-workflow/shared'
 
 import { wrapperInnerDescendants } from '../../domain/wrapperGraph'
 import { containerMemberRuns } from '../../domain/containerMembership'
+import { runsByPlace } from '../../domain/runsByPlace'
+import { wrapperBodyRunId, type RunWithCause } from '../../domain/wrapperBody'
 
 /**
  * 判定所需的最小行投影。刻意不用 `typeof nodeRuns.$inferSelect` —— 回收器
  * 只 select 这几列，测试也只需构造这几列。
  */
-export interface LivenessRunRow {
-  id: string
-  nodeId: string
+export interface LivenessRunRow extends RunWithCause {
   status: string
   pid: number | null
   spawnBinaryPath: string | null
-  parentNodeRunId: string | null
-  /** RFC-354 — the generation row this run hangs off (null = top scope). Optional
-   * only for pre-RFC-354 fixtures; a DB row always carries the column. */
-  containerRunId?: string | null
   /**
    * RFC-243: the child task a call node_run launched (NULL everywhere else).
    * Optional so pre-RFC-243 callers/tests keep constructing the row shape.
@@ -306,12 +302,15 @@ function isTerminalStatusRow(row: LivenessRunRow): boolean {
  * 定义层的近似；`classifyRunLiveness` 的 `innerNodeIds` 仅作分类证据保留。
  *
  * 活性判断仍不引入新鲜度：任一成员当下活着就是证据，与它属于哪轮无关。
+ *
+ * 接着跑的包装器自己名下没有成员：身体留在开了它的那一条名下（`wrapperBodyRunId`）。
  */
 function innerRunsOf(
   wrapperRow: LivenessRunRow,
   rows: readonly LivenessRunRow[],
 ): LivenessRunRow[] {
-  const members = new Set(containerMemberRuns(wrapperRow.id, rows).map((r) => r.id))
+  const bodyRunId = wrapperBodyRunId(wrapperRow, runsByPlace(rows))
+  const members = new Set(containerMemberRuns(bodyRunId, rows).map((r) => r.id))
   return rows.filter(
     (r) => r.id !== wrapperRow.id && (r.parentNodeRunId === wrapperRow.id || members.has(r.id)),
   )
