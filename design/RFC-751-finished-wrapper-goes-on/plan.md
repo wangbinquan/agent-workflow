@@ -81,9 +81,9 @@
 - [x] AC-4：让路时接问题的节点看得到前几轮修好的，包装器还是同一次运行、同一轮；冲突由合并代理或人处理；处理期间又来的问题不丢；它自己的清单写全。
       用例，两种引擎：`open-wrapper-stands-aside`“and goes on with the same run, in the same round”七条（一条里面有分片包装器）；`merges-of-a-wrapper-that-goes-on`“somebody else has changed the same place”七条（其中“a person is at it: whatever else happens meanwhile, nothing moves and their folder stays as it is”是处理期间又来问题的）；清单见 AC-3。
 - [x] AC-5：不再因此“调度停滞”。
-      用例，两种引擎：`open-wrapper-stands-aside`“a question for a plain node, whose edge ends at the node in the wrapper”“… whose edge ends at the wrapper”“a person's own question, …”“a retry after the task was canceled”“a retry of a plain node with what follows, whose edge ends at the wrapper”“a question for the writer of a document, …”；`failures-of-a-wrapper-that-stood-aside`“the task is canceled while the wrapper waits for a node that asks back, …”两条与“the wrapper is retried while it waits for a node that asks back: …”；`retry-around-a-finished-wrapper`“a node in it, with what follows: an open wrapper that reads from that node”两条。从头开始的包装器再问一次人，不再停滞：`wrapper-goes-on-after-a-failure`、`finished-loop-goes-on` 与 `wrappers-after-a-sync` 各一条，`merges-of-a-wrapper-that-goes-on`“the folder of the wrapper is gone”里四条。同步剪断一条线之后：`wrappers-after-a-sync`“a sync has cut an edge, and who is behind the node that has read over it waits until that has run again”六条；谁先等、谁不等，`dispatch-frontier`“waitForFollowers: …”九条与 `derive-frontier` 六条。
+      用例，两种引擎：`open-wrapper-stands-aside`“a question for a plain node, whose edge ends at the node in the wrapper”“… whose edge ends at the wrapper”“a person's own question, …”“a retry after the task was canceled”“a retry of a plain node with what follows, whose edge ends at the wrapper”“a question for the writer of a document, …”；`failures-of-a-wrapper-that-stood-aside`“the task is canceled while the wrapper waits for a node that asks back, …”两条与“the wrapper is retried while it waits for a node that asks back: …”；`retry-around-a-finished-wrapper`“a node in it, with what follows: an open wrapper that reads from that node”两条。从头开始的包装器再问一次人，不再停滞：`wrapper-goes-on-after-a-failure`、`finished-loop-goes-on` 与 `wrappers-after-a-sync` 各一条，`merges-of-a-wrapper-that-goes-on`“the folder of the wrapper is gone”里四条。同步剪断一条线之后：`wrappers-after-a-sync`“a sync has cut an edge, and who is behind the node that has read over it waits until that has run again”八条；谁先等、谁不等，`dispatch-frontier`“waitForFollowers: …”十一条与 `derive-frontier` 九条。扣下的问题等那一次真正了结：`held-back-questions` 十五条，`wrapper-goes-on-after-a-kill`“before the change of a node in …”两条。
 - [x] AC-6：每一处写入之后杀掉服务再起来，结果与没有杀过一样。
-      用例：`wrapper-goes-on-after-a-kill` 八条，服务是真的进程，一处一处地杀，两种引擎，macOS 与 Linux。重启之后显示什么：`orphans`“a wrapper that has stood aside stays as it is; …”。走的时候发现一处今天就有的停滞并改掉了：领回来的子任务拿的是旧的输入（[design §14](./design.md#14-实现时与上文不同的几处)）。死在“目录正在做”或“正在合并”当中的，起来之后要人按一次“继续任务”，今天每个节点都这样（[design §6.7](./design.md#67-中途被杀)）。
+      用例：`wrapper-goes-on-after-a-kill` 十条，服务是真的进程，一处一处地杀，两种引擎，macOS 与 Linux。重启之后显示什么：`orphans`“a wrapper that has stood aside stays as it is; …”。走的时候发现一处今天就有的停滞并改掉了：领回来的子任务拿的是旧的输入（[design §14](./design.md#14-实现时与上文不同的几处)）。死在“目录正在做”或“正在合并”当中的，起来之后要人按一次“继续任务”，今天每个节点都这样（[design §6.7](./design.md#67-中途被杀)）。
 - [x] AC-7：分片包装器里的节点、没有走到的分支、用完轮数的循环，照旧拒绝并写明原因。
       用例，两种引擎：`question-given-to-another-node`“the parts of a fan-out read no questions: …”“a node whose branch was not taken gets no question, …”与用完轮数的几条；`rerun-out-of-reach`“its branch was not taken”“the branch of a wrapper around it was not taken: …”。循环前面的节点也有问题要听的，照样拒绝：`question-given-to-another-node`“a loop has used up its rounds: the node in it gets no question, also when the one before the loop has one and runs again”，`rerun-out-of-reach`“a loop that has used up its rounds stays as it is when something before it runs again”。
 - [x] AC-8：在编译好的程序上走两遍，两种语言、浅色与深色都看过。
@@ -98,7 +98,7 @@
 - [x] AC-11：自动提交等让过路的包装器收尾。
       用例，两种引擎：`commits-around-an-open-wrapper` 七条：让路之后、失败之后、从头开始时、被评审退回时都没有提交，收尾时一次提交、两边的改动都在；这条分支不再走的，跟着下一个节点提交；提交正在路上的，等它完，前面有节点要跑、包装器自己读到了旧的，两种都等。
 - [x] AC-12：失败之后从停下的地方接着；该从头开始的从头开始。
-      用例，两种引擎：`wrapper-goes-on-after-a-failure` 八条，`wrappers-after-a-sync` 三十五条（同步都走服务自己的命令：只改了标题、提示词、不属于它的边的接着跑，改过结构的从头开始；其中二十条看同步之后谁会跟着执行、谁先等着），`failures-of-a-wrapper-that-stood-aside` 十条，`merges-of-a-wrapper-that-goes-on`“the merge breaks off, and the task fails”五条与“the folder of the wrapper is gone”九条；每小时的清理跑过之后再继续：`wrapper-goes-on-after-a-failure`“the task is resumed, after the hourly clean-up”，清理自己留哪些：`rfc130-iso-gc`。
+      用例，两种引擎：`wrapper-goes-on-after-a-failure` 八条，`wrappers-after-a-sync` 三十八条（同步都走服务自己的命令：只改了标题、提示词、不属于它的边的接着跑，改过结构的从头开始；其中二十三条看同步之后谁会跟着执行、谁先等着），`failures-of-a-wrapper-that-stood-aside` 十条，`merges-of-a-wrapper-that-goes-on`“the merge breaks off, and the task fails”五条与“the folder of the wrapper is gone”九条；每小时的清理跑过之后再继续：`wrapper-goes-on-after-a-failure`“the task is resumed, after the hourly clean-up”，清理自己留哪些：`rfc130-iso-gc`。
 
 ## 7. 发版说明
 
@@ -154,13 +154,14 @@
 - 包装器打开工作目录时出错的，运行写成“已中断”，点“继续任务”接得下去；从前停在“运行中”，要重启服务才行。
 - 一轮问了几条，先单独下发一条的回答，另一条交给了前面的节点：再下发时收得下，几条一起听到。从前那个节点与提问的节点之间隔着 git 包装器时，每次都答“该节点正在重跑，请等其完成后再下发”，而那次重跑正等着这一条，任务停在那里。
 - 同步工作流时，在已经做完的节点前面加了节点或连线，之后把它的回答和前面那个节点的问题一起下发：它照样执行，听到自己的回答。从前它没有执行，也没有提示，任务直接“已完成”。
-- 同步工作流时去掉了一条连线，之后又给前面的节点提了问题：从前读过它的那些照旧跟着再执行，排在它们后面的等它们做完再开始；停着的包装器自己从前读过它的，也等它做完再接着跑。从前都不等，任务会失败一次，写“调度停滞”，点“继续任务”才接得下去。
+- 同步工作流时去掉了一条连线，之后又给前面的节点提了问题：从前读过它的那些照旧跟着再执行，排在它们后面的等它们做完再开始；要接着跑的包装器，它自己或者里面接着用的节点从前读过它的，也等它做完再接着跑。从前都不等，任务会失败一次，写“调度停滞”，点“继续任务”才接得下去。
 - 同一个节点上有两条问题，一条是你自己提的，一条是别的节点问的、回答时选了“提交并停止反问”：可以只下发后一条，它带着这个回答执行。从前任务停在“等待人工”，自己提的那条也下发不了。升级之前已经停在那里的任务，页面上没有“继续任务”：经接口 `POST /api/tasks/:id/resume` 或者 MCP 的 `resume_task` 继续，或者把自己提的那条改交给别的节点。
 - 任务因为循环用完轮数而失败之后，循环里的节点收不到问题，选的时候就拒绝。从前只要循环前面的节点也有问题要听就收下，可循环不会再启动，没有人听到。
 - 一个节点早就听过一条问题、也做完了，后来因为别的事又执行、并且失败：重试或继续任务，它照常启动。从前要是它这时还拿着另一条回答，每次启动都以 `task-question-borrow-ledger-conflict` 失败，任务再也做不下去。
 - 包装器停着，等的是给它里面节点的一个问题，你把这个问题改交给了外面的节点：包装器接着跑。从前任务停在“等待人工”，却没有可以回答的。升级之前已经停在那里的任务，照上面那一条的办法继续一次。
 - 一个节点既有自己问的、已经回答了的问题，又有你给它提的，一起下发：它先后执行两次，各听一种，后一种的卡片写着“自动下发排队中”。从前要是它排在另一个也要听问题的节点后面，任务会失败，再也继续不了，写 `task-question-borrow-ledger-conflict`（这样失败了的任务，升级之后也救不回来）；或者整批被拒绝，写“正在重跑”，可什么也没有在跑。
-- “自动下发排队中”的问题，等它的节点把改动合并完再发。从前恰好在合并的那一刻补发，任务会一直显示“运行中”，只能取消。
+- “自动下发排队中”的问题，等它的节点把改动合并完再发。从前恰好在合并的那一刻补发，任务会一直显示“运行中”，只能取消；合并正等人处理、出了错，或者服务在合并之前停过的，那一次的改动会丢掉，任务照样“已完成”。那个节点自己又提了问题的，先等你回答它；从前那条回答在看板上下发不了，写“正在重跑”，可什么也没有在跑。
+- 一个节点做完了、合并它的改动时出错（例如 git 说目录被锁着），任务因此失败：先点“继续任务”、再重试那个节点，做得完。从前重试的那次合并一直被拒绝，这个任务再也做不完。做完的节点在页面上没有“重试节点”按钮，要经接口或 MCP；它从前听过的问题不会再告诉它一遍，那次照着改的东西没有合并成，要的话再提一次。
 - 任务页的画布上写出包装器的标题。
 - 运行历史里，同一个位置重新开始的包装器写“重新开始”，从前写“首次执行”。
 - 失败的任务里还有接得下去的包装器时，它的隔离目录不再在一小时内清掉，跟着任务的工作目录一起保留。
