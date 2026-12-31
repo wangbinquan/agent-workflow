@@ -3,11 +3,12 @@ import type { TaskExecutionParticipantBindings } from './taskExecutionParticipan
 import { readClarifyHistory } from './clarifyHistoryProjection'
 import type { TaskArchiveCollaborationSectionReader } from '../application/ports/taskArchiveSections'
 import { createTaskDeletionCollaborationParticipantInTx } from './taskDeletionParticipant'
-import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first } from '@/platform/persistence/queryHelpers'
 import { chunkedAll } from '@/platform/persistence/sqlChunk'
+import { loadDesignerParkEntries } from './holdingQuestions'
 import { hasMembership } from './taskMembershipStore'
 import type {
   RecoveryHumanGateFacts,
@@ -33,44 +34,7 @@ export function createTaskMembershipFacts(db: PersistenceDb): TaskMembershipFact
 
 export function createTaskRecoveryHumanGateFacts(db: PersistenceDb): RecoveryHumanGateFacts {
   return {
-    async designerParkEntries(taskId) {
-      const { taskQuestions } = tablesOf(db)
-      const { clarifyRounds } = tablesOf(db)
-      const projection = {
-        dispatchedAt: taskQuestions.dispatchedAt,
-        triggerRunId: taskQuestions.triggerRunId,
-        defaultTargetNodeId: taskQuestions.defaultTargetNodeId,
-        overrideTargetNodeId: taskQuestions.overrideTargetNodeId,
-      }
-      const clarifyDesigner = await db
-        .select(projection)
-        .from(taskQuestions)
-        .innerJoin(
-          clarifyRounds,
-          eq(taskQuestions.originNodeRunId, clarifyRounds.intermediaryNodeRunId),
-        )
-        .where(
-          and(
-            eq(taskQuestions.taskId, taskId),
-            eq(taskQuestions.roleKind, 'designer'),
-            ne(taskQuestions.confirmation, 'confirmed'),
-            eq(clarifyRounds.status, 'answered'),
-            eq(clarifyRounds.directive, 'continue'),
-          ),
-        )
-      const manualDesigner = await db
-        .select(projection)
-        .from(taskQuestions)
-        .where(
-          and(
-            eq(taskQuestions.taskId, taskId),
-            eq(taskQuestions.roleKind, 'designer'),
-            eq(taskQuestions.sourceKind, 'manual'),
-            ne(taskQuestions.confirmation, 'confirmed'),
-          ),
-        )
-      return [...clarifyDesigner, ...manualDesigner]
-    },
+    designerParkEntries: (taskId) => loadDesignerParkEntries(db, taskId),
     async lifecycleClarifyRounds(taskIds) {
       if (taskIds.length === 0) return []
       const { clarifyRounds } = tablesOf(db)

@@ -20,6 +20,10 @@
 // RFC-751 re-recorded: a review looks for its runs in the body it is in, no longer by its round alone. Checked the same way: the
 // body in those two reads, and in the list of runs that the lifecycle repair reads, is all that moved.
 //
+// 2026-12-30 re-recorded (D23): the lifecycle repair reads the questions that hold a node back from the scheduler's own list
+// (`holdingQuestions.ts`), which counts a question from the moment it is sent, whatever its answer said. Checked the same
+// way: those two reads, by this condition and by the id they now carry, are all that moved.
+//
 // 2026-12-30 re-recorded (D11, D12, D17, D31): who asks for what a run has read, among a few other facts of it, gets it without the whole
 // row. Checked the same way: the run of the review is read with one statement instead of two or three, nothing else moved.
 import { afterAll, describe, expect, test } from 'bun:test'

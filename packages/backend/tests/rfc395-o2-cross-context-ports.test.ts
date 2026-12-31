@@ -258,7 +258,7 @@ describeEachProvider('RFC-395 II-b O2 owner adapters', (harness) => {
     const question = async (
       originNodeRunId: string,
       sourceKind: 'self' | 'manual',
-      dispatchedAt: number,
+      dispatchedAt: number | null,
       confirmation: 'open' | 'confirmed' = 'open',
       roleKind: 'designer' | 'questioner' = 'designer',
     ) => {
@@ -282,21 +282,23 @@ describeEachProvider('RFC-395 II-b O2 owner adapters', (harness) => {
     await question('manual-without-round', 'manual', 3)
     await question(runId, 'self', 4, 'confirmed')
     await question(runId, 'self', 5, 'open', 'questioner')
+    // A question whose answer said to stop asking counts from the moment that somebody sends it.
     await question(stoppedRunId, 'self', 6)
+    await question(stoppedRunId, 'self', null)
     const entries = await composeTaskCollaborationReads(
       db,
       taskExecutionParticipants,
     ).recovery.designerParkEntries(taskId)
-    expect(entries).toHaveLength(6)
+    expect(entries).toHaveLength(7)
     expect(
       entries
-        .slice(0, 4)
+        .slice(0, 5)
         .map((entry) => entry.dispatchedAt)
         .sort(),
-    ).toEqual([1, 1, 2, 2])
+    ).toEqual([1, 1, 2, 2, 6])
     expect(
       entries
-        .slice(4)
+        .slice(5)
         .map((entry) => entry.dispatchedAt)
         .sort(),
     ).toEqual([2, 3])

@@ -452,6 +452,27 @@ function cases(provider: ProviderHarness) {
     TURNS_LIMIT,
   )
 
+  // Until 2026-12-30 an answer that said to stop asking was not counted once it was sent: the group ended past it.
+  test.each(['continue', 'stop'] as const)(
+    'the service stopped while the leader worked on what a member had asked (%s asking): it hears it again before the group ends',
+    async (directive) => {
+      const f = await group([HAND_OUT('alpha'), END('first'), BREAK, END('second')], true, {
+        writer: [ASK, WORK],
+      })
+      await f.answered(directive)
+      await f.giveTo(LEADER)
+      await f.decide('approve')
+      await f.sendAll()
+      await f.serviceStopped()
+
+      await f.say('please go on')
+      expect((await f.prompts(LEADER)).at(-1)).toContain(ASKED)
+      expect(f.turns()).toEqual(['lead', 'writer', 'writer', 'lead', 'lead', 'lead'])
+      expect(await f.task()).toMatchObject({ status: 'done' })
+    },
+    TURNS_LIMIT,
+  )
+
   test(
     'what a member asked, answered but not sent: the group does not end before the member has gone on with it',
     async () => {

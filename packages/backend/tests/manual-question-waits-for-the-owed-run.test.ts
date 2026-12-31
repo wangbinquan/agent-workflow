@@ -37,6 +37,7 @@ import {
   addManualQuestion,
   agentNode,
   ASK,
+  ASKED,
   DONE,
   edge,
   IN_FLIGHT,
@@ -151,6 +152,31 @@ function realTurns(provider: ProviderHarness) {
       await f.goOn()
       expect((await f.prompts('writer')).at(-1)).toContain('Name the deadline')
       expect((await f.statuses('writer')).every((status) => status === 'done')).toBe(true)
+    },
+    TURNS_LIMIT,
+  )
+
+  // An answer that tells the asker to stop asking does not hold the writer back before it is sent. Once it is sent, it owes
+  // the writer a rerun like any other. Until 2026-12-30 it was not counted then: the rerun waited for the other question,
+  // and that one could not be dispatched because of the rerun.
+  test.each(['continue', 'stop'] as const)(
+    'a question that somebody gave to the node is sent before the manual one, answered with “%s”: it is handled first',
+    async (directive) => {
+      const f = await waitingForAnAnswer([ASK, DONE, DONE])
+      await f.giveTo('writer')
+      const question = await f.addQuestion('writer', 'Name the owner')
+      await f.answer(directive, ASKED)
+      await f.dispatch(...(await f.unsent(ASKED)))
+
+      await f.goOn()
+      expect(await f.statuses('writer')).toEqual(['done', 'done'])
+      expect((await f.prompts('writer')).at(-1)).toContain(ASKED)
+      expect(await f.task()).toMatchObject({ status: 'awaiting_human' })
+
+      await f.dispatch(question)
+      await f.goOn()
+      expect((await f.prompts('writer')).at(-1)).toContain('Name the owner')
+      expect(await f.task()).toMatchObject({ status: 'done' })
     },
     TURNS_LIMIT,
   )

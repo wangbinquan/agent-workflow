@@ -1,6 +1,6 @@
 // What holds a node back until a person has acted: it does not count as done, and nothing behind it goes on. The scheduler
 // asks at every step (`taskDagCollaborationOperations.ts`); the board says beforehand what comes of sending a question.
-import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, ne, or } from 'drizzle-orm'
 import type { TaskDagOpenClarifyEvidence } from '@/modules/task-execution/public/types'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -35,23 +35,24 @@ export async function loadOpenClarifyEvidence(
   })
 }
 
-/** The questions and answers that hold their node back as long as they are not sent, sent ones included. */
-export async function loadParkEntries(
+const parkEntryOf = (taskQuestions: ReturnType<typeof tablesOf>['taskQuestions']) => ({
+  id: taskQuestions.id,
+  dispatchedAt: taskQuestions.dispatchedAt,
+  triggerRunId: taskQuestions.triggerRunId,
+  defaultTargetNodeId: taskQuestions.defaultTargetNodeId,
+  overrideTargetNodeId: taskQuestions.overrideTargetNodeId,
+})
+
+/** Of `loadParkEntries`, the questions that go to a node that did not ask them. */
+export async function loadDesignerParkEntries(
   db: PersistenceDb,
   taskId: string,
 ): Promise<readonly (TaskDagParkEntry & { readonly id: string })[]> {
-  const { taskQuestions } = tablesOf(db)
-  const { clarifyRounds } = tablesOf(db)
-  const projection = {
-    id: taskQuestions.id,
-    dispatchedAt: taskQuestions.dispatchedAt,
-    triggerRunId: taskQuestions.triggerRunId,
-    defaultTargetNodeId: taskQuestions.defaultTargetNodeId,
-    overrideTargetNodeId: taskQuestions.overrideTargetNodeId,
-  }
-  // RFC-120 T9 (Codex H2): a directive='stop' round skips the designer rerun — never park on it.
+  const { taskQuestions, clarifyRounds } = tablesOf(db)
+  // RFC-120 T9 (Codex H2): a directive='stop' round skips the designer rerun — never park on it. Somebody may still send
+  // it on the board, and from then on its node owes the rerun like any other.
   const clarifyDesigner = await db
-    .select(projection)
+    .select(parkEntryOf(taskQuestions))
     .from(taskQuestions)
     .innerJoin(
       clarifyRounds,
@@ -63,14 +64,14 @@ export async function loadParkEntries(
         eq(taskQuestions.roleKind, 'designer'),
         ne(taskQuestions.confirmation, 'confirmed'),
         eq(clarifyRounds.status, 'answered'),
-        eq(clarifyRounds.directive, 'continue'),
+        or(eq(clarifyRounds.directive, 'continue'), isNotNull(taskQuestions.dispatchedAt)),
       ),
     )
   // RFC-120 §15 (Codex impl-gate H1): a MANUAL designer row has a synthetic origin with NO clarify
   // round, so the INNER JOIN above misses it — yet an undispatched manual row with a handler MUST
   // park its node exactly like a clarify designer row.
   const manualDesigner = await db
-    .select(projection)
+    .select(parkEntryOf(taskQuestions))
     .from(taskQuestions)
     .where(
       and(
@@ -80,8 +81,18 @@ export async function loadParkEntries(
         ne(taskQuestions.confirmation, 'confirmed'),
       ),
     )
+  return [...clarifyDesigner, ...manualDesigner]
+}
+
+/** The questions and answers that hold their node back as long as they are not sent, sent ones included. */
+export async function loadParkEntries(
+  db: PersistenceDb,
+  taskId: string,
+): Promise<readonly (TaskDagParkEntry & { readonly id: string })[]> {
+  const { taskQuestions } = tablesOf(db)
+  const designer = await loadDesignerParkEntries(db, taskId)
   const selfQuestioner = await db
-    .select(projection)
+    .select(parkEntryOf(taskQuestions))
     .from(taskQuestions)
     .where(
       and(
@@ -91,7 +102,7 @@ export async function loadParkEntries(
         isNotNull(taskQuestions.sealedAt),
       ),
     )
-  return Object.freeze([...clarifyDesigner, ...manualDesigner, ...selfQuestioner])
+  return Object.freeze([...designer, ...selfQuestioner])
 }
 
 export async function readHoldingQuestions(
