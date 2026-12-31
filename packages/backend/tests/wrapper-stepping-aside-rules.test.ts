@@ -347,9 +347,9 @@ describe('what the scheduler does at one step', () => {
       ['waits for a person at gitB'],
     ],
     [
-      'and not when the node has run since',
+      'and not when the node has run since, and asks again',
       [...FINISHED, B('awaiting_human isolating'), 'b:failed@gitB retried', 'b:done@gitB merged'],
-      {},
+      { asking: ['r6'] },
       ['waits for a person at gitB'],
     ],
   ])('%s', async (_, texts, now, expected) => {

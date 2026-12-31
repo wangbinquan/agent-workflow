@@ -21,6 +21,7 @@ import type { NodeKind, WorkflowDefinition } from '@agent-workflow/shared'
 import {
   isDispatchable,
   leavesHalfAChange,
+  waitsForNoAnswer,
   wrapperHasFreshInnerWork,
   wrapperRevivalEvidence,
 } from '../src/modules/task-execution/engine/scope/frontierRules'
@@ -28,6 +29,7 @@ import {
   wrapperExternalUpstreamSources,
   wrapperInnerDescendants,
 } from '../src/modules/task-execution/domain/wrapperGraph'
+import { runsByPlace } from '../src/modules/task-execution/domain/runsByPlace'
 import { encodeWrapperProgress } from '../src/modules/task-execution/domain/wrapperProgress'
 
 type Row = ReturnType<typeof projectNodeRunReadFacts>
@@ -692,6 +694,80 @@ describe('RFC-098 B3 — wrapperExternalUpstreamSources', () => {
 
 // RFC-370: what a drive finds unpublished it commits, unless a part of it is the clean half of a conflict (until 2026-12
 // that half was published under the name of another node, while the person had the node in conflict repeated).
+// 2026-12-31: a question that is not sent yet holds its node back, and the wrapper around that node stops with it. Given to
+// a node outside and sent there, it left nothing in the body of the wrapper, which then waited for nobody and for good.
+// open-wrapper-waits-for-nobody.test.ts has the tasks.
+describe('an open wrapper that waits for an answer, and nothing in it does', () => {
+  const definition = def([
+    { id: 'desk', kind: 'wrapper-git', nodeIds: ['asker', 'gate', 'call', 'check', 'rounds'] },
+    { id: 'asker', kind: 'agent-single' },
+    { id: 'gate', kind: 'clarify' },
+    { id: 'call', kind: 'call-workflow' },
+    { id: 'check', kind: 'review' },
+    { id: 'rounds', kind: 'wrapper-loop', nodeIds: ['judge'] },
+    { id: 'judge', kind: 'agent-single' },
+    { id: 'other', kind: 'agent-single' },
+  ])
+  const desk = (over: Partial<Row> = {}) =>
+    run({ id: '01DESK', nodeId: 'desk', status: 'awaiting_human', ...over })
+  const inDesk = (id: string, nodeId: string, over: Partial<Row> = {}) =>
+    run({ id, nodeId, containerRunId: '01DESK', ...over })
+  const ask = (
+    wrapper: Row,
+    body: readonly Row[],
+    waiting: { asking?: string; heldBack?: string } = {},
+  ) =>
+    waitsForNoAnswer(
+      wrapper,
+      definition,
+      runsByPlace([run({ id: '01BEFORE', nodeId: 'desk' }), wrapper, ...body]),
+      {
+        askingRunIds: new Set(waiting.asking === undefined ? [] : [waiting.asking]),
+        heldBack: new Set(waiting.heldBack === undefined ? [] : [waiting.heldBack]),
+      },
+    )
+  const ASKED = [inDesk('01ASKER', 'asker'), inDesk('01GATE', 'gate')]
+
+  test('is to go on', () => {
+    expect(ask(desk(), ASKED)).toBe(true)
+  })
+
+  test('not while a question for a node in it is not sent yet; one for a node elsewhere is no matter of it', () => {
+    expect(ask(desk(), ASKED, { heldBack: 'asker' })).toBe(false)
+    expect(ask(desk(), ASKED, { heldBack: 'judge' })).toBe(false)
+    expect(ask(desk(), ASKED, { heldBack: 'other' })).toBe(true)
+  })
+
+  test('not while a run in it asks; what a run of the wrapper before this one still asks is no matter of it', () => {
+    expect(ask(desk(), ASKED, { asking: '01ASKER' })).toBe(false)
+    const before = run({ id: '01OLD', nodeId: 'asker', containerRunId: '01BEFORE' })
+    expect(ask(desk(), [...ASKED, before], { asking: '01OLD' })).toBe(true)
+  })
+
+  test('not while something in it waits for an answer elsewhere, as a task that it has called does', () => {
+    const called = inDesk('01CALL', 'call', { status: 'awaiting_human' })
+    expect(ask(desk(), [...ASKED, called])).toBe(false)
+  })
+
+  test('but if only a wrapper in it says so: that one is asked the same', () => {
+    const rounds = inDesk('01ROUNDS', 'rounds', { status: 'awaiting_human' })
+    expect(ask(desk(), [...ASKED, rounds])).toBe(true)
+    const judge = run({ id: '01JUDGE', nodeId: 'judge', containerRunId: '01ROUNDS' })
+    expect(ask(desk(), [...ASKED, rounds, judge], { asking: '01JUDGE' })).toBe(false)
+  })
+
+  test('and if a document in it waits: it is to wait for that instead', () => {
+    const review = inDesk('01CHECK', 'check', { status: 'awaiting_review' })
+    expect(ask(desk(), [...ASKED, review])).toBe(true)
+  })
+
+  test('not while a person settles its own merge, nor when it does not wait for an answer', () => {
+    expect(ask(desk({ mergeState: 'conflict-human' }), ASKED)).toBe(false)
+    for (const status of ['awaiting_review', 'running', 'done', 'failed', 'pending'] as const)
+      expect(ask(desk({ status }), ASKED)).toBe(false)
+  })
+})
+
 describe('leavesHalfAChange', () => {
   test('a conflict does while it waits for a person, a merge that is settled or never began does not', async () => {
     for (const [mergeState, half] of [

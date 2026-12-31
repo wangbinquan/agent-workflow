@@ -19,6 +19,7 @@ import { wrapperInnerDescendants } from '../../domain/wrapperGraph'
 import {
   isDispatchable,
   isReviewSupersededRow,
+  waitsForNoAnswer,
   WRAPPER_KINDS,
   wrapperRevivalEvidence,
 } from './frontierRules'
@@ -439,7 +440,13 @@ export async function deriveFrontier(
         goesOnReleasable ||
         !dispatchedThisInvocation.has(n.id)) &&
       (goesOnFor !== undefined ||
-        (await isDispatchable(latest, n.kind, freshestSettled, rows, definition, runs)))
+        (await isDispatchable(latest, n.kind, freshestSettled, rows, definition, runs)) ||
+        (latest !== undefined &&
+          WRAPPER_KINDS.has(n.kind) &&
+          waitsForNoAnswer(latest, definition, runs, {
+            askingRunIds,
+            heldBack: deferredHandlerNodeIds,
+          })))
     if (dispatchable) {
       ready.push(n.id)
       if (isInItsOwnWay) inTheirOwnWay.add(n.id)

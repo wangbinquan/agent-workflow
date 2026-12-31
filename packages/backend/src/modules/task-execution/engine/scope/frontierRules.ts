@@ -113,6 +113,35 @@ function wrapperBodyMembers(
   return containerRunId === null ? [] : runs.within(containerRunId, iteration)
 }
 
+/**
+ * An open wrapper waits for an answer, and nothing in it does any more: the question that held one of its nodes back has been
+ * given to a node outside. No run in its body tells of that, so nothing else would take the wrapper up again.
+ */
+export function waitsForNoAnswer(
+  wrapperRow: NodeRunRow,
+  definition: WorkflowDefinition,
+  runs: RunsByPlace<NodeRunRow>,
+  waiting: {
+    /** The runs whose questions are still open. */
+    readonly askingRunIds: ReadonlySet<string>
+    /** The nodes that a question which is not sent yet holds back. */
+    readonly heldBack: ReadonlySet<string>
+  },
+): boolean {
+  if (wrapperRow.status !== 'awaiting_human' || isMergeWithAPerson(wrapperRow)) return false
+  const inner = wrapperInnerDescendants(wrapperRow.nodeId, definition)
+  if ([...inner].some((nodeId) => waiting.heldBack.has(nodeId))) return false
+  // A wrapper in it is asked the same once this one is at work.
+  const wrappers = new Set(
+    definition.nodes.filter(({ kind }) => WRAPPER_KINDS.has(kind)).map(({ id }) => id),
+  )
+  return !wrapperBodyMembers(wrapperRow, runs, definition).some(
+    (run) =>
+      waiting.askingRunIds.has(run.id) ||
+      (run.status === 'awaiting_human' && !wrappers.has(run.nodeId)),
+  )
+}
+
 /** The revival-evidence row a parked wrapper may be released on. */
 export interface WrapperRevivalEvidence {
   /** node_run id of the evidence row — the one-shot release key. */
