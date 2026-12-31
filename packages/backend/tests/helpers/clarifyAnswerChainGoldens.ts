@@ -290,7 +290,8 @@ function convergence(db: PersistenceDb) {
   })
 }
 function tick(db: PersistenceDb) {
-  return createTaskDagCollaborationOperations(db, participants()).autoDispatchDeferredQuestions
+  const operations = createTaskDagCollaborationOperations(db, participants())
+  return (taskId: string) => operations.autoDispatchDeferredQuestions(taskId, new Set())
 }
 
 // ---------------------------------------------------------------- recording

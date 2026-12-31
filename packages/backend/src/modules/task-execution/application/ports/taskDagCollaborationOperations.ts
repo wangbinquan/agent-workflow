@@ -20,7 +20,11 @@ export interface TaskDagUnsentQuestion {
  * stay behind collaboration's selected adapter.
  */
 export interface TaskDagCollaborationOperations {
-  autoDispatchDeferredQuestions(taskId: string): Promise<void>
+  /**
+   * Sends on the questions that were held back. `atWork`: the nodes that are at work in this drive. While there is a
+   * question for one of them, nothing is sent on.
+   */
+  autoDispatchDeferredQuestions(taskId: string, atWork: ReadonlySet<string>): Promise<void>
   loadOpenClarifyEvidence(taskId: string): Promise<TaskDagOpenClarifyEvidence>
   loadUndispatchedParkTargets(taskId: string): Promise<ReadonlySet<string>>
   loadUnsentQuestions(taskId: string): Promise<readonly TaskDagUnsentQuestion[]>

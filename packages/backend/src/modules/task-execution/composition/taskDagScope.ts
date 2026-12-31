@@ -35,6 +35,9 @@ export function createDagScopePorts(
       get containerOf() {
         return state.containerOf
       },
+      get atWork() {
+        return state.nodesAtWork
+      },
     },
     get execution() {
       return state.opts.executionContext

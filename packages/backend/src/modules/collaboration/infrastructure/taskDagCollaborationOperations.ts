@@ -107,9 +107,9 @@ export function createTaskDagCollaborationOperations(
     // 构造）。RFC-684 订正：这并不推迟载入——派发管线经 `composition.ts` → `clarifyContinuationConvergence.ts` 早在启动
     // 的静态闭包里。RFC-689（RFC-685 实现门 N1）：RFC-683 留下的两个顺序的延迟 import 收口为一个——静态绑定用例与依赖
     // 工厂的入口 `clarify/deferredDispatchEntry.ts`（只有入口本身在第一次节拍时载入）。
-    autoDispatchDeferredQuestions: async (taskId: string) => {
+    autoDispatchDeferredQuestions: async (taskId: string, atWork: ReadonlySet<string>) => {
       const { dispatchDeferredQuestions } = await import('./clarify/deferredDispatchEntry')
-      await dispatchDeferredQuestions({ db, taskExecutionParticipants }, taskId)
+      await dispatchDeferredQuestions({ db, taskExecutionParticipants }, taskId, atWork)
     },
     loadOpenClarifyEvidence: (taskId: string) => loadOpenClarifyEvidence(db, taskId),
     loadUndispatchedParkTargets: (taskId: string) =>

@@ -439,6 +439,9 @@ export async function dispatchDeferredTaskQuestions(
      *  lock-B holding (then rethrow). Clearing after the lock is released races a queued user
      *  dispatch that stamps FRESH markers — a task-wide post-hoc clear would wipe those too. */
     clearMarkersOn?: (conflictCode: string) => boolean
+    /** The nodes that are at work in the drive which asks. While one of the questions is for one of them, the whole set
+     *  waits: it must not be split (see `autoDispatchDeferredQuestions`). */
+    atWork?: ReadonlySet<string>
   },
 ): Promise<DispatchTaskQuestionsResult> {
   const permits = dependencies.permits
@@ -446,6 +449,14 @@ export async function dispatchDeferredTaskQuestions(
     const deferred = await dependencies.reads.deferredEntryIds(taskId)
     if (deferred.length === 0) return EMPTY_RESULT
     const ids = deferred.map((d) => d.id)
+    // A node's row says `done` as soon as its agent has ended; its change is merged into the task's folder after that. A
+    // new run would take the place of that one: the merge would be refused, and whoever needs the folder would wait for
+    // good. Nothing else sends questions while the task runs.
+    const atWork = opts?.atWork
+    if (atWork !== undefined && atWork.size > 0) {
+      const heldBack = await dependencies.reads.requestedEntries(taskId, ids)
+      if (heldBack.some((entry) => atWork.has(effectiveTarget(entry) ?? ''))) return EMPTY_RESULT
+    }
     try {
       return await dispatchTaskQuestionsLocked(dependencies, taskId, ids, actor)
     } catch (err) {
@@ -551,15 +562,19 @@ function selectDispatchBatch(requested: readonly TaskQuestionRow[]): {
 
 /** RFC-217 T9 (§8.3 拆函数) — steps 4–6 frontier 计划: parse the snapshot,
  *  compute the upstream frontier, run the readiness/safety/in-flight
- *  prechecks, resolve per-entry shards, and precompute the mint plans (all
- *  async reads happen HERE so the commit tx body stays purely synchronous). */
+ *  prechecks, hold back what comes after an earlier question of another kind,
+ *  resolve per-entry shards, and precompute the mint plans (all async reads
+ *  happen HERE so the commit tx body stays purely synchronous). */
 async function planDispatchFrontier(
   dependencies: QuestionDispatchDependencies,
   taskId: string,
   snapshot: string,
   byTarget: Map<string, TaskQuestionRow[]>,
-  dispatchEntries: TaskQuestionRow[],
+  batchEntries: TaskQuestionRow[],
 ): Promise<{
+  dispatchEntries: TaskQuestionRow[]
+  /** What the batch has for the nodes that take a question of another kind first. */
+  comeLater: Array<{ entryId: string; homeNodeId: string; reason: string }>
   affected: ReadonlySet<string>
   mintPlans: Awaited<ReturnType<typeof buildFrontierMintPlan>>[]
   mintCauseByTarget: ReadonlyMap<string, CauseClass>
@@ -576,12 +591,12 @@ async function planDispatchFrontier(
       `task ${taskId} workflow snapshot is not valid JSON; cannot compute dispatch frontier`,
     )
   }
-  const affected = new Set(byTarget.keys())
+  const targets = new Set(byTarget.keys())
   const reach = await rerunReachOf(dependencies.boardReads, taskId, definition)
   //    The others run by themselves behind those, and find their answers then. A rerun in a wrapper that is over brings
   //    nobody anything: it waits for that wrapper, until the next round of a loop, or for good. The agent behind it goes on
   //    now, with its answers. Left to wait as well, it was passed over in the round that it is in.
-  const frontier = new Set(reach.needARerun(affected))
+  const frontier = new Set(reach.needARerun(targets))
   //    One of them may wait for another all the same: that one is before the wrapper around it, or a sync has put it before
   //    the node. An answer that was sent alone may have got it a rerun already, and then that takes these too
   //    (findOpenDispatchTarget).
@@ -601,7 +616,7 @@ async function planDispatchFrontier(
   //    graph-designer subset of the group (default_target == node), so a pure-override
   //    target is a no-op (it rides the per-node queue, not the graph siblings). Reject the
   //    WHOLE dispatch if any affected graph designer isn't ready (fail fast, nothing stamped).
-  for (const nodeId of affected) {
+  for (const nodeId of targets) {
     await assertDesignerReady(dependencies, taskId, nodeId, byTarget.get(nodeId) ?? [], definition)
   }
 
@@ -632,7 +647,7 @@ async function planDispatchFrontier(
   )
   //     queuedCauseByTarget = the same for the nodes behind the frontier, whose answers only queue here.
   const queuedCauseByTarget: ReadonlyMap<string, CauseClass> = new Map(
-    [...affected]
+    [...targets]
       .filter((n) => !frontier.has(n))
       .map((n) => [n, causeClassForEntry(byTarget.get(n)![0]!)]),
   )
@@ -641,9 +656,9 @@ async function planDispatchFrontier(
   // (__wg_member__) fans out to one mint per assignment shard so each rerun carries the CORRECT
   // shard_key (P1-1), instead of one node-wide rerun inheriting the globally-freshest member's shard.
   // RFC-172b (T5): this now also feeds the in-flight gate, so it is resolved BEFORE it.
-  const entryShardById = await resolveEntryShardKeys(reads, dispatchEntries)
+  const entryShardById = await resolveEntryShardKeys(reads, batchEntries)
   const shardOf = (e: TaskQuestionRow): string | null => entryShardById.get(e.id) ?? null
-  // RFC-172b (T5): the (target → shards this batch mints) map. Keyed by byTarget (== `affected`), so
+  // RFC-172b (T5): the (target → shards this batch mints) map. Keyed by byTarget (== `targets`), so
   // every target the gate reaches is present. Non-workgroup: {home → {null}} → shard-blind
   // (golden-lock). Workgroup member: {__wg_member__ → {the dispatched member's shard}} → a SIBLING
   // member's in-flight rerun (a different shard) no longer blocks this dispatch.
@@ -651,14 +666,16 @@ async function planDispatchFrontier(
   for (const [home, homeEntries] of byTarget) {
     mintShardsByTarget.set(home, new Set(homeEntries.map(shardOf)))
   }
-  await assertNoInFlightDispatch(
+  const anotherKindFirst = await assertNoInFlightDispatch(
     reads,
     taskId,
-    affected,
+    targets,
     mintCauseByTarget,
     queuedCauseByTarget,
     mintShardsByTarget,
   )
+  const isLater = (e: TaskQuestionRow): boolean => anotherKindFirst.has(effectiveTarget(e) ?? '')
+  const dispatchEntries = batchEntries.filter((e) => !isLater(e))
   // (RFC-132 ③: the 5d immediate-ledger precheck is gone with the immediate quick channel.)
 
   // 6. Pre-compute each frontier mint's inherited values (async reads) BEFORE the tx so the
@@ -688,7 +705,16 @@ async function planDispatchFrontier(
   )
 
   return {
-    affected,
+    dispatchEntries,
+    comeLater: batchEntries.filter(isLater).map((e) => {
+      const homeNodeId = effectiveTarget(e)!
+      return {
+        entryId: e.id,
+        homeNodeId,
+        reason: `node '${homeNodeId}' was sent a question of a different type before, which it has not answered yet; dispatch this one after that rerun finishes (done with output).`,
+      }
+    }),
+    affected: new Set([...targets].filter((nodeId) => !anotherKindFirst.has(nodeId))),
     mintPlans,
     mintCauseByTarget,
     queuedCauseByTarget,
@@ -849,7 +875,11 @@ async function dispatchTaskQuestionsLocked(
     }
   }
 
-  const { dispatchEntries, deferredEntries, byTarget } = selectDispatchBatch(requested)
+  const {
+    dispatchEntries: batchEntries,
+    deferredEntries,
+    byTarget,
+  } = selectDispatchBatch(requested)
   if (byTarget.size === 0) {
     if (decision === undefined) return EMPTY_RESULT
     const prepared = await prepareQuestionDispatchDecision({
@@ -883,12 +913,12 @@ async function dispatchTaskQuestionsLocked(
     )
   }
 
-  const plan = await planDispatchFrontier(
+  const { comeLater, ...plan } = await planDispatchFrontier(
     dependencies,
     taskId,
     taskRow.snapshot,
     byTarget,
-    dispatchEntries,
+    batchEntries,
   )
 
   const prepared =
@@ -910,7 +940,7 @@ async function dispatchTaskQuestionsLocked(
     dependencies,
     taskId,
     actor,
-    { dispatchEntries, deferredEntries, ...plan },
+    { ...plan, deferredEntries: [...deferredEntries, ...comeLater] },
     prepared,
     committedEventIdentity,
   )
@@ -1149,7 +1179,7 @@ async function commitDispatchPlan(
           // node-wide. Sync-resolve the (possibly newly-appeared) in-flight entries' shards; reuse
           // the pre-tx `mintShardsByTarget` (built from dispatchEntries, which don't change).
           const txInflightShards = await resolveEntryShardKeys(session, txDispatched)
-          const blocker = await findOpenDispatchTarget(
+          const before = await findOpenDispatchTarget(
             affected,
             {
               entries: txDispatched,
@@ -1161,6 +1191,9 @@ async function commitDispatchPlan(
             mintShardsByTarget,
             (e) => txInflightShards.get(e.id) ?? null,
           )
+          // The plan has left out the nodes that take another kind first. One of them here has come in between.
+          const [another] = before.anotherKindFirst
+          const blocker = before.blocker ?? (another === undefined ? null : { nodeId: another })
           if (blocker !== null) throw new NodeDispatchInFlight(blocker)
         }
         // RFC-132 ③: the in-tx IMMEDIATE (quick-channel) recheck is GONE with the immediate
@@ -1450,6 +1483,17 @@ interface OpenDispatchBlocker {
   runStatus?: string
 }
 
+/** What was sent before this batch and has not been worked off yet. */
+interface SentBefore {
+  /** The batch cannot go. */
+  readonly blocker: OpenDispatchBlocker | null
+  /**
+   * The batch can go, but for what it has for these nodes. They run behind the first ones, and still owe a run to
+   * questions of another kind.
+   */
+  readonly anotherKindFirst: ReadonlySet<string>
+}
+
 /**
  * The node-wide open run obligation — the top-level runs that still owe work. Codex rounds 5-6:
  *   • ACTIVE runs (pending/running/awaiting_*) are executable and adopted by the scheduler /
@@ -1495,7 +1539,10 @@ const areStillToReadTheirAnswers = (openRuns: readonly DispatchRunRow[]): boolea
  * (Codex design-gate P2) — a never-run / all-done target no longer wedges the dispatch
  * (isDispatchedEntryConsumed §RFC-133).
  * A node behind the frontier is not in the way either while its rerun is of the class this batch queues there and is
- * still to read its answers (see the check).
+ * still to read its answers (see the check). When it still owes a run to questions of another class, only its own part of
+ * the batch waits, as in a mixed batch: a run takes one class. Until 2026-12-31 that part was let through while no run of
+ * the node was open. Both classes were then in its queue, its start was refused (`resolveBorrowForNode`), and neither
+ * resuming the task nor retrying the node got past that.
  */
 async function findOpenDispatchTarget(
   affected: ReadonlySet<string>,
@@ -1514,7 +1561,9 @@ async function findOpenDispatchTarget(
   /** in-flight entry → its shard (asking_shard_key; manual → null). Required with mintShardsByTarget.
    *  Keyed by entry id (shard resolved by the caller from full rows). */
   shardOfEntry?: (e: { id: string }) => string | null,
-): Promise<OpenDispatchBlocker | null> {
+): Promise<SentBefore> {
+  const blockers: OpenDispatchBlocker[] = []
+  const anotherKindFirst = new Set<string>()
   const lineageViews: RunLineageView[] = inputs.runs.map((r) => ({
     id: r.id,
     seq: r.seq,
@@ -1570,10 +1619,8 @@ async function findOpenDispatchTarget(
     // these too: one that waits, and one that was cut short, by a restart of the service or by a failure, and starts
     // again. It is the one that an answer sent alone got while that earlier node still waited for its own: it cannot
     // start before the batch goes, and refusing the batch until it is done would leave both waiting for good.
-    if (
-      queuedCauseByTarget.get(target) === causeClassForEntry(e) &&
-      areStillToReadTheirAnswers(openRuns)
-    ) {
+    const queuedCause = queuedCauseByTarget.get(target)
+    if (queuedCause === causeClassForEntry(e) && areStillToReadTheirAnswers(openRuns)) {
       continue
     }
     if (
@@ -1583,21 +1630,31 @@ async function findOpenDispatchTarget(
         inputs.runs,
         lineageViews,
         'in-flight',
-        mintCauseByTarget.get(target),
+        // A node behind the frontier gets no run here, but its next one cannot take two classes either.
+        mintCauseByTarget.get(target) ?? queuedCause,
         // null collapses to shard-blind (undefined) → non-workgroup consumption is byte-identical to
         // today; a real member shard scopes the anchor lineage + run-obligation scan to that member.
         eShard === null ? undefined : eShard,
       ))
     ) {
+      if (queuedCause !== undefined && queuedCause !== causeClassForEntry(e)) {
+        anotherKindFirst.add(target)
+        continue
+      }
       // Best-effort blocker run: the open (non-done top-level) run on the target — present for
       // the run-obligation & bound-handler cases, absent for a pure cause-serialization block.
       const blockerRun = openRun
-      return blockerRun !== undefined
-        ? { nodeId: target, runId: blockerRun.id, runStatus: blockerRun.status }
-        : { nodeId: target }
+      blockers.push(
+        blockerRun !== undefined
+          ? { nodeId: target, runId: blockerRun.id, runStatus: blockerRun.status }
+          : { nodeId: target },
+      )
     }
   }
-  return null
+  return {
+    blocker: blockers.find(({ nodeId }) => !anotherKindFirst.has(nodeId)) ?? null,
+    anotherKindFirst,
+  }
 }
 
 /**
@@ -1605,7 +1662,9 @@ async function findOpenDispatchTarget(
  * (unconsumed) dispatched question — a pending/running/FAILED handler rerun, a queued entry
  * whose target still owes a run obligation, or a queued entry this batch would collapse into
  * an alien-cause mint (RFC-133). The user dispatches the remaining questions AFTER that
- * node's open run finishes. The one exception is in findOpenDispatchTarget.
+ * node's open run finishes. The exceptions are in findOpenDispatchTarget.
+ *
+ * @returns the nodes whose part of the batch has to wait (`SentBefore.anotherKindFirst`).
  */
 async function assertNoInFlightDispatch(
   reads: QuestionDispatchReads,
@@ -1616,7 +1675,7 @@ async function assertNoInFlightDispatch(
   /** RFC-172b (T5): the (target, shard) combos this batch mints — a sibling shard's in-flight entry
    *  does not block. `undefined` = shard-blind (pre-172b). See findOpenDispatchTarget. */
   mintShardsByTarget?: ReadonlyMap<string, ReadonlySet<string | null>>,
-): Promise<void> {
+): Promise<ReadonlySet<string>> {
   // RFC-128 P5-BC (R2-2, §5.2.12 contract 3): span ANY deferred role (self/questioner/designer),
   // not designer-only — a home with an in-flight self/questioner dispatch must block a later
   // designer dispatch (and vice-versa), or the same-home reruns double-mint (cross-batch
@@ -1624,14 +1683,14 @@ async function assertNoInFlightDispatch(
   // (they key on the HOME = default ?? override + trigger_run_id lineage).
   // RFC-162: 'echo' role deleted; self/questioner/designer are the whole deferred set.
   const entries = await reads.dispatchedEntries(taskId)
-  if (entries.length === 0) return
+  if (entries.length === 0) return new Set()
   const runs = await reads.listDispatchFacts(taskId)
   const outputRunIds = await reads.runIdsWithOutput(runs.map((r) => r.id))
   // RFC-172b (T5): resolve the IN-FLIGHT entries' shards so a sibling member does not block. Only
   // when the batch is shard-aware (mintShardsByTarget provided) — else stay node-wide (golden-lock).
   const inflightShards =
     mintShardsByTarget !== undefined ? await resolveEntryShardKeys(reads, entries) : undefined
-  const blocker = await findOpenDispatchTarget(
+  const { blocker, anotherKindFirst } = await findOpenDispatchTarget(
     affected,
     { entries, runs, outputRunIds },
     mintCauseByTarget,
@@ -1648,6 +1707,7 @@ async function assertNoInFlightDispatch(
       blocker,
     )
   }
+  return anotherKindFirst
 }
 
 /**

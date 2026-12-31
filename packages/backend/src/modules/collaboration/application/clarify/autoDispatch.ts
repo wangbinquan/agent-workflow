@@ -1000,10 +1000,13 @@ export async function autoDispatchClarifyRound(
  *
  *  Runs OUTSIDE lock B (dispatchTaskQuestions acquires it internally — non-reentrant). Callers:
  *  the scope tick top (task-execution/engine/scope/runScope.ts), pre-deriveFrontier, so a freshly-released home (its
- *  in-flight rerun just completed) redispatches on the very tick that completion triggers. */
+ *  in-flight rerun just completed) redispatches on the very tick that completion triggers.
+ *
+ *  `atWork`: the nodes that are at work in the drive which asks (`dispatchDeferredTaskQuestions`). */
 export async function autoDispatchDeferredQuestions(
   dependencies: ClarifyDeferredDispatchDependencies,
   taskId: string,
+  atWork: ReadonlySet<string>,
 ): Promise<void> {
   // Codex impl-gate P2: TASK_QUESTION_CONFLICT.targetChanged resolves by RE-PLANNING, not by waiting —
   // and this tick may be the LAST one (the scope can go quiescent right after), which would
@@ -1018,6 +1021,7 @@ export async function autoDispatchDeferredQuestions(
         // Non-recoverable → clear THIS attempt's markers inside the dispatch's own lock holding
         // (post-hoc task-wide clearing would race a queued user dispatch's fresh markers).
         clearMarkersOn: (code) => !DESIGNER_DEFERRABLE_CONFLICTS.has(code),
+        atWork,
       })
       if (res.dispatchedEntryIds.length > 0 || res.reruns.length > 0) {
         log.info('auto-redispatched deferred task questions', {

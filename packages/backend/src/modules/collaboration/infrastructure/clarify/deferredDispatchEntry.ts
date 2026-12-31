@@ -10,6 +10,11 @@ import { createClarifyDeferredDispatchDependencies } from './autoDispatchStore'
 export function dispatchDeferredQuestions(
   input: Parameters<typeof createClarifyDeferredDispatchDependencies>[0],
   taskId: string,
+  atWork: ReadonlySet<string>,
 ): Promise<void> {
-  return autoDispatchDeferredQuestions(createClarifyDeferredDispatchDependencies(input), taskId)
+  return autoDispatchDeferredQuestions(
+    createClarifyDeferredDispatchDependencies(input),
+    taskId,
+    atWork,
+  )
 }

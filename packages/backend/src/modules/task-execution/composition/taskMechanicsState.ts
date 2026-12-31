@@ -43,6 +43,8 @@ export interface TaskMechanicsState {
   readonly subprocessSem: Semaphore
   readonly containerOf: Map<string, string>
   readonly topLevelIds: Set<string>
+  /** What is at work in any scope of this drive (`DagScopePorts.task.atWork`). */
+  readonly nodesAtWork: Set<string>
   readonly wrapperScopes: WrapperScopeReadModel
   readonly driveScope: (state: TaskMechanicsState, args: TaskScopeArgs) => Promise<TaskScopeOutcome>
   readonly repos: TaskEngineMount[]

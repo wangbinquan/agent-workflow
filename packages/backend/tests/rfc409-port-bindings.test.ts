@@ -40,6 +40,7 @@ function fixture() {
     definition: { $schema_version: 6, name: 'wf', nodes: [], edges: [] } as unknown,
     topLevelIds: new Set<string>(['a']),
     containerOf: new Map<string, string>(),
+    nodesAtWork: new Set<string>(),
     opts: {
       executionContext: undefined as unknown,
       signal: undefined as AbortSignal | undefined,
@@ -71,6 +72,7 @@ test('facts, persistence and the collaboration projection are read from the curr
   raw.topLevelIds = nested
   expect(ports.task.topLevelIds).toBe(nested)
   expect(ports.task.containerOf).toBe(raw.containerOf)
+  expect(ports.task.atWork).toBe(raw.nodesAtWork)
   expect(ports.task.definition).toBe(raw.definition as never)
   expect(ports.execution).toBeUndefined()
   const context = { sentinel: 'context-1' }
@@ -90,7 +92,7 @@ test('facts, persistence and the collaboration projection are read from the curr
 })
 
 test('driveDagScope runs one quiescent scope through the bound ports', async () => {
-  const { state, calls } = fixture()
+  const { raw, state, calls } = fixture()
   const outcome = await driveDagScope(
     state,
     { scopeId: null, scopeIds: new Set(), containerRunId: null, iteration: 0, log },
@@ -99,7 +101,7 @@ test('driveDagScope runs one quiescent scope through the bound ports', async () 
   expect(outcome.kind).toBe('ok')
   // One frontier tick: deferred questions, the node_run list, open clarify, park targets, then the
   // frame read inside deriveFrontier — every read went through the state's current members.
-  expect(calls.deferred).toEqual(['task-1'])
+  expect(calls.deferred).toEqual([['task-1', raw.nodesAtWork]])
   expect(calls['p-1:list']).toEqual([{ taskId: 'task-1' }])
   expect(calls.openClarify).toEqual(['task-1'])
   expect(calls.parkTargets).toEqual(['task-1'])

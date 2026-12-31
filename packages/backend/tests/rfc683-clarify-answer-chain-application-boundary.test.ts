@@ -705,10 +705,10 @@ describe('RFC-683 ① the answer chain moved, nothing forwards it', () => {
       'return autoDispatchClarifyRoundWithDecision(createClarifyAutoDispatchDependencies(input), args)',
     )
     expect(code(ADAPTERS.dag, read(ADAPTERS.dag))).toContain(
-      "const { dispatchDeferredQuestions } = await import('./clarify/deferredDispatchEntry'); await dispatchDeferredQuestions({ db, taskExecutionParticipants }, taskId)",
+      "const { dispatchDeferredQuestions } = await import('./clarify/deferredDispatchEntry'); await dispatchDeferredQuestions({ db, taskExecutionParticipants }, taskId, atWork)",
     )
     expect(code(ENTRIES.dag, read(ENTRIES.dag))).toContain(
-      'return autoDispatchDeferredQuestions(createClarifyDeferredDispatchDependencies(input), taskId)',
+      'return autoDispatchDeferredQuestions(createClarifyDeferredDispatchDependencies(input), taskId, atWork)',
     )
     expect(code(ADAPTERS.routes, read(ADAPTERS.routes))).toContain(
       "const loadClarifySeal = () => import('./clarify/clarifySealEntry')",

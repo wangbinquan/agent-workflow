@@ -21,6 +21,7 @@ import {
   freshTaskId,
   insertEntry,
   mkQ,
+  OTHER,
   seedMixedBatch,
   seedRound,
   seedRun,
@@ -49,7 +50,7 @@ describeEachProvider('RFC-359 T1 —— 延迟提问自动派发（P0-7）', (ha
       expect(row.dispatchedAt).toBeNull()
     }
     // self continuation 仍 pending → in-flight gate 挡住补发（retryable，登记保留）。
-    await ops.autoDispatchDeferredQuestions(taskId)
+    await ops.autoDispatchDeferredQuestions(taskId, new Set())
     expect((await entryById(db, designerIds[0]!))!.dispatchedAt).toBeNull()
     expect((await entryById(db, designerIds[0]!))!.autoDispatchDeferredAt).not.toBeNull()
 
@@ -63,7 +64,14 @@ describeEachProvider('RFC-359 T1 —— 延迟提问自动派发（P0-7）', (ha
       .set({ triggerRunId: pending.id })
       .where(inArray(taskQuestions.id, selfIds))
     await patchNodeRunFixture(db, { id: pending.id }, { status: 'done' })
-    await ops.autoDispatchDeferredQuestions(taskId)
+    // rerun 已 done，改动还在合并：节点仍在干活，一条也不发，登记保留。别的节点在干活不挡。
+    await ops.autoDispatchDeferredQuestions(taskId, new Set(['other', DESIGNER]))
+    for (const id of designerIds) {
+      const row = (await entryById(db, id))!
+      expect(row.dispatchedAt).toBeNull()
+      expect(row.autoDispatchDeferredAt).not.toBeNull()
+    }
+    await ops.autoDispatchDeferredQuestions(taskId, new Set(['other']))
     for (const id of designerIds) {
       const row = (await entryById(db, id))!
       expect(row.dispatchedAt).not.toBeNull()
@@ -74,6 +82,35 @@ describeEachProvider('RFC-359 T1 —— 延迟提问自动派发（P0-7）', (ha
     )
     expect(minted, 'designer home 上铸出一条 cross-clarify-answer rerun').toHaveLength(1)
     expect(await ops.loadUndispatchedParkTargets(taskId)).toEqual(new Set())
+  })
+
+  test('扣下的问题转给了别的节点：等的是转给的那一个干完活，不是原来的那个', async () => {
+    const db = harness.db
+    const taskId = freshTaskId()
+    await seedTask(db, taskId)
+    await seedRun(db, taskId, DESIGNER, { status: 'done', hasOutput: true })
+    const cross = await seedRound(db, taskId, 'cross', [mkQ('dq1')])
+    const id = await insertEntry(db, taskId, {
+      originNodeRunId: cross.origin,
+      questionId: 'dq1',
+      roleKind: 'designer',
+      defaultTargetNodeId: OTHER,
+      stagedAt: Date.now(),
+    })
+    const { taskQuestions } = tablesOf(db)
+    await db
+      .update(taskQuestions)
+      .set({ overrideTargetNodeId: DESIGNER, autoDispatchDeferredAt: Date.now() })
+      .where(eq(taskQuestions.id, id))
+    const ops = createTaskDagCollaborationOperations(db, taskExecutionParticipants)
+
+    await ops.autoDispatchDeferredQuestions(taskId, new Set([DESIGNER]))
+    expect(await entryById(db, id)).toMatchObject({
+      dispatchedAt: null,
+      autoDispatchDeferredAt: expect.any(Number),
+    })
+    await ops.autoDispatchDeferredQuestions(taskId, new Set([OTHER]))
+    expect((await entryById(db, id))!.dispatchedBy).toBe('__system__')
   })
 
   test('越权防护：staged 未点发（无登记）不被自动下发', async () => {
@@ -92,7 +129,7 @@ describeEachProvider('RFC-359 T1 —— 延迟提问自动派发（P0-7）', (ha
     await createTaskDagCollaborationOperations(
       db,
       taskExecutionParticipants,
-    ).autoDispatchDeferredQuestions(taskId)
+    ).autoDispatchDeferredQuestions(taskId, new Set())
     expect((await entryById(db, id))!.dispatchedAt).toBeNull()
   })
 
@@ -112,7 +149,7 @@ describeEachProvider('RFC-359 T1 —— 延迟提问自动派发（P0-7）', (ha
     await createTaskDagCollaborationOperations(
       db,
       taskExecutionParticipants,
-    ).autoDispatchDeferredQuestions(taskId)
+    ).autoDispatchDeferredQuestions(taskId, new Set())
     for (const id of designerIds) {
       const row = (await entryById(db, id))!
       expect(row.autoDispatchDeferredAt).toBeNull()

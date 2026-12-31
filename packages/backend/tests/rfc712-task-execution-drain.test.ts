@@ -43,6 +43,7 @@ function scope(signal: AbortSignal) {
       autoCommitPush: false,
       topLevelIds: new Set(['fast', 'slow']),
       containerOf: new Map(),
+      atWork: new Set(),
     },
     execution: undefined,
     signal,

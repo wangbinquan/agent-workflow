@@ -44,6 +44,8 @@ export interface DagScopePorts {
     readonly autoCommitPush: boolean
     readonly topLevelIds: ReadonlySet<string>
     readonly containerOf: ReadonlyMap<string, string>
+    /** The nodes that are at work in this drive, from their start until their change is in the task's folder. */
+    readonly atWork: Set<string>
   }
   readonly execution: TaskExecutionContextRef | undefined
   readonly signal: AbortSignal | undefined
@@ -55,7 +57,7 @@ export interface DagScopePorts {
   }
   /** The collaboration-owned scheduler projection (deferred questions, open clarify, park targets). */
   readonly collaboration: {
-    autoDispatchDeferredQuestions(taskId: string): Promise<void>
+    autoDispatchDeferredQuestions(taskId: string, atWork: ReadonlySet<string>): Promise<void>
     loadOpenClarifyEvidence(taskId: string): Promise<{
       readonly clarifyNodeIds: ReadonlySet<string>
       readonly askingRunIds: ReadonlySet<string>

@@ -176,6 +176,7 @@ function scopeState(
     definition: value,
     log: createLogger('rfc370-wrapper-handoff'),
     containerOf: new Map(index.parentOf),
+    nodesAtWork: new Set<string>(),
     wrapperScopes: { find: index.wrapper },
     opts: {
       ...(owned ? { executionContext: {} } : {}),

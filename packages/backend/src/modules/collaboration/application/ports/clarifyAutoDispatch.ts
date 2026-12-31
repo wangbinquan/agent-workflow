@@ -199,7 +199,10 @@ export interface ClarifyAutoDispatchDependencies {
   dispatchDeferredTaskQuestions(
     taskId: string,
     actor: ClarifyDispatchActor,
-    opts?: { clearMarkersOn?: (conflictCode: string) => boolean },
+    opts?: {
+      clearMarkersOn?: (conflictCode: string) => boolean
+      atWork?: ReadonlySet<string>
+    },
   ): Promise<ClarifyDispatchResult>
   /** RFC-693: the quick decision's reads and session opener (its replay and preparation are application's). */
   readonly decision: ClarifyDecisionDependencies

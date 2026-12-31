@@ -370,9 +370,7 @@ describe('RFC-172 S2a — dispatch mint-loop shard wiring (source lock)', () => 
   )
   test('mint loop resolves + splits by shard; reruns map filters entryIds by shard', () => {
     // each frontier node fans out one mint per distinct dispatched-entry shard …
-    expect(SRC).toContain(
-      'const entryShardById = await resolveEntryShardKeys(reads, dispatchEntries)',
-    )
+    expect(SRC).toContain('const entryShardById = await resolveEntryShardKeys(reads, batchEntries)')
     expect(SRC).toContain('[...frontier].flatMap((nodeId) => {')
     // … null shard passed as undefined (never null — else manual-to-member regresses) …
     expect(SRC).toContain('sk === null ? undefined : sk')

@@ -16,14 +16,22 @@ import { withO2Closure } from './helpers/o2Closure'
 //      carry the blocking run id + status.
 //   5. a rerun on a node BEHIND the batch's first one that is still to read its answers (2026-12-27):
 //      of the same class it takes the batch's too — it waits for that first node, which waited for this
-//      very batch.
+//      very batch. Of another class only that node's part of the batch waits, and is sent on after it
+//      (2026-12-31): before that the batch was refused, or both classes queued up when there was no rerun,
+//      and the node could never start again.
 //   6-8. quick-channel mint guards (clarify self / cross questioner) share the same oracle:
 //      a queued SAME-cause entry on a no-obligation home no longer wedges the quick answer; an
 //      alien-cause (designer) queued entry still blocks the mint (the unified quick channel
 //      seals the answer and PARKS the dispatch — dispatchDeferredReason — instead of the
 //      legacy pre-seal reject).
 
-import { nodeRunFixture, nodeRunOutputFixture, taskFixture, workflowFixture } from './helpers/model'
+import {
+  nodeRunFixture,
+  nodeRunOutputFixture,
+  taskFixture,
+  workflowFixture,
+  type ConsumedEdgeFixture,
+} from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
@@ -152,7 +160,13 @@ async function seedRun(
   db: PersistenceDb,
   taskId: string,
   nodeId: string,
-  over: { status?: string; hasOutput?: boolean; rerunCause?: string } = {},
+  over: {
+    status?: string
+    hasOutput?: boolean
+    rerunCause?: string
+    /** What this run has read. Without it, its node never runs again by itself. */
+    reads?: readonly ConsumedEdgeFixture[]
+  } = {},
 ): Promise<string> {
   const id = ulid()
   await nodeRunFixture(db, {
@@ -163,6 +177,7 @@ async function seedRun(
     retryIndex: 0,
     iteration: 0,
     ...(over.rerunCause ? { rerunCause: over.rerunCause } : {}),
+    ...(over.reads ? { consumedEdges: [...over.reads] } : {}),
   })
   if (over.hasOutput) {
     await nodeRunOutputFixture(db, { nodeRunId: id, portName: 'out', content: 'x' })
@@ -395,7 +410,8 @@ describeEachProvider('RFC-359 rfc133-dispatch-queued-deadlock database behavior'
 
     // DOWN was sent an answer by itself, while ASKER in front of it still had one to be sent. DOWN's rerun waits for
     // ASKER, and refusing the batch that starts ASKER until that rerun is done left both waiting for good. What counts
-    // is whether the rerun has read its answers: until then it takes more.
+    // is whether the rerun has read its answers: until then it takes more. One run takes one class, though: what the batch
+    // has for DOWN is held back while something of another class is still to be told, with a rerun or without.
     test.each([
       ['has not started', 'pending', 'questioner', 'joined'],
       ['was cut short by a restart, and starts again', 'interrupted', 'questioner', 'joined'],
@@ -404,21 +420,31 @@ describeEachProvider('RFC-359 rfc133-dispatch-queued-deadlock database behavior'
       ['is at work: it has been told its answers', 'running', 'questioner', 'refused'],
       ['asks something itself', 'awaiting_human', 'questioner', 'refused'],
       ['waits for a review', 'awaiting_review', 'questioner', 'refused'],
-      ['has not started, and is of another class', 'pending', 'designer', 'refused'],
+      ['has not started, and is of another class', 'pending', 'designer', 'held back'],
+      ['is at work on something of another class', 'running', 'designer', 'held back'],
+      ['is still to come: it follows by itself', null, 'questioner', 'joined'],
+      ['is still to come, for something of another class', null, 'designer', 'held back'],
     ] as const)(
       "the rerun of a node behind the batch's first one %s",
       async (_, status, roleKind, outcome) => {
         const db = harness.db
         const taskId = `t_${ulid()}`
         await seedTask(db, taskId)
-        await seedRun(db, taskId, ASKER, { status: 'done', hasOutput: true })
-        await seedRun(db, taskId, DOWN, { status: 'done', hasOutput: true })
+        const producerRunId = await seedRun(db, taskId, ASKER, { hasOutput: true })
+        const reads = [{ producerNodeId: ASKER, producerRunId }]
+        await seedRun(db, taskId, DOWN, { hasOutput: true, reads })
         const origin = await seedRun(db, taskId, CC, { status: 'done' })
-        const rerun = await seedRun(db, taskId, DOWN, {
-          status,
-          rerunCause:
-            roleKind === 'designer' ? 'cross-clarify-answer' : 'cross-clarify-questioner-rerun',
-        })
+        const rerun =
+          status === null
+            ? null
+            : await seedRun(db, taskId, DOWN, {
+                status,
+                reads,
+                rerunCause:
+                  roleKind === 'designer'
+                    ? 'cross-clarify-answer'
+                    : 'cross-clarify-questioner-rerun',
+              })
         await insertEntry(db, taskId, {
           originNodeRunId: origin,
           questionId: 'sent-alone',
@@ -457,11 +483,19 @@ describeEachProvider('RFC-359 rfc133-dispatch-queued-deadlock database behavior'
           expect(queued.dispatchedAt).toBeNull()
           return
         }
-        expect(sent).toMatchObject({ reruns: [{ targetNodeId: ASKER }] })
-        // Its answer queues for the rerun that DOWN has; there is no second one.
-        expect(queued).toMatchObject({ dispatchedAt: expect.any(Number), triggerRunId: null })
+        const later = [{ entryId: behind, homeNodeId: DOWN, reason: expect.stringContaining(DOWN) }]
+        expect(sent).toMatchObject({
+          reruns: [{ targetNodeId: ASKER }],
+          deferred: outcome === 'held back' ? later : [],
+        })
+        // Its answer queues for the rerun that DOWN has, or will be sent on after that. There is no second one.
+        expect(queued).toMatchObject(
+          outcome === 'held back'
+            ? { dispatchedAt: null, autoDispatchDeferredAt: expect.any(Number) }
+            : { dispatchedAt: expect.any(Number), triggerRunId: null },
+        )
         const runs = await taskRuns(db, taskId)
-        expect(runs.filter((run) => run.nodeId === DOWN)).toHaveLength(2)
+        expect(runs.filter((run) => run.nodeId === DOWN)).toHaveLength(rerun === null ? 1 : 2)
       },
     )
   })

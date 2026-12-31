@@ -191,11 +191,16 @@ export async function runScope(
       : ports.executeNode({ node, containerRunId, iteration, log, handOver: true })
   }
   const track = (nodeId: string, work: Promise<DagNodeOutcome>): void => {
+    ports.task.atWork.add(nodeId)
     inFlight.set(
       nodeId,
       work.then(
-        (result) => ({ nodeId, result }),
+        (result) => {
+          ports.task.atWork.delete(nodeId)
+          return { nodeId, result }
+        },
         (error: unknown) => {
+          ports.task.atWork.delete(nodeId)
           if (error instanceof TaskScopeHandoffSignal) {
             return { nodeId, result: { kind: 'handoff' as const } }
           }
@@ -337,7 +342,9 @@ export async function runScope(
       // conflicts keep the marker for the next tick; non-recoverable ones clear it (WARN, back to
       // the manual board). Runs OUTSIDE lock B (dispatch acquires it internally). A successful
       // redispatch mints pending rows that the deriveFrontier below picks up in the same tick.
-      await ports.collaboration.autoDispatchDeferredQuestions(taskId)
+      // A node's row says `done` before its change is in the task's folder, and the scope that waits for that need not be
+      // this one: so the dispatch is told who is at work in the whole drive.
+      await ports.collaboration.autoDispatchDeferredQuestions(taskId, ports.task.atWork)
       // RFC-311 (audit L2-4): the frontier consumes six scalar columns; the old
       // select() decoded every run's prompt_text + iso/inventory JSON on EVERY
       // scheduler tick (the tick re-enters after each node-run completion), so

@@ -178,6 +178,7 @@ function prepareTaskDrive(
     ),
     containerOf,
     topLevelIds,
+    nodesAtWork: new Set(),
     wrapperScopes: Object.freeze({
       find: (wrapperId: string, kind: WrapperNodeKind) => scopeIndex.wrapper(wrapperId, kind),
     }),

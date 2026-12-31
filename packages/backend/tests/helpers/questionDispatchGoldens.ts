@@ -426,7 +426,7 @@ function tick(db: PersistenceDb, taskId: string) {
   return createTaskDagCollaborationOperations(
     db,
     bind(db).participants,
-  ).autoDispatchDeferredQuestions(taskId)
+  ).autoDispatchDeferredQuestions(taskId, new Set())
 }
 /** The runtime mechanics' borrow resolution (the agent node executor asks it before a node runs). */
 function borrow(db: PersistenceDb, taskId: string, nodeId: string, iteration = 0) {

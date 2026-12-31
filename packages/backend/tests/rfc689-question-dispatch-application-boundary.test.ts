@@ -840,7 +840,7 @@ function adapterFindings(texts: Readonly<Record<string, string>>): string[] {
     ],
     [
       DAG,
-      "const { dispatchDeferredQuestions } = await import('./clarify/deferredDispatchEntry'); await dispatchDeferredQuestions({ db, taskExecutionParticipants }, taskId);",
+      "const { dispatchDeferredQuestions } = await import('./clarify/deferredDispatchEntry'); await dispatchDeferredQuestions({ db, taskExecutionParticipants }, taskId, atWork);",
     ],
     [
       ROUTES,
@@ -879,7 +879,7 @@ function adapterFindings(texts: Readonly<Record<string, string>>): string[] {
       AUTO,
       AUTO_STORE,
       'dispatchDeferredQuestions',
-      'return autoDispatchDeferredQuestions(createClarifyDeferredDispatchDependencies(input), taskId);',
+      'return autoDispatchDeferredQuestions(createClarifyDeferredDispatchDependencies(input), taskId, atWork);',
     ],
     [
       SEAL_ENTRY,

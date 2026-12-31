@@ -200,7 +200,7 @@ export function finishCommittedClarifyAutoDispatch(
   return finishCommittedClarifyAutoDispatchUseCase(dependenciesOf(input), rest)
 }
 
-/** HEAD's `autoDispatchDeferredQuestions(db, taskExecutionParticipants, taskId)`. */
+/** HEAD's `autoDispatchDeferredQuestions(db, taskExecutionParticipants, taskId)`. No node is at work meanwhile. */
 export function autoDispatchDeferredQuestions(
   db: PersistenceDb,
   taskExecutionParticipants: TaskExecutionParticipantBindings,
@@ -209,6 +209,7 @@ export function autoDispatchDeferredQuestions(
   return autoDispatchDeferredQuestionsUseCase(
     createClarifyDeferredDispatchDependencies({ db, taskExecutionParticipants }),
     taskId,
+    new Set(),
   )
 }
 
