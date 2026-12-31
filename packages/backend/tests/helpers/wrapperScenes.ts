@@ -42,6 +42,8 @@ import {
 } from './questionTurns'
 import { createRetryEngine } from './retryEngine'
 import { submitReviewDecision } from './reviewUseCases'
+import { installTaskLifecycleAfterCommitTestPump } from './taskLifecycleCommittedEvents'
+import { testTaskTerminalWatch } from './taskTerminalWatch'
 import { workspaceMaintenanceForTest } from './workspaceMaintenance'
 
 /**
@@ -445,6 +447,16 @@ export const theOtherWorkflow =
       refClosureJson: JSON.stringify({ workflows: { called: { id, version: 1, definition } } }),
     }
   }
+/**
+ * Tells `call` at once that the other task is over, until the function that comes back is called. Without it the node would
+ * notice by looking every twenty seconds. The complete application of the other engine tells it by itself, or it looks.
+ */
+export const tellsTheCaller = (provider: ProviderHarness): (() => void) =>
+  provider.applicationBinding.provider === 'sqlite'
+    ? installTaskLifecycleAfterCommitTestPump(provider.db, {
+        onExecutionWatch: (db, taskId, status) => testTaskTerminalWatch(db).notify(taskId, status),
+      })
+    : () => {}
 
 export type Scene = Awaited<ReturnType<ReturnType<typeof wrapperScenes>>>
 /** Call inside a `describe`. A scene starts a task and drives it until it first stops. */

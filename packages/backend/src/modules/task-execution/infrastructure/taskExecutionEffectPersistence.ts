@@ -383,7 +383,6 @@ export class DrizzleTaskExecutionEffectPersistence implements TaskExecutionEffec
           taskId: taskExecutionIntents.taskId,
           state: taskExecutionIntents.state,
           claimedEpoch: taskExecutionIntents.claimedEpoch,
-          replayAuthorizationId: taskExecutionIntents.replayAuthorizationId,
         })
         .from(taskExecutionIntents)
         .where(eq(taskExecutionIntents.id, input.intentId))
@@ -481,15 +480,13 @@ export class DrizzleTaskExecutionEffectPersistence implements TaskExecutionEffec
           )
           .limit(1)
         const predecessor = predecessorRows[0]
-        if (
-          predecessor !== undefined &&
-          (predecessor.decisionState !== 'actor-replay-authorized' ||
-            predecessor.replayAuthorizationId !== intent.replayAuthorizationId ||
-            predecessor.boundIntentId !== intent.id)
-        ) {
+        // What a person has allowed holds until the operation is repeated, whoever comes to it then. The drive of their command
+        // may end before: resuming a task does not try a broken merge again, and an agent that is started again may ask first.
+        // And a task that is called goes on with an intent of its own, which nobody has given.
+        if (predecessor !== undefined && predecessor.decisionState !== 'actor-replay-authorized') {
           throw new TaskExecutionError(
             'task-execution-outcome-unknown',
-            'the prior unknown operation has no matching actor replay authorization',
+            'the outcome of the prior operation is unknown, and no person has allowed to repeat it',
           )
         }
         const effectId = ulid()

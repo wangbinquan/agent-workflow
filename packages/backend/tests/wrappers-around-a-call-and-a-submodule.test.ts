@@ -11,9 +11,13 @@ import { runGit } from '@/platform/execution/local/gitProcess'
 import { describeEachProvider } from './helpers/eachProvider'
 import { ASK, DONE, TURNS_LIMIT } from './helpers/questionTurns'
 import { useScopedEnv } from './helpers/scopedEnv'
-import { installTaskLifecycleAfterCommitTestPump } from './helpers/taskLifecycleCommittedEvents'
-import { testTaskTerminalWatch } from './helpers/taskTerminalWatch'
-import { adds, CALLS_ANOTHER, theOtherWorkflow, wrapperScenes } from './helpers/wrapperScenes'
+import {
+  adds,
+  CALLS_ANOTHER,
+  tellsTheCaller,
+  theOtherWorkflow,
+  wrapperScenes,
+} from './helpers/wrapperScenes'
 
 /** Git refuses to fetch a submodule from a folder unless somebody has allowed it. */
 const ALLOWS_FOLDERS =
@@ -40,15 +44,7 @@ describeEachProvider('RFC-751 what an open wrapper that stands aside may hold', 
   test(
     'a node that calls another workflow: it is called again for the new code, and its files come out both times',
     async () => {
-      // Without it the call would notice by looking every twenty seconds that the other task is over. The complete
-      // application of the other engine tells it by itself, or it looks.
-      const uninstall =
-        provider.applicationBinding.provider === 'sqlite'
-          ? installTaskLifecycleAfterCommitTestPump(provider.db, {
-              onExecutionWatch: (db, taskId, status) =>
-                testTaskTerminalWatch(db).notify(taskId, status),
-            })
-          : () => {}
+      const uninstall = tellsTheCaller(provider)
       try {
         const f = await scene(
           {
