@@ -1731,7 +1731,7 @@ describeEachProvider(
       const taskId = `t_${ulid()}`
       await seedTask(db, taskId)
       // A prior IN-FLIGHT dispatched self entry on home P (dispatched, trigger NULL = queued/unconsumed)
-      // — blocks a new same-home dispatch via assertNoInFlightDispatch.
+      // — blocks a new same-home dispatch via findWhatWasSentBefore.
       const priorOrigin = await seedRun(db, taskId, CL, { status: 'done' })
       await insertEntry(db, taskId, {
         originNodeRunId: priorOrigin,

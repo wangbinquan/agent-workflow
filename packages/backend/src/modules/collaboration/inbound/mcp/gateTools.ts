@@ -452,6 +452,7 @@ const GATE_TOOLS = [
     title: 'Send the staged questions and resume the task',
     description:
       'THIS IS THE STEP THAT RESUMES THE RUN. Sends every staged entry (or just `entryIds`) to their nodes. ' +
+      'What a node cannot take yet is listed in `deferred`, and is sent by itself later. ' +
       'Sent together, they can make a finished wrapper start over that would otherwise continue: ' +
       '`startsOverWithOthers` in list_task_questions names it. ' +
       'HTTP 200 includes a durable `receipt`: question stamping, rerun minting, task release, and continuation ' +

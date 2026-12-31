@@ -19,6 +19,8 @@ import { withO2Closure } from './helpers/o2Closure'
 //      very batch. Of another class only that node's part of the batch waits, and is sent on after it
 //      (2026-12-31): before that the batch was refused, or both classes queued up when there was no rerun,
 //      and the node could never start again.
+//      A person sends everything that is staged at once. What is for a node that still owes a run waits for it, and the
+//      rest goes; the batch is refused when nothing is left that can go (2026-12-31).
 //   6-8. quick-channel mint guards (clarify self / cross questioner) share the same oracle:
 //      a queued SAME-cause entry on a no-obligation home no longer wedges the quick answer; an
 //      alien-cause (designer) queued entry still blocks the mint (the unified quick channel
@@ -43,7 +45,9 @@ import { monotonicFactory } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { encodeLineageSlotPath } from '../src/modules/task-execution/domain/executionIntent'
 import { describeEachProvider } from './helpers/eachProvider'
+import { IN_FLIGHT, sendQuestions } from './helpers/questionTurns'
 import { dispatchTaskQuestions } from './helpers/questionUseCases'
+import { rejectionOf } from './helpers/rejectionOf'
 import { autoDispatchClarifyRound, createClarifyRound } from './helpers/clarifyUseCases'
 import { ConflictError } from '../src/platform/errors/domainErrors'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
@@ -52,6 +56,7 @@ const ulid = monotonicFactory()
 
 const ASKER = 'asker' // self-clarifying upstream agent (QMGP5's agent_m7p3n1)
 const DOWN = 'down' // never-run downstream agent (QMGP5's agent_1k2ftd)
+const BESIDE = 'beside' // an agent that has nothing to do with the two
 const CL = 'cl' // self clarify node
 const CC = 'cc' // cross-clarify node (quick-path questioner tests)
 const actor = { userId: 'u1', role: 'owner' as const }
@@ -62,6 +67,7 @@ function liveDef(): WorkflowDefinition {
   const nodes: WorkflowNode[] = [
     { id: ASKER, kind: 'agent-single', agentName: 'agent-asker' } as WorkflowNode,
     { id: DOWN, kind: 'agent-single', agentName: 'agent-down' } as WorkflowNode,
+    { id: BESIDE, kind: 'agent-single', agentName: 'agent-beside' } as WorkflowNode,
     { id: CL, kind: 'clarify', title: 'cl' } as WorkflowNode,
     { id: CC, kind: 'clarify-cross-agent', title: 'cc' } as WorkflowNode,
   ]
@@ -541,6 +547,133 @@ describeEachProvider('RFC-359 rfc133-dispatch-queued-deadlock database behavior'
         await dispatchTaskQuestions(db, taskExecutionParticipants, taskId, [before, behind], actor),
       ).toMatchObject({ reruns: [{ targetNodeId: ASKER }], deferred: [{ entryId: behind }] })
     })
+
+    // ASKER has a rerun that is still to come. DOWN is at work on one question, and was sent another one, of another class.
+    // Now there is one question more for each of them, and one for BESIDE.
+    describe('a person sends everything that is staged', () => {
+      const staged = async (db: PersistenceDb, taskId: string, hasDownRun = true) => {
+        await seedTask(db, taskId)
+        const producerRunId = await seedRun(db, taskId, ASKER, { hasOutput: true })
+        const reads = [{ producerNodeId: ASKER, producerRunId }]
+        await seedRun(db, taskId, BESIDE, { hasOutput: true })
+        const rerun = await seedRun(db, taskId, ASKER, {
+          status: 'pending',
+          rerunCause: 'clarify-answer',
+        })
+        const origin = await seedRun(db, taskId, CL, { status: 'done' })
+        const another = await seedRun(db, taskId, CC, { status: 'done' })
+        const dispatchedAt = Date.now() - 1000
+        if (hasDownRun)
+          await insertEntry(db, taskId, {
+            originNodeRunId: another,
+            questionId: 'is-being-answered',
+            roleKind: 'questioner',
+            defaultTargetNodeId: DOWN,
+            dispatchedAt,
+            triggerRunId: await seedRun(db, taskId, DOWN, {
+              status: 'running',
+              reads,
+              rerunCause: 'cross-clarify-questioner-rerun',
+            }),
+          })
+        await insertEntry(db, taskId, {
+          originNodeRunId: origin,
+          questionId: 'sent-to-asker',
+          roleKind: 'self',
+          defaultTargetNodeId: ASKER,
+          dispatchedAt,
+          triggerRunId: rerun,
+        })
+        await insertEntry(db, taskId, {
+          originNodeRunId: another,
+          questionId: 'sent-to-down',
+          roleKind: 'designer',
+          defaultTargetNodeId: DOWN,
+          dispatchedAt,
+        })
+        const entry = (questionId: string, defaultTargetNodeId: string) =>
+          insertEntry(db, taskId, {
+            originNodeRunId: questionId === 'for-asker' ? origin : another,
+            questionId,
+            roleKind: questionId === 'for-asker' ? 'self' : 'questioner',
+            defaultTargetNodeId,
+            stagedAt: Date.now(),
+          })
+        return {
+          forAsker: await entry('for-asker', ASKER),
+          forDown: await entry('for-down', DOWN),
+          forBeside: await entry('for-beside', BESIDE),
+          rerun,
+        }
+      }
+      const marks = async (db: PersistenceDb, id: string) => {
+        const { dispatchedAt, autoDispatchDeferredAt } = (await entryRow(db, id))[0]!
+        return { isSent: dispatchedAt !== null, isHeldBack: autoDispatchDeferredAt !== null }
+      }
+
+      test('two of the nodes still owe a run: what is for them is held back, and the rest goes', async () => {
+        const db = harness.db
+        const taskId = `t_${ulid()}`
+        const { forAsker, forDown, forBeside } = await staged(db, taskId)
+        const sent = await sendQuestions(db, taskId, [forAsker, forDown, forBeside])
+        expect(sent).toMatchObject({
+          dispatchedEntryIds: [forBeside],
+          reruns: [{ targetNodeId: BESIDE, entryIds: [forBeside] }],
+          deferred: [
+            { entryId: forAsker, homeNodeId: ASKER, reason: expect.stringContaining(ASKER) },
+            { entryId: forDown, homeNodeId: DOWN, reason: expect.stringContaining(DOWN) },
+          ],
+        })
+        for (const id of [forAsker, forDown])
+          expect(await marks(db, id)).toEqual({ isSent: false, isHeldBack: true })
+      })
+
+      test('with nothing else to send it is refused, and names the first of them', async () => {
+        const db = harness.db
+        const taskId = `t_${ulid()}`
+        const { forAsker, forDown, rerun } = await staged(db, taskId)
+        expect(await rejectionOf(sendQuestions(db, taskId, [forDown, forAsker]))).toMatchObject({
+          ...IN_FLIGHT,
+          details: { nodeId: ASKER, runId: rerun, runStatus: 'pending' },
+        })
+        for (const id of [forAsker, forDown])
+          expect(await marks(db, id)).toEqual({ isSent: false, isHeldBack: false })
+      })
+
+      // DOWN has no run to start from, and gets its first one behind ASKER. By itself it cannot be sent anything.
+      test('what is left needs the one that was left out: refused, for that one', async () => {
+        const db = harness.db
+        const taskId = `t_${ulid()}`
+        const { forAsker, forBeside, rerun } = await staged(db, taskId, false)
+        const first = await insertEntry(db, taskId, {
+          originNodeRunId: await seedRun(db, taskId, CC, { status: 'done' }),
+          questionId: 'for-its-first-run',
+          roleKind: 'designer',
+          defaultTargetNodeId: DOWN,
+          stagedAt: Date.now(),
+        })
+        expect(
+          await rejectionOf(sendQuestions(db, taskId, [forAsker, first, forBeside])),
+        ).toMatchObject({ ...IN_FLIGHT, details: { nodeId: ASKER, runId: rerun } })
+        for (const id of [forAsker, first, forBeside])
+          expect(await marks(db, id)).toEqual({ isSent: false, isHeldBack: false })
+      })
+
+      // An answer that is sent from its page stays on the board when it cannot go, and a person sends it from there.
+      test('the answers of one round go together or not at all', async () => {
+        const db = harness.db
+        const taskId = `t_${ulid()}`
+        const { forAsker, forBeside } = await staged(db, taskId)
+        const round = [forAsker, forBeside]
+        expect(
+          await rejectionOf(
+            dispatchTaskQuestions(db, taskExecutionParticipants, taskId, round, actor),
+          ),
+        ).toMatchObject(IN_FLIGHT)
+        for (const id of round)
+          expect(await marks(db, id)).toEqual({ isSent: false, isHeldBack: false })
+      })
+    })
   })
 
   describe('RFC-133 quick-channel mint guards — same-cause queued entry no longer wedges the submit', () => {
@@ -694,5 +827,5 @@ test('source lock: taskQuestionDispatch threads mintCauseByTarget into BOTH gate
     ),
   ).text()
   const matches = src.match(/mintCauseByTarget/g) ?? []
-  expect(matches.length).toBeGreaterThanOrEqual(4) // decl + assertNoInFlightDispatch + in-tx recheck + param
+  expect(matches.length).toBeGreaterThanOrEqual(4) // decl + findWhatWasSentBefore + in-tx recheck + param
 })

@@ -13,6 +13,9 @@
 //   and when the service had stopped before it (`wrapper-goes-on-after-a-kill.test.ts`).
 // - It was sent on although the agent had asked again in that run. The new run could not start before that was answered, and
 //   stood in the way of the answer: it could not be sent from the board, though nothing was at work.
+// - The page sends everything that is staged at once. One question for an agent that still had to run for an earlier one, and
+//   the whole batch was refused, what was for the others too. Nothing was at work, though: a question that a person has written
+//   holds the task until it is sent, and so that run could not come either.
 import { describe, expect, test } from 'bun:test'
 
 import { MERGE_AGENT_NAME } from '@/modules/source-control/domain/mergeConflictResolution'
@@ -25,16 +28,19 @@ import {
   ASKED,
   ASKED_TOO,
   DONE,
+  IN_FLIGHT,
   say,
   TURNS_LIMIT,
   type Step,
 } from './helpers/questionTurns'
+import { rejectionOf } from './helpers/rejectionOf'
 import { adds, LOOKS, wrapperScenes, writes, type Plan } from './helpers/wrapperScenes'
 
 /** What a person asks on the board. */
 const OWN = 'Name it c.'
 const OWN_TOO = 'Shorter, please.'
 const OWN_AGAIN = 'Name the owner.'
+const NOBODY_ELSE = 'Name the reader.'
 
 describeEachProvider('questions that were held back', (provider) => {
   // As the service drives a task: only then does a merge that was refused leave the task's folder blocked.
@@ -133,6 +139,102 @@ describeEachProvider('questions that were held back', (provider) => {
           turns: 'coder asker coder asker asker',
           asker: ['diff=code 1', `diff=code 2 | ${ASKED}`, `diff=code 2 | ${OWN_TOO}`],
         })
+      },
+      TURNS_LIMIT,
+    )
+  })
+
+  // first → check → asker → last, and a neighbour. The asker is to run behind a document that waits for its review.
+  describe('something in the batch is for an agent that still has to run for an earlier question', () => {
+    const plan: Plan = {
+      agents: {
+        first: { req: 'in' },
+        neighbour: { req: 'in' },
+        asker: { doc: 'check' },
+        last: { doc: 'asker' },
+      },
+      reviews: { check: { shows: 'first' } },
+      asks: ['asker', 'last'],
+    }
+
+    test.each(['asker', 'neighbour'])(
+      'of another kind: it waits, and one more question for the %s goes',
+      async (other) => {
+        const f = await scene(plan, {
+          first: [say('doc 1'), say('doc 2')],
+          neighbour: [DONE, DONE],
+          asker: [ASK, DONE, DONE],
+          last: [DONE],
+        })
+        await f.decide('approved')
+        await f.addQuestion('first', OWN)
+        await f.addQuestion('asker', OWN_TOO)
+        await f.answerOnTheBoard(ASKED)
+        await f.dispatch(...(await f.unsent()))
+        const [heldBack] = await f.unsent()
+        await f.goOn()
+        await f.shows({ task: 'awaiting_review', ran: 'asker first first neighbour' })
+        await f.addQuestion(other, OWN_AGAIN)
+        await f.decide('approved')
+        await f.shows({ task: 'awaiting_human', ran: 'asker first first neighbour' })
+
+        expect(await f.dispatch(...(await f.unsent()))).toMatchObject({
+          reruns: [{ targetNodeId: other }],
+          deferred: [{ entryId: heldBack, homeNodeId: 'asker' }],
+        })
+        expect(await f.cards()).toMatchObject({ [ASKED]: 'staged', [OWN_AGAIN]: 'processing' })
+        await f.goOn()
+        const isForTheAsker = other === 'asker'
+        await f.shows({
+          neighbour: isForTheAsker ? ['req=x'] : ['req=x', `req=x | ${OWN_AGAIN}`],
+          asker: [
+            'doc=doc 1',
+            `doc=doc 2 |${isForTheAsker ? ` ${OWN_AGAIN} |` : ''} ${OWN_TOO}`,
+            `doc=doc 2 | ${ASKED}`,
+          ],
+          last: ['doc=ready'],
+        })
+      },
+      TURNS_LIMIT,
+    )
+
+    test(
+      'of the same kind, and its run is there already: it waits for that run, and what is for the neighbour goes',
+      async () => {
+        const f = await scene(plan, {
+          first: [say('doc 1'), say('doc 2')],
+          neighbour: [DONE, DONE],
+          asker: [DONE, DONE, DONE],
+          last: [ASK, DONE],
+        })
+        await f.decide('approved')
+        await f.dispatch(await f.addQuestion('first', OWN))
+        await f.goOn()
+        await f.shows({ task: 'awaiting_review', ran: 'asker first first last neighbour' })
+        const sentAlone = await f.addQuestion('asker', OWN_TOO)
+        await f.goOn()
+        await f.dispatch(sentAlone)
+        await f.answer('continue')
+        await f.goOn()
+        await f.shows({ task: 'awaiting_review', ran: 'asker first first last neighbour' })
+        const later = await f.addQuestion('asker', OWN_AGAIN)
+        await f.addQuestion('neighbour', NOBODY_ELSE)
+        await f.decide('approved')
+        await f.shows({ task: 'awaiting_human', ran: 'asker first first last neighbour' })
+        expect(await f.statuses('asker')).toEqual(['done', 'pending'])
+
+        // By itself it cannot go, and there is nothing else to send.
+        expect(await rejectionOf(f.dispatch(later))).toMatchObject(IN_FLIGHT)
+        expect(await f.dispatch(...(await f.unsent()))).toMatchObject({
+          reruns: [{ targetNodeId: 'neighbour' }],
+          deferred: [{ entryId: later, homeNodeId: 'asker' }],
+        })
+        await f.goOn()
+        await f.shows({
+          neighbour: ['req=x', `req=x | ${NOBODY_ELSE}`],
+          asker: ['doc=doc 1', `doc=doc 2 | ${OWN_TOO}`, `doc=doc 2 | ${OWN_AGAIN}`],
+        })
+        expect((await f.prompts('last')).at(-1)).toContain(ASKED)
       },
       TURNS_LIMIT,
     )

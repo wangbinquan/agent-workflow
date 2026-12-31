@@ -242,7 +242,7 @@ function toLineageViews(
  *  ALL-ROLE (3rd-gate finding P2): a node carries at most ONE open rerun ledger — a self/questioner
  *  quick-finalize must NOT mint a `clarify-answer`/`cross-clarify-questioner-rerun` next to an EXISTING
  *  open dispatched DESIGNER (`cross-clarify-answer`) rerun on the same home, or the scheduler later
- *  sees multiple open ledgers for one node (mirrors assertNoInFlightDispatch, which spans any deferred
+ *  sees multiple open ledgers for one node (mirrors findWhatWasSentBefore, which spans any deferred
  *  role). Keyed on a DISPATCHED entry (NOT "any pending rerun"): a prior round's quick continuation
  *  has no dispatched entry → the legitimate sequential multi-round flow is not falsely rejected.
  *  Consumed dispatched entries are not a live conflict — this is a MINT GUARD, so it uses the

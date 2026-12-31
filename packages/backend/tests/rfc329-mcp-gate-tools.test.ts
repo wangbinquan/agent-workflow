@@ -289,6 +289,11 @@ describe('RFC-329 AC-7 — the clarify board is reachable, and says what advance
     expect(toolNamed('dispatch_task_questions').description).toContain('`startsOverWithOthers`')
   })
 
+  test('dispatch_task_questions says that a part may have to wait, and where the answer names it', () => {
+    const { description } = toolNamed('dispatch_task_questions')
+    expect(description).toContain('is listed in `deferred`, and is sent by itself later')
+  })
+
   test('set_clarify_directive and answer_clarify point at each other', () => {
     // They write the same switch (RFC-123). A caller who does not know that will
     // answer with `directive: "stop"` and then wonder why the node switch moved.

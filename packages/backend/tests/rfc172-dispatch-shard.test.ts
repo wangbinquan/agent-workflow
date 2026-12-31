@@ -35,6 +35,7 @@ import { derivedSupersededIds, expectFencedToAbandoned } from './helpers/nodeRun
 // RFC-395 II-a: exercise the surviving production builders and constant leaf.
 import { buildWorkgroupHostSnapshot } from '@/modules/task-execution/domain/workgroupRuntimeConfig'
 import { WORKGROUP_TURN_MEMBER_NODE_ID as WG_MEMBER_NODE_ID } from '@agent-workflow/shared'
+import { IN_FLIGHT, lineage, sendQuestions } from './helpers/questionTurns'
 import {
   buildFrontierMintPlan,
   createManualTaskQuestion,
@@ -42,6 +43,7 @@ import {
   reassignTaskQuestion,
   resolveEntryShardKeys,
 } from './helpers/questionUseCases'
+import { rejectionOf } from './helpers/rejectionOf'
 import { hasOpenDispatchedEntryOnHome } from '@/modules/collaboration/application/clarify/rerunLedger'
 import { createNodeRunMintParticipantInTx } from '../src/modules/task-execution/infrastructure/nodeRunMintParticipant'
 import { withTaskExecutionWrite } from '../src/modules/task-execution/infrastructure/ownedTaskExecution'
@@ -131,6 +133,8 @@ async function seedEntry(
     sealed?: boolean
     /** in-flight seed: an already-dispatched entry (dispatched_at + trigger_run_id → its rerun). */
     dispatchedAt?: number
+    /** the node it is for, when that is not a member. */
+    target?: string
     triggerRunId?: string
   },
 ) {
@@ -146,7 +150,7 @@ async function seedEntry(
     roleKind: e.roleKind ?? 'self',
     iteration: 0,
     loopIter: 0,
-    defaultTargetNodeId: WG_MEMBER_NODE_ID,
+    defaultTargetNodeId: e.target ?? WG_MEMBER_NODE_ID,
     // dispatch readiness gate (§5.2.11): a clarify-derived entry must be sealed before dispatch.
     sealedAt: e.sealed ? Date.now() : null,
     ...(e.dispatchedAt !== undefined ? { dispatchedAt: e.dispatchedAt, dispatchedBy: 'u1' } : {}),
@@ -193,7 +197,11 @@ const WG_CONFIG: WorkgroupRuntimeConfig = {
  *  (clarify-channel-only → upstream-free) frontier node dispatchTaskQuestions can mint against.
  *  workgroupId + config are set so `isTurnEngineWorkgroupTask` is true — the R2-T5 ban is gated on
  *  it (an ordinary workflow with a coincidentally-named node must NOT trip the ban). */
-async function seedWorkgroupTask(db: PersistenceDb, taskId: string): Promise<void> {
+async function seedWorkgroupTask(
+  db: PersistenceDb,
+  taskId: string,
+  more: Partial<Parameters<typeof taskFixture>[1]> = {},
+): Promise<void> {
   await workflowFixture(db, { id: `wf_${taskId}`, name: 'stub', definition: '{}' })
   await taskFixture(db, {
     id: taskId,
@@ -209,6 +217,7 @@ async function seedWorkgroupTask(db: PersistenceDb, taskId: string): Promise<voi
     startedAt: Date.now(),
     workgroupId: WG_CONFIG.workgroupId,
     workgroupConfigJson: JSON.stringify(WG_CONFIG),
+    ...more,
   })
 }
 
@@ -611,7 +620,7 @@ describeEachProvider(
   },
 )
 
-// T5 — the in-flight dispatch gate (assertNoInFlightDispatch / findOpenDispatchTarget) keys on the
+// T5 — the in-flight dispatch gate (findWhatWasSentBefore / findOpenDispatchTarget) keys on the
 // (target, SHARD) a batch mints, not the target node alone. Two workgroup members share the ONE
 // __wg_member__ host node; member A's in-flight clarify rerun (shard A) must NOT block member B's
 // clarify-answer dispatch (shard B). Same shard still serializes. Golden-lock: non-workgroup batches
@@ -687,6 +696,34 @@ describeEachProvider(
         threw = e
       }
       expect((threw as { code?: string }).code).toBe('task-question-node-dispatch-in-flight')
+    })
+
+    // In a workflow that member's part would be held back, and sent on by itself after the rerun (2026-12-31). Nobody does
+    // that in a workgroup whose members take turns: held back, it would lie there for good.
+    test('a person sends everything that is staged while member A still owes a run: all of it or nothing', async () => {
+      const db = harness.db
+      const taskId = `t_${ulid()}`
+      await seedWorkgroupTask(db, taskId, { status: 'awaiting_human', ...lineage(taskId) })
+      await seedNodeRun(db, taskId, '__wg_leader__')
+      await seedInFlight(db, taskId, 'assign-A')
+      const forTheMember = await seedFresh(db, taskId, 'assign-A')
+      const forTheLeader = await seedEntry(db, taskId, {
+        originNodeRunId: await seedNodeRun(db, taskId, '__wg_clarify__'),
+        sourceKind: 'manual',
+        sealed: true,
+        target: '__wg_leader__',
+      })
+      expect(
+        await rejectionOf(sendQuestions(db, taskId, [forTheMember.id, forTheLeader.id])),
+      ).toMatchObject({ ...IN_FLIGHT, details: { nodeId: WG_MEMBER_NODE_ID } })
+      const { taskQuestions } = tablesOf(db)
+      const left = await db.select().from(taskQuestions).where(eq(taskQuestions.taskId, taskId))
+      for (const { id } of [forTheMember, forTheLeader])
+        expect(left.find((row) => row.id === id)).toMatchObject({
+          dispatchedAt: null,
+          autoDispatchDeferredAt: null,
+        })
+      expect((await sendQuestions(db, taskId, [forTheLeader.id])).reruns).toHaveLength(1)
     })
   },
 )

@@ -167,7 +167,7 @@ async function buildDispatchedEntryShardResolver(
 /**
  * Codex round-8/9 — does `homeNodeId` already hold an OPEN (unconsumed) rerun ledger that the
  * destructive self rollback must NOT clobber? Mirrors the dispatch gate
- * (assertNoInFlightDispatch → hasOpenDispatchedEntryOnHome): an open (unconsumed) `dispatched_at`
+ * (findWhatWasSentBefore → hasOpenDispatchedEntryOnHome): an open (unconsumed) `dispatched_at`
  * self/questioner/designer entry whose home is this node. If open the autodispatch DEFERS without
  * rolling back, so the owning rerun resumes against an unclobbered worktree.
  * (RFC-132 ③: the immediate quick-channel half was deleted with the immediate ledger — the boot

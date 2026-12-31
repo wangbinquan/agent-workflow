@@ -56,6 +56,7 @@ designer 行语义完全重叠（同一条 Q&A、同一个目标节点），而�
   + echo，RFC-127/131/134 机制）。designer 行改派语义不变（RFC-138 塌缩 + override 均不动）。
 - **不改 auto-split 的选择规则**（aging + CAUSE_PRIORITY 破平）。
 - **不改 in-flight 门 / 双台账守卫**（RFC-133 / RFC-139 语义原样）。
+  （2026-12-30 修订：一批里有节点还欠着更早一条的重跑时，不再整批拒绝，只扣下给它的几条，与上面第 1 条一样自动补发。）
 - **仅 staged 未点发的条目不自动下发**：自动补发只针对「用户点过批量下发但被 auto-split
   defer」的条目（`auto_dispatch_deferred_at` 有值）；stage 而未点发 = 用户还在暂存区斟酌，
   系统绝不越权代发。

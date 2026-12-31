@@ -122,13 +122,14 @@ const MOVED: Readonly<Record<string, readonly string[]>> = {
     'dispatchDeferredTaskQuestions',
     'selectDispatchBatch',
     'planDispatchFrontier',
+    'planBatch',
     'dispatchTaskQuestionsLocked',
     'prepareQuestionDispatchDecision',
     'commitDispatchPlan',
     'OpenDispatchInputs',
     'OpenDispatchBlocker',
     'findOpenDispatchTarget',
-    'assertNoInFlightDispatch',
+    'findWhatWasSentBefore',
     'resolveBorrowForNode',
     'resolveDeferredSelfQuestionerBorrowForNode',
     'resolveDesignerBorrowForNode',
@@ -235,6 +236,7 @@ const ERROR_SITES: Readonly<Record<string, readonly string[]>> = {
     "new ConflictError('question-dispatch-conflict'",
   ],
   planDispatchFrontier: ['new ConflictError(TASK_QUESTION_CONFLICT.snapshotUnparseable'],
+  planBatch: ['new ConflictError(TASK_QUESTION_CONFLICT.nodeDispatchInFlight'],
   dispatchTaskQuestionsLocked: [
     "new NotFoundError('task-not-found'",
     "new ValidationError('workgroup-question-without-leader'",
@@ -248,7 +250,6 @@ const ERROR_SITES: Readonly<Record<string, readonly string[]>> = {
     'new ConflictError(TASK_QUESTION_CONFLICT.nodeDispatchInFlight',
     'new ConflictError(TASK_QUESTION_CONFLICT.targetChanged',
   ],
-  assertNoInFlightDispatch: ['new ConflictError(TASK_QUESTION_CONFLICT.nodeDispatchInFlight'],
   resolveBorrowForNode: ['new ConflictError(TASK_QUESTION_CONFLICT.borrowLedgerConflict'],
   // Unreachable (both ledgers keep only entries whose `override ?? default` is the node, so `isBorrowHomeFor` is false):
   // moved verbatim, pinned here.
