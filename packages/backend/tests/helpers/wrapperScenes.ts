@@ -418,6 +418,17 @@ type AgentIds = Readonly<Record<string, string>>
 /** What there is about an agent that hands over a list, one line for each item. */
 export const LISTS = { outputKinds: { out: 'list<string>' } }
 
+/**
+ * Every merge into this folder fails until the function that comes back is called: something holds its index, as a git
+ * program does that was killed.
+ */
+export async function jam(folder: string): Promise<() => void> {
+  const { stdout } = await runGit(folder, ['rev-parse', '--git-path', 'index.lock'])
+  const lock = resolve(folder, stdout.trim())
+  writeFileSync(lock, '')
+  return () => rmSync(lock)
+}
+
 /** A node `call`, which is told what `box` has changed: it runs another workflow, a task of its own in which `worker` works. */
 export const CALLS_ANOTHER = () => ({
   nodes: [{ id: 'call', kind: 'call-workflow', workflowName: 'called' }],
@@ -585,16 +596,7 @@ export function wrapperScenes(provider: ProviderHarness) {
       },
       /** How many merges wait for a person. */
       unsettled: () => toSettle(root).length,
-      /**
-       * Every merge into this folder fails until the function that comes back is called: something holds its index, as a git
-       * program does that was killed.
-       */
-      jam: async (folder: string) => {
-        const { stdout } = await runGit(folder, ['rev-parse', '--git-path', 'index.lock'])
-        const lock = resolve(folder, stdout.trim())
-        writeFileSync(lock, '')
-        return () => rmSync(lock)
-      },
+      jam,
       /** Takes the folders of all nodes away. */
       loseFolders: async () => {
         rmSync(join(root, 'iso', taskId), { recursive: true })

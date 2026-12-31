@@ -8,8 +8,12 @@ import type { IsoHandle } from '../../../application/ports/isolationHandle'
 import type { ScriptNodeExecutionPorts } from '../../../application/ports/scriptNodeExecution'
 import type { NodeStepRequest, NodeStepOutcome } from '../../../domain/nodeExecution'
 import { nodeRunAttemptIndex } from '../../../domain/nodeRunAttempt'
-import { describeEffectError } from '../../../domain/effectErrorDescription'
+import {
+  describeEffectError,
+  isLockedUntilTheDriveEnds,
+} from '../../../domain/effectErrorDescription'
 import { runAssembly } from '../../kernel/assembly'
+import { heldUpMerge } from '../../kernel/merge'
 import { runOneScriptAttempt } from './runOneScriptAttempt'
 import type { ScriptAttemptOutcome } from './types'
 
@@ -139,6 +143,7 @@ export async function runScriptNode(
           // RFC-356 G3 只把 summary 换成能自证的结构化诊断。
           summary: ports.diagnostics.describeIsoFailure('isolated worktree setup failed', err),
           message: 'iso-setup-failed',
+          ...(isLockedUntilTheDriveEnds(err) ? { brokeOff: true as const } : {}),
         }
       },
       spawn: async (_c, attempt) => {
@@ -274,6 +279,7 @@ export async function runScriptNode(
           summary: 'task canceled',
           message: 'merge interrupted',
         }),
+        onHeldUp: heldUpMerge,
         disposition: {
           onConflictHuman: (detail) => ({
             // 显式保留（T5a 起不再依赖 finally 谓词碰巧为假）。

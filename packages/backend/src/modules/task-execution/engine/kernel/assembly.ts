@@ -108,6 +108,11 @@ export interface AssemblySpec<TCtx, TOutcome, TResult, H extends IsoLike = IsoLi
      * 结果——本次产出已经完整，只差合并。
      */
     onInterrupted(ctx: TCtx, outcome: TOutcome): TResult
+    /**
+     * The merge could not begin, because an earlier operation of the drive broke off and the folder is locked until the drive
+     * has ended. What was done here is kept, and the next drive merges it; in this one, the line fails.
+     */
+    onHeldUp(detail: string): TResult
     disposition?: Disposition<TCtx, TResult>
   } | null
   /**
@@ -287,6 +292,10 @@ export async function runAssembly<TCtx, TOutcome, TResult, H extends IsoLike = I
       if (merge.kind === 'interrupted') {
         keep = true
         return spec.mergeBack.onInterrupted(ctx, outcome)
+      }
+      if (merge.kind === 'held-up') {
+        keep = true
+        return spec.mergeBack.onHeldUp(merge.detail ?? '')
       }
       if (merge.kind === 'conflict-human') {
         const over = d?.onConflictHuman?.(merge.detail ?? '', ctx)

@@ -11,23 +11,35 @@ import { discardNodeIso } from './isolationCleanup'
 // RFC-188: the shared assembly for isolated agent runs — iso lock-window,
 // iso-column persistence and the merge-back/settle block (formerly five
 // hand-copies in this file).
-import { markMergeFailed, mergeBackAndSettle, unresolvedMergeMessage } from './merge'
+import {
+  heldUpMergeMessage,
+  markMergeFailed,
+  MergeBrokeOff,
+  mergeBackAndSettle,
+  unresolvedMergeMessage,
+} from './merge'
 import { describeEffectError } from '../../domain/effectErrorDescription'
 import type { NodeExecutionSnapshot } from '../../application/ports/nodeExecutionPersistence'
 // RFC-210 replay: submodule topology read-back + the fail-closed gate around it.
 import { parseIsoSubmodules } from '../../domain/isoSubmodules'
 import type { Logger, MergeSettleOutcome } from '../../application/ports/executionKernel'
 import type {
+  InterruptedMergeCompletion,
   IsolationMechanicsPorts,
   IsolationScope,
   MergeRecoveryReport,
+  UnmergedRun,
 } from '../../application/ports/isolationMechanics'
 
-/** How one open merge ended. `open`: the daemon stops, and it is as open as before. */
+/**
+ * How one open merge ended. It is as open as before when the daemon stops (`open`), and when another merge has broken off
+ * right before it (`held-up`): then the folder is locked, and the next drive merges it.
+ */
 type MergeCompletion =
   | Readonly<{ kind: 'merged' }>
   | Readonly<{ kind: 'open' }>
-  | Readonly<{ kind: 'unmerged'; reason: string }>
+  | Readonly<{ kind: 'held-up'; reason: string }>
+  | Readonly<{ kind: 'unmerged' } & UnmergedRun>
 
 async function replaySubmodulesMissing(
   scope: IsolationScope,
@@ -99,6 +111,7 @@ async function settleCompletion(
   log: Logger,
 ): Promise<MergeCompletion> {
   if (merge.kind === 'interrupted') return { kind: 'open' }
+  if (merge.kind === 'held-up') return { kind: 'held-up', reason: heldUpMergeMessage(merge.detail) }
   if (merge.kind === 'merged') {
     // RFC-210 (review round 5, P2): a replayed merge never passes a live
     // site's discard — without this the node-scoped pool refs leak forever
@@ -116,7 +129,7 @@ async function settleCompletion(
     })
     await discardNodeIso(ports.cleanup, handle, log, ports.writeSem)
   }
-  return { kind: 'unmerged', reason: unresolvedMergeMessage(merge.detail) }
+  return { kind: 'unmerged', reason: unresolvedMergeMessage(merge.detail), brokeOff: false }
 }
 
 async function scopeBaseHeads(
@@ -300,7 +313,11 @@ async function completeInterruptedRun(
       error: message,
     })
     await markMergeFailed(ports.binding, r.id, message, log)
-    return { kind: 'unmerged', reason: `merge-back-failed: ${message}` }
+    return {
+      kind: 'unmerged',
+      reason: `merge-back-failed: ${message}`,
+      brokeOff: error instanceof MergeBrokeOff,
+    }
   }
 }
 
@@ -377,7 +394,7 @@ export async function completeFrameMerges(
   log: Logger,
 ): Promise<MergeRecoveryReport> {
   const landed = new Set<string>()
-  const unmerged = new Map<string, string>()
+  const unmerged = new Map<string, UnmergedRun>()
   const inFrame = {
     taskId: ports.taskId,
     containerRunId: frame.containerRunId,
@@ -410,7 +427,11 @@ export async function completeFrameMerges(
     // Interrupted once more: the daemon stops, and what is still open waits for the next start.
     if (completion.kind === 'open') return { landed, unmerged }
     if (completion.kind === 'merged') landed.add(r.id)
-    else unmerged.set(r.id, completion.reason)
+    else
+      unmerged.set(r.id, {
+        reason: completion.reason,
+        brokeOff: completion.kind === 'held-up' || completion.brokeOff,
+      })
   }
   for (const r of parked) {
     if (await completeResolvedConflict(ports, scope, taskBaseHeads, r, log)) landed.add(r.id)
@@ -424,14 +445,15 @@ export async function completeInterruptedMerge(
   ports: IsolationMechanicsPorts,
   r: NodeExecutionSnapshot,
   log: Logger,
-): Promise<'settled' | 'interrupted'> {
+): Promise<InterruptedMergeCompletion> {
   const scope = await ports.workspace.scope()
   const taskBaseHeads = await scopeBaseHeads(ports, scope)
   const completion =
     r.mergeState === 'pending-merge'
       ? await replayPendingMerge(ports, scope, taskBaseHeads, r, log)
       : await completeInterruptedRun(ports, scope, taskBaseHeads, r, log)
-  return completion.kind === 'open' ? 'interrupted' : 'settled'
+  if (completion.kind === 'open') return { kind: 'interrupted' }
+  return completion.kind === 'held-up' ? completion : { kind: 'settled' }
 }
 
 /** The task-entry recovery: every frame's superseded generations, then the merges of the top frame. */

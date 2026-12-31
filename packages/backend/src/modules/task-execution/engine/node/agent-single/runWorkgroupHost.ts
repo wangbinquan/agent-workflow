@@ -6,10 +6,13 @@ import type {
   WorkgroupHostExecutionRequest,
   WorkgroupHostExecutionResult,
 } from '../../../application/ports/workgroupHostExecution'
-import { describeEffectError } from '../../../domain/effectErrorDescription'
+import {
+  describeEffectError,
+  isLockedUntilTheDriveEnds,
+} from '../../../domain/effectErrorDescription'
 import { ORCHESTRATOR_AGENT_ID } from '../../../domain/orchestratorAgentIdentity'
 import { runAssembly, type IsoLike } from '../../kernel/assembly'
-import { unresolvedMergeMessage } from '../../kernel/merge'
+import { heldUpMergeMessage, MergeBrokeOff, unresolvedMergeMessage } from '../../kernel/merge'
 
 // RFC-406 — the workgroup host lane of the agent-single executor, moved from composition/nodeMechanics.ts
 // onto the executor's ports. The closure state (`keepHookIso`, `hookIso`, `iso`) stays exactly as RFC-287 T6
@@ -102,7 +105,12 @@ export async function runWorkgroupHost(
           return { status: 'canceled', outputs: {} }
         const message = describeEffectError(err)
         log.warn('workgroup host-node iso setup failed', { nodeRunId: req.nodeRunId, message })
-        return { status: 'failed', outputs: {}, errorMessage: `iso-setup-failed: ${message}` }
+        return {
+          status: 'failed',
+          outputs: {},
+          errorMessage: `iso-setup-failed: ${message}`,
+          ...(isLockedUntilTheDriveEnds(err) ? { brokeOff: true as const } : {}),
+        }
       },
       spawn: async (): Promise<HostSpawn> => {
         const frozen = await ports.runtime.resolve(
@@ -476,6 +484,12 @@ export async function runWorkgroupHost(
         // The daemon stops: the run has ended, its files are pinned and its answer is stored. The next start merges the
         // files and then hands the answer to the room (`finishedHostTurn`).
         onInterrupted: () => ({ status: 'canceled', outputs: {} }),
+        onHeldUp: (detail) => ({
+          status: 'failed',
+          outputs: {},
+          errorMessage: heldUpMergeMessage(detail),
+          brokeOff: true,
+        }),
         disposition: {
           // RFC-187 T8：本线的 finally 无条件清理 iso，许不起「留着给人解」的承诺；
           // 留状态不留树会让下次 resume 去找已 GC 的提交并打挂整个任务。故 abandon。
@@ -498,7 +512,12 @@ export async function runWorkgroupHost(
       onUnhandledThrow: (err) => {
         const msg = describeEffectError(err)
         log.error('workgroup host-node run failed', { nodeRunId: req.nodeRunId, error: msg })
-        return { status: 'failed', outputs: {}, errorMessage: msg }
+        return {
+          status: 'failed',
+          outputs: {},
+          errorMessage: msg,
+          ...(err instanceof MergeBrokeOff ? { brokeOff: true as const } : {}),
+        }
       },
       discardIso: async (h: IsoHandle) => {
         await workspace.discardNodeIso(h)

@@ -26,7 +26,7 @@ export interface DagNodeOutcome {
   readonly summary: string
   readonly message: string
   readonly processUnreaped?: true
-  /** With `failed`: an open wrapper could not bring back what it has (`NodeStepOutcome.brokeOff`). */
+  /** With `failed`: the node itself has not failed (`NodeStepOutcome.brokeOff`). */
   readonly brokeOff?: true
 }
 

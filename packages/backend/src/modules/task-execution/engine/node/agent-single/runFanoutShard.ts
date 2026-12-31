@@ -15,13 +15,16 @@ import type {
   FanoutShardSpec,
 } from '../../../application/ports/fanoutAttempt'
 import type { RunResult } from '../../../application/ports/taskAgentRun'
-import { describeEffectError } from '../../../domain/effectErrorDescription'
+import {
+  describeEffectError,
+  isLockedUntilTheDriveEnds,
+} from '../../../domain/effectErrorDescription'
 import { shouldRetryNodeFailure } from '../../../domain/envelopeRetryPolicy'
 import { pickString } from '../../../domain/nodeFields'
 import { nodeRunAttemptIndex } from '../../../domain/nodeRunAttempt'
 import { taskCheckpointRefs } from '../../../domain/taskCheckpoint'
 import { runAssembly, type IsoLike } from '../../kernel/assembly'
-import { unresolvedMergeMessage } from '../../kernel/merge'
+import { heldUpMergeMessage, unresolvedMergeMessage } from '../../kernel/merge'
 
 // RFC-407 — the fan-out shard assembly line (RFC-287 L5), moved from composition/wrapperMechanics.ts onto the
 // agent executor's ports. Local state (iso handle, undo baseline, reuse selection) stays as it was; only the
@@ -174,15 +177,21 @@ async function dispatchFanoutShardAttempt(args: DispatchShardArgs): Promise<Disp
   // RFC-370 — a done shard is reusable only once its delta is in this scope's
   // canonical. One whose merge-back a crash or a lost execution lease
   // interrupted finishes it here, in the dispatching scope (its merge target);
-  // a shard whose merge-back failed is re-run instead of replayed without it.
+  // a shard whose merge-back failed is re-run instead of replayed without it,
+  // and so is one whose fan-out has ended before that: its merge is given up
+  // with that generation (RFC-144).
   const interrupted = candidates.find((row) => row.id === selected.reusable?.id)
   if (
     interrupted !== undefined &&
     interrupted.id === selected.current?.id &&
+    interrupted.parentNodeRunId === wrapperRunId &&
     (interrupted.mergeState === 'pending-merge' || interrupted.mergeState === 'isolating')
   ) {
-    if ((await workspace.completeInterruptedMerge(interrupted, log)) === 'interrupted')
+    const completion = await workspace.completeInterruptedMerge(interrupted, log)
+    if (completion.kind === 'interrupted')
       return { kind: 'canceled', shardKey, outputs: {}, message: 'merge interrupted' }
+    if (completion.kind === 'held-up')
+      return { kind: 'failed', shardKey, outputs: {}, message: completion.reason, brokeOff: true }
     candidates = await readCandidates()
     selected = await selectShard()
   }
@@ -392,7 +401,13 @@ async function dispatchFanoutShardAttempt(args: DispatchShardArgs): Promise<Disp
           shardKey,
           error: describeEffectError(err),
         })
-        return { kind: 'failed', shardKey, outputs: {}, message: 'iso-setup-failed' }
+        return {
+          kind: 'failed',
+          shardKey,
+          outputs: {},
+          message: 'iso-setup-failed',
+          ...(isLockedUntilTheDriveEnds(err) ? { brokeOff: true as const } : {}),
+        }
       },
       spawn: async () => {
         // RFC-111 D15 (Codex impl-gate P2-1): freeze the runtime for the fanout shard
@@ -516,6 +531,13 @@ async function dispatchFanoutShardAttempt(args: DispatchShardArgs): Promise<Disp
           shardKey,
           outputs: {},
           message: 'merge interrupted',
+        }),
+        onHeldUp: (detail) => ({
+          kind: 'failed',
+          shardKey,
+          outputs: {},
+          message: heldUpMergeMessage(detail),
+          brokeOff: true,
         }),
         disposition: {
           // RFC-287 T14（用户拍板在本 RFC 内补掉的既存缺陷）：与 L1 同款，本线也

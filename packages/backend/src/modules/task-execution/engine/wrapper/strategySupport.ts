@@ -55,10 +55,10 @@ export function wrapperSettlement(
 }
 
 /**
- * An open wrapper could not bring back what it has. It is tried again when the task goes on; its folder is as it was. The
- * wrappers around it stay open as well: what they have done so far lies in their folders only.
+ * An open wrapper could not bring back what it has, or could not open its folder. It is tried again when the task goes on;
+ * its folder is as it was. The wrappers around it stay open as well: what they have done so far lies in their folders only.
  */
-function wrapperBrokeOff({
+export function wrapperBrokeOff({
   summary,
   message,
 }: Pick<NodeStepOutcome, 'summary' | 'message'>): WrapperSettlement {

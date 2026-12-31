@@ -499,6 +499,8 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
       // PostgreSQL target in one place (postgresql-restore-target-not-empty 409 2 → 1).
       // RFC-751: an open wrapper behind the node that gets a question stands aside, so the question is taken
       // (- task-question-open-wrapper-behind-target); 1134 → 1133.
+      // 2026-12-31: an operation that needs what another one broke off on is told so instead of waiting for the end of the drive
+      // (task-execution-recovery-required 409 15 → 16). No new code.
       expect(Object.keys(frozen.codes).length).toBe(1133)
       // RFC-737: the codes behind a name, `structural-diff-refs-failed` (500) among them, which RFC-735 took for gone when
       // its one written-out site left.

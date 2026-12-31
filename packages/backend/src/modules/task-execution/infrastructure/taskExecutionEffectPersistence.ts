@@ -41,7 +41,7 @@ import { taskReadColumns } from './taskRepositorySql'
 // SQLite 仍为 BEGIN IMMEDIATE。事务体只 await 数据库操作。
 
 import { cleanJsonText } from '@agent-workflow/shared'
-import { and, asc, desc, eq, inArray, max } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, max } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
 import { engineOf } from '@/platform/persistence/databaseTransaction'
@@ -65,6 +65,7 @@ import {
 import {
   closeOutcomeUnknownAndRelease,
   lockEffectFamiliesTx,
+  parseJsonRecord,
   readHostedExecutionOpen,
   readUnreapedProcessCode,
   readUnresolvedEffectIds,
@@ -632,7 +633,47 @@ export class DrizzleTaskExecutionEffectPersistence implements TaskExecutionEffec
         throw new TaskExecutionError('task-execution-stale-owner', 'effect preparation CAS lost')
       }
       return { effectId: effect.id, attemptId, attemptNo, resourceKeys: resources }
+    }).catch(async (error: unknown) => {
+      const mustWait =
+        error instanceof TaskExecutionError && error.code === 'task-execution-resource-conflict'
+      const brokeOff = mustWait ? await this.brokeOffOn(input.token.taskId, resources) : null
+      if (brokeOff === null) throw error
+      throw new TaskExecutionError(
+        'task-execution-recovery-required',
+        `what this needs is locked until the task has stopped, because an earlier operation broke off: ${brokeOff}`,
+      )
     })
+  }
+
+  /**
+   * An operation gives back what it holds when it has ended. One that has broken off does not: nobody knows what it has done,
+   * and it is only settled once the whole drive has stopped. Another operation of the drive that waited for it would keep the
+   * drive from ever stopping, so that one is told at once. The answer is the error that the first of them broke off with.
+   */
+  private async brokeOffOn(taskId: string, resources: readonly string[]): Promise<string | null> {
+    const {
+      taskExecutionEffects: effects,
+      taskExecutionEffectAttempts: attempts,
+      taskExecutionEffectFences: fences,
+    } = tablesOf(this.db)
+    const [holder] = await this.db
+      .select({ receiptJson: attempts.receiptJson })
+      .from(fences)
+      .innerJoin(attempts, eq(attempts.id, fences.effectAttemptId))
+      .innerJoin(effects, eq(effects.id, attempts.effectId))
+      .where(
+        and(
+          inArray(fences.fenceKey, [...resources]),
+          isNull(fences.releasedAt),
+          eq(attempts.state, 'recovery-required'),
+          eq(effects.taskId, taskId),
+        ),
+      )
+      .orderBy(asc(attempts.id))
+      .limit(1)
+    if (holder === undefined) return null
+    const reason = parseJsonRecord(holder.receiptJson)?.error
+    return typeof reason === 'string' ? reason : 'its outcome is unknown'
   }
 
   private async settleTx(

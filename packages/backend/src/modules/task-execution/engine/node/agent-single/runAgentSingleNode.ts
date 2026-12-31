@@ -16,7 +16,10 @@ import { borrowDuplicateExecutionRejection } from '../../../application/agentNod
 import { nodeRunMintIdentityForSlot } from '../../../application/nodeRunMintIdentity'
 import type { AgentNodeExecutionPorts } from '../../../application/ports/agentNodeExecution'
 import type { RunResult } from '../../../application/ports/taskAgentRun'
-import { describeEffectError } from '../../../domain/effectErrorDescription'
+import {
+  describeEffectError,
+  isLockedUntilTheDriveEnds,
+} from '../../../domain/effectErrorDescription'
 import {
   decideEnvelopeFollowup,
   decideRetryShape,
@@ -30,6 +33,7 @@ import { nodeRunAttemptIndex } from '../../../domain/nodeRunAttempt'
 import { reviewDigest, reviewRuntimeFacts } from '../../../domain/reviewExperiment'
 import { pickString } from '../../../domain/nodeFields'
 import { runAssembly } from '../../kernel/assembly'
+import { heldUpMerge } from '../../kernel/merge'
 
 // RFC-405 — the agent-single body, moved from composition/nodeMechanics.ts onto explicit ports.
 // The cross-attempt state (nodeRunId, envelopeNonce, follow-up decision, retry shape, mode-flip
@@ -1102,6 +1106,7 @@ export async function runAgentSingleNode(
             kind: 'failed',
             summary: ports.diagnostics.describeIsoFailure('isolated worktree setup failed', err),
             message: 'iso-setup-failed',
+            ...(isLockedUntilTheDriveEnds(err) ? { brokeOff: true as const } : {}),
           },
         }
       },
@@ -1188,6 +1193,7 @@ export async function runAgentSingleNode(
           kind: 'settled',
           out: { kind: 'canceled', summary: 'node canceled', message: 'merge interrupted' },
         }),
+        onHeldUp: (detail) => ({ kind: 'settled', out: heldUpMerge(detail) }),
         disposition: {
           // §6.3 — merge agent could not resolve → park human. Conflict is NEVER
           // silently lost; canonical stays clean for siblings; the resolve-iso(s)

@@ -27,6 +27,11 @@ export interface WorkgroupHostExecutionResult {
   readonly errorMessage?: string
   readonly processUnreaped?: true
   readonly failureCode?: FailureCode
+  /**
+   * With `failed`: the merge of this turn broke off, or an operation before it did, and the task's folder is locked until the
+   * drive has ended. No turn can begin or bring in its change before that.
+   */
+  readonly brokeOff?: true
 }
 
 export interface WorkgroupHostExecutionPort {

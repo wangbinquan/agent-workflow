@@ -2,6 +2,7 @@ import { WRAPPER_NODE_KINDS } from '@agent-workflow/shared'
 import type { WrapperNodeExecutionPort } from '../../application/ports/wrapperNodeExecution'
 import type { WrapperRunLedgerPort } from '../../application/ports/wrapperRunLedger'
 import type { WrapperStatusPublisherPort } from '../../application/ports/wrapperStatusPublisher'
+import { describeEffectError, isLockedUntilTheDriveEnds } from '../../domain/effectErrorDescription'
 import type { NodeStepOutcome } from '../../domain/nodeExecution'
 import { TaskScopeHandoffSignal } from '../../domain/taskEngine'
 import {
@@ -15,6 +16,7 @@ import {
   type WrapperStrategy,
   type WrapperStrategyMap,
 } from '../../domain/wrapperExecution'
+import { wrapperBrokeOff } from './strategySupport'
 
 function assertClosedRegistry(strategies: WrapperStrategyMap): void {
   const expected = [...WRAPPER_NODE_KINDS].sort()
@@ -79,7 +81,8 @@ export class WrapperRuntime implements WrapperNodeExecutionPort {
 
   /**
    * Writes down how a part of the wrapper's work ended. When it breaks off with an error, the run is left open: it has been
-   * at work, nobody else ends it, and the task can go on with it.
+   * at work, nobody else ends it, and the task can go on with it. The error ends the drive, unless it only says that the
+   * folder it opens is locked: then something else has broken off before, and that is what the task has to tell.
    */
   private async settled<K extends WrapperNodeKind>(
     request: WrapperExecutionRequest<K>,
@@ -94,6 +97,13 @@ export class WrapperRuntime implements WrapperNodeExecutionPort {
     try {
       return await settle(await work())
     } catch (error) {
+      if (isLockedUntilTheDriveEnds(error))
+        return settle(
+          wrapperBrokeOff({
+            summary: `${request.node.kind} ${request.node.id} could not open its folder: ${describeEffectError(error)}`,
+            message: 'iso-setup-failed',
+          }),
+        )
       if (!(error instanceof WrapperSupersededSignal))
         await settle({ rowStatus: 'interrupted', outcome: { kind: 'handoff' } }).catch(
           () => undefined,

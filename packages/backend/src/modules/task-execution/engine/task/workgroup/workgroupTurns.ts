@@ -2751,8 +2751,23 @@ export function createWorkgroupTurnsOperations(
     async drive(
       input: Parameters<WorkgroupTurnsOperations['drive']>[0],
     ): Promise<WorkgroupTurnsDriveOutcome> {
+      let fatalOutcome: WorkgroupTurnsDriveOutcome | null = null
+      // 任务目录锁到这一趟结束为止：再起哪一轮都没有用，手上的几轮收场之后这一趟就停。
+      const endsWith = (result: WorkgroupTurnHostResult): WorkgroupTurnHostResult => {
+        if (result.brokeOff === true)
+          fatalOutcome ??= {
+            kind: 'failed',
+            detail: {
+              summary: 'workgroup member turn failed',
+              message: result.errorMessage ?? '',
+            },
+          }
+        return result
+      }
       const host: TurnHost = {
         ...input.host,
+        runHost: async (request) => endsWith(await input.host.runHost(request)),
+        finishedTurn: async (nodeRunId) => endsWith(await input.host.finishedTurn(nodeRunId)),
         daemonStopping: () => isDaemonInterruptionAbortReason(input.signal?.reason),
       }
       // 先读它，再读快照：两次读之间人回答了问题，快照里就有那条续跑，卡片照常交给它。
@@ -2815,7 +2830,6 @@ export function createWorkgroupTurnsOperations(
       }
       const inflight = new Map<string, Promise<DriveStep>>()
       const mintedHere = new Set<string>()
-      let fatalOutcome: WorkgroupTurnsDriveOutcome | null = null
       const registerMint = (runId: string): void => {
         mintedHere.add(runId)
       }

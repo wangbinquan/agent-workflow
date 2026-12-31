@@ -15,6 +15,7 @@ import { createWrapperRunLedgerPorts } from '@/modules/task-execution/compositio
 import { completeFrameMerges } from '@/modules/task-execution/engine/kernel/mergeRecovery'
 import { createWrapperWorkspace } from '@/modules/task-execution/engine/wrapper/wrapperWorkspace'
 import { prepareConsumedInputs } from '@/modules/task-execution/application/consumedInputs'
+import { TaskExecutionError } from '@/modules/task-execution/application/taskExecutionError'
 import { openedRun } from './helpers/wrapperGeneration'
 import { repoRef, wsRef } from './helpers/workspaceRefs'
 
@@ -212,7 +213,10 @@ function handleFor(id: string, repos: IsoHandle['repos'] = []): IsoHandle {
 function recoveryPorts(
   rows: { pinned: unknown[]; interrupted: unknown[]; parked?: unknown[] },
   resolved: (handle: IsoHandle) => boolean = () => true,
+  /** The merge of this run breaks off, and the folder stays locked from then on. */
+  breaksOff?: string,
 ) {
+  let locked = false
   const calls: string[] = []
   const events: string[] = []
   const restored: Record<string, unknown>[] = []
@@ -235,6 +239,7 @@ function recoveryPorts(
       },
       mergeIsolatedWorkspace: async (handle: IsoHandle) => {
         calls.push('merge:' + handle.dbNodeRunId)
+        if (handle.dbNodeRunId === breaksOff) throw new Error('index.lock')
         return { clean: true, conflicts: [] }
       },
       repoRelForcedPaths: () => [],
@@ -242,7 +247,18 @@ function recoveryPorts(
     artifactPaths: { forcedPaths: async () => [] },
     mergeStates,
     nodeExecution: { patch: async () => undefined },
-    createLocalEffectAttemptObserver: () => undefined,
+    createLocalEffectAttemptObserver: () =>
+      breaksOff === undefined
+        ? undefined
+        : {
+            beforeAct: async () => {
+              if (locked) throw new TaskExecutionError('task-execution-recovery-required', 'locked')
+            },
+            succeed: async () => undefined,
+            fail: async () => {
+              locked = true
+            },
+          },
   }
   const ports = {
     taskId: 'task-1',
@@ -391,6 +407,55 @@ test('pinned rows replay before interrupted ones; each is restored by its physic
     forcedContainerPaths: [],
   })
   expect(restored[1]).toMatchObject({ key: 'key-interrupted', baseSnapshots: { '': 'base-i' } })
+})
+
+test('once one of them breaks off, the others are left as they are; what a person has resolved is still merged', async () => {
+  const interrupted = ['first', 'second'].map((id) => ({
+    id,
+    nodeId: id,
+    iteration: 0,
+    isoWorktreePath: `/iso/${id}`,
+    mergeState: 'isolating',
+    checkpoints: [{ mountPath: '', isolationBase: 'base' }],
+  }))
+  const parked = {
+    id: 'parked',
+    nodeId: 'parked',
+    iteration: 0,
+    isoWorktreePath: '/iso/parked',
+    mergeState: 'conflict-human',
+    checkpoints: [{ mountPath: '', isolationBase: 'base', nodeTree: 'tree' }],
+  }
+  const { ports, calls, events } = recoveryPorts(
+    { pinned: [], interrupted, parked: [parked] },
+    () => true,
+    'first',
+  )
+  expect(
+    await completeFrameMerges(ports, { containerRunId: null, iteration: 0 }, logger()),
+  ).toEqual({
+    landed: new Set(['parked']),
+    unmerged: new Map([
+      ['first', { reason: 'merge-back-failed: index.lock', brokeOff: true }],
+      ['second', { reason: 'merge-back-held-up: locked', brokeOff: true }],
+    ]),
+  })
+  expect(calls.slice(4)).toEqual([
+    'restore:first',
+    'snapshot:first',
+    'merge:first',
+    'restore:second',
+    'snapshot:second',
+    'restore:parked',
+    'complete:parked',
+    'discard:parked',
+  ])
+  // The second one keeps its folder and stays open, for the next time.
+  expect(events).toEqual([
+    'first:mark-pending-merge',
+    'second:mark-pending-merge',
+    'parked:complete-human-resolution',
+  ])
 })
 
 function workspacePorts(git: {

@@ -17,6 +17,8 @@ export interface FanoutShardAttemptResult {
     readonly failureCode: FailureCode | null
     readonly processUnreaped?: true
   }
+  /** As for a node (`NodeStepOutcome.brokeOff`): what it has done is kept, and it is taken up from there. */
+  readonly brokeOff?: true
 }
 
 export interface FanoutAggregatorAttemptResult {
@@ -25,6 +27,8 @@ export interface FanoutAggregatorAttemptResult {
   readonly message: string
   readonly outputs: Record<string, string>
   readonly aggRunId?: string
+  /** As for a part. */
+  readonly brokeOff?: true
 }
 
 export interface FanoutAttemptPort {

@@ -13,14 +13,17 @@ import type { FanoutShardSpec } from '../../../application/ports/fanoutAttempt'
 import type { NodeExecutionSnapshot } from '../../../application/ports/nodeExecutionPersistence'
 import type { ShardRequest } from '../../../application/ports/runSelection'
 import type { RunResult } from '../../../application/ports/taskAgentRun'
-import { describeEffectError } from '../../../domain/effectErrorDescription'
+import {
+  describeEffectError,
+  isLockedUntilTheDriveEnds,
+} from '../../../domain/effectErrorDescription'
 import type { NodeStepOutcome } from '../../../domain/nodeExecution'
 import { shouldRetryNodeFailure } from '../../../domain/envelopeRetryPolicy'
 import type { computeShardScope } from '../../../domain/fanoutScope'
 import { pickString } from '../../../domain/nodeFields'
 import { nodeRunAttemptIndex } from '../../../domain/nodeRunAttempt'
 import { runAssembly, type IsoLike } from '../../kernel/assembly'
-import { unresolvedMergeMessage } from '../../kernel/merge'
+import { heldUpMergeMessage, unresolvedMergeMessage } from '../../kernel/merge'
 
 // RFC-407 — the fan-out aggregator assembly line (RFC-287 L6), moved from composition/wrapperMechanics.ts onto
 // the agent executor's ports; only the receivers changed (state / opts → ports).
@@ -218,20 +221,30 @@ async function dispatchFanoutAggregatorAttempt(
   let freshestAgg = aggCandidates.find((row) => row.id === selectedAggregator.aggregator?.id)
   const forcedProcessRetry = args.processRetryIndex !== undefined
   // RFC-370 — same rule as the shards: an interrupted merge-back completes in
-  // the dispatching scope before the aggregation is replayed, a failed one re-runs.
+  // the dispatching scope before the aggregation is replayed, a failed one re-runs, and one of an ended fan-out too.
   if (
     !forcedProcessRetry &&
     !args.reuseDisabled &&
     freshestAgg?.status === 'done' &&
+    freshestAgg.parentNodeRunId === wrapperRunId &&
     selectedAggregator.aggregatorNewerThanInputs &&
     (freshestAgg.mergeState === 'pending-merge' || freshestAgg.mergeState === 'isolating')
   ) {
-    if ((await workspace.completeInterruptedMerge(freshestAgg, log)) === 'interrupted')
+    const completion = await workspace.completeInterruptedMerge(freshestAgg, log)
+    if (completion.kind === 'interrupted')
       return {
         kind: 'canceled',
         summary: 'aggregator canceled',
         message: 'merge interrupted',
         outputs: {},
+      }
+    if (completion.kind === 'held-up')
+      return {
+        kind: 'failed',
+        summary: 'aggregator merge held up',
+        message: completion.reason,
+        outputs: {},
+        brokeOff: true,
       }
     aggCandidates = await readAggCandidates()
     selectedAggregator = await selectAggregator()
@@ -369,11 +382,12 @@ async function dispatchFanoutAggregatorAttempt(
           if (!h.passthrough) await workspace.persistIsoBase(aggRunId, aggIso!)
         },
       },
-      onIsoSetupFailure: () => ({
+      onIsoSetupFailure: (err) => ({
         kind: 'failed',
         summary: 'aggregator iso setup failed',
         message: 'iso-setup-failed',
         outputs: {},
+        ...(isLockedUntilTheDriveEnds(err) ? { brokeOff: true as const } : {}),
       }),
       spawn: async () => {
         // RFC-111 D15 (Codex impl-gate P2-1): freeze the runtime for the aggregator.
@@ -500,6 +514,13 @@ async function dispatchFanoutAggregatorAttempt(
           summary: 'aggregator canceled',
           message: 'merge interrupted',
           outputs: {},
+        }),
+        onHeldUp: (detail) => ({
+          kind: 'failed',
+          summary: 'aggregator merge held up',
+          message: heldUpMergeMessage(detail),
+          outputs: {},
+          brokeOff: true,
         }),
         disposition: {
           // 与分片线同款、同理由（见那边的长注释）：keep:false 之后 iso 就没了，

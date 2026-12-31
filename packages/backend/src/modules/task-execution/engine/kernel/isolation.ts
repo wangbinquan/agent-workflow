@@ -18,7 +18,7 @@
 //   - the merge-throw disposition: mainline/shard/aggregator stamp
 //     `mark-merge-failed` in their catch, the workgroup hook deliberately
 //     leaves 'pending-merge' for entry replay — mergeBackAndSettle therefore
-//     throws RAW and each site keeps its own catch (markMergeFailed helper).
+//     throws and each site keeps its own catch (markMergeFailed helper).
 //
 // Conflict resolution and physical workspace operations are explicit inputs.
 import { isolationCreateRequest } from './isolationEffectRequest'

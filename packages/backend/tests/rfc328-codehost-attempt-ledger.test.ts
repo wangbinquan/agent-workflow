@@ -5,7 +5,7 @@ import { o2Ports } from './helpers/o2Closure'
 // attempt, existing transport retries remain live, and earlier ambiguity is
 // retained unless a later applied response resolves the logical operation.
 
-import { nodeRunFixture, taskFixture } from './helpers/model'
+import { nodeRunFixture, readNodeRunFixtures, taskFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -17,6 +17,11 @@ import { createCodeHostEffectAttemptObserver } from '@/modules/task-execution/ap
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { operationFamilyKey, requestHash } from '@/modules/task-execution/domain/executionEffect'
 import { canonicalJson, type LineageSlot } from '@/modules/task-execution/domain/executionIntent'
+import { runCodeHostCallNode } from '@/modules/task-execution/engine/node/code-host-call/runCodeHostCallNode'
+import { createCodeHostNodeExecutionPorts } from '@/modules/task-execution/composition/codeHostNodeExecution'
+import { Semaphore } from '@/platform/contracts/semaphore'
+import type { Logger } from '@/platform/logging/logger'
+import { codeHostNodeRequests } from '@/modules/integration/composition'
 import { executeCodeHostCall } from '@/modules/integration/infrastructure/codeHost/call'
 import { probeCodeHostMutation } from '@/modules/integration/infrastructure/codeHost/recoveryProbe'
 import {
@@ -90,17 +95,18 @@ async function fixture(
   })
   const claim = await module.claim({ db, intentId: intent.intentId })
   module.claimGate.leave(claim.permit)
+  const persistence = createTaskExecutionPersistence(db, {
+    terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+    humanGateOpen: composeHumanGateOpenParticipantFactory(),
+    historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+    collaborationReads: o2Ports(db).collaborationReads,
+    activeUsers: o2Ports(db).memberAdmission.activeUsers,
+    recoveryEvents: o2Ports(db).recoveryEvents,
+  })
   const context = createTaskExecutionContext({
     intentId: intent.intentId,
     token: claim.token,
-    persistence: createTaskExecutionPersistence(db, {
-      terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-      humanGateOpen: composeHumanGateOpenParticipantFactory(),
-      historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      collaborationReads: o2Ports(db).collaborationReads,
-      activeUsers: o2Ports(db).memberAdmission.activeUsers,
-      recoveryEvents: o2Ports(db).recoveryEvents,
-    }),
+    persistence,
   })
   const family = operationFamilyKey({
     executionLineageId: taskId,
@@ -119,14 +125,7 @@ async function fixture(
     resourceKeys: [`code-host:${provider}:${taskId}`],
   } as const
   const observer = createCodeHostEffectAttemptObserver({
-    persistence: createTaskExecutionPersistence(db, {
-      terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-      humanGateOpen: composeHumanGateOpenParticipantFactory(),
-      historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      collaborationReads: o2Ports(db).collaborationReads,
-      activeUsers: o2Ports(db).memberAdmission.activeUsers,
-      recoveryEvents: o2Ports(db).recoveryEvents,
-    }).effects,
+    persistence: persistence.effects,
     context,
     action,
     nodeRunId,
@@ -142,6 +141,7 @@ async function fixture(
     slotPath,
     identity,
     context,
+    persistence,
     provider,
     action,
   }
@@ -887,6 +887,81 @@ describeEachProvider('RFC-328 code-host per-send attempt ledger', (harness) => {
           .limit(1)
       )[0]?.generation,
     ).toBe(0)
+  })
+
+  // Until 2026-12-31 the second call waited for the first one until the drive ended, and the drive waited for the second.
+  test('beside a call whose outcome nobody knows, one about the same object fails at once and is not sent', async () => {
+    const h = await fixture(harness.db, 'task-two-calls', 'mr.approve')
+    const sent: string[] = []
+    const call = (id: string, mr: string) =>
+      ({
+        id,
+        kind: 'code-host-call',
+        provider: 'gitlab',
+        action: 'mr.approve',
+        params: { project: 'group/repo', mr },
+      }) as const
+    const nodes = [call('one', '17'), call('two', '17'), call('elsewhere', '18')]
+    const log: Logger = {
+      debug() {},
+      info() {},
+      warn() {},
+      error() {},
+      child: () => log,
+    }
+    const ports = createCodeHostNodeExecutionPorts({
+      taskId: h.taskId,
+      definition: { $schema_version: 4, inputs: [], nodes, edges: [] } as never,
+      containerOf: new Map(),
+      triggerContext: null,
+      codeHostSem: new Semaphore(3),
+      log,
+      task: { workflowVersion: 1, executionLineageId: h.taskId, repoUrl: null, repoCount: 1 },
+      opts: {
+        executionContext: h.context,
+        codeHostConnections: { resolve: async () => deps(h.observer, fetch).connection },
+        codeHostRequests: codeHostNodeRequests,
+        codeHostFetch: async (url) => {
+          sent.push(new URL(url).pathname)
+          if (url.includes('/17/')) throw new Error('the answer never came')
+          return response(201)
+        },
+        nodeStatus: { broadcastNodeStatus() {} } as never,
+        persistence: h.persistence,
+      },
+    })
+    const [one, two, elsewhere] = await Promise.all(
+      nodes.map((node) =>
+        runCodeHostCallNode(ports, {
+          node: node as never,
+          task: { taskId: h.taskId },
+          scope: { scopeId: null },
+          containerRunId: null,
+          iteration: 0,
+          execution: {},
+        }),
+      ),
+    )
+    expect(elsewhere).toMatchObject({ kind: 'ok' })
+    expect(sent.filter((path) => path.includes('/17/'))).toHaveLength(1)
+    // Either of the two may have been first.
+    const [first, second] = [one!, two!].sort((a, b) => (a.message < b.message ? -1 : 1))
+    expect(first).toEqual({
+      kind: 'failed',
+      summary: 'remote mutation outcome unknown',
+      message: 'task-execution-outcome-unknown',
+    })
+    const LOCKED = expect.stringMatching(/an earlier operation broke off: .*the answer never came/)
+    expect(second).toEqual({
+      kind: 'failed',
+      summary: LOCKED,
+      message: 'task-execution-recovery-required',
+      brokeOff: true,
+    })
+    const refused = (await readNodeRunFixtures(h.db, { taskId: h.taskId })).find(
+      (run) => run.failureCode === 'task-execution-recovery-required',
+    )
+    expect(refused).toMatchObject({ status: 'failed', errorMessage: LOCKED })
   })
 
   test('later definite failure cannot erase the first ambiguous send', async () => {

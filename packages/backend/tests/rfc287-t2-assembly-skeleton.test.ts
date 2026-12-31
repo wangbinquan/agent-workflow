@@ -18,6 +18,11 @@ import {
 } from '../src/modules/task-execution/engine/kernel/assembly'
 
 const silentLog = { warn: () => {}, info: () => {}, error: () => {}, debug: () => {} } as never
+/** 合并没有做成、也没有失败时，本线各自的结果。 */
+const ENDS = {
+  onInterrupted: () => 'interrupted',
+  onHeldUp: (detail: string) => `held up: ${detail}`,
+}
 
 /** 记录事件序的测试脚手架。 */
 function makeSpec(over: Partial<AssemblySpec<{ id: string }, string, string>> = {}) {
@@ -54,7 +59,7 @@ function makeSpec(over: Partial<AssemblySpec<{ id: string }, string, string>> = 
         // 这里补成功路径的 `merged`，只为让 HEAD 自洽——夹具意图与归属不变。
         return { kind: 'merged' as const }
       },
-      onInterrupted: () => 'interrupted',
+      ...ENDS,
     },
     onIsoSetupFailure: () => 'iso-setup-failed',
     markMergeFailed: async () => {
@@ -117,7 +122,7 @@ describe('RFC-287 T2 — 装配骨架', () => {
         run: async () => {
           throw new Error('merge boom')
         },
-        onInterrupted: () => 'interrupted',
+        ...ENDS,
       },
     })
     expect(await runAssembly({ id: 't' }, spec)).toBe('settled')
@@ -131,7 +136,7 @@ describe('RFC-287 T2 — 装配骨架', () => {
         run: async () => {
           throw new Error('boom')
         },
-        onInterrupted: () => 'interrupted',
+        ...ENDS,
         disposition: { onThrow: () => ({ keep: true, then: 'rethrow' }) },
       },
     })
@@ -143,7 +148,7 @@ describe('RFC-287 T2 — 装配骨架', () => {
   test('conflict-human 默认：keep + settle；覆写可改为 abandon 形态', async () => {
     const base = {
       run: async () => ({ kind: 'conflict-human' as const, detail: 'x' }),
-      onInterrupted: () => 'interrupted',
+      ...ENDS,
     }
     const d = makeSpec({ mergeBack: base })
     expect(await runAssembly({ id: 't' }, d.spec)).toBe('settled')
@@ -163,7 +168,7 @@ describe('RFC-287 T2 — 装配骨架', () => {
     const { spec, events } = makeSpec({
       mergeBack: {
         run: async () => ({ kind: 'interrupted' as const }),
-        onInterrupted: () => 'interrupted',
+        ...ENDS,
         disposition: {
           onConflictHuman: () => ({ keep: false, produce: async () => 'conflict' }),
           onThrow: () => ({ keep: false, then: 'rethrow' }),
@@ -171,6 +176,23 @@ describe('RFC-287 T2 — 装配骨架', () => {
       },
     })
     expect(await runAssembly({ id: 't' }, spec)).toBe('interrupted')
+    expect(events).not.toContain('discard')
+    expect(events).not.toContain('markMergeFailed')
+    expect(events).not.toContain('settle')
+  })
+
+  test('目录锁到这一趟结束（先前一次合并中断了）：保留 iso，直接用本线的结果，不标合并失败、不 settle', async () => {
+    const { spec, events } = makeSpec({
+      mergeBack: {
+        run: async () => ({ kind: 'held-up' as const, detail: 'locked' }),
+        ...ENDS,
+        disposition: {
+          onConflictHuman: () => ({ keep: false, produce: async () => 'conflict' }),
+          onThrow: () => ({ keep: false, then: 'rethrow' }),
+        },
+      },
+    })
+    expect(await runAssembly({ id: 't' }, spec)).toBe('held up: locked')
     expect(events).not.toContain('discard')
     expect(events).not.toContain('markMergeFailed')
     expect(events).not.toContain('settle')
@@ -238,7 +260,7 @@ describe('RFC-287 T2 — 装配骨架', () => {
       keepFromOutcome: () => true,
       mergeBack: {
         run: async () => ({ kind: 'conflict-human' as const, detail: 'x' }),
-        onInterrupted: () => 'interrupted',
+        ...ENDS,
         disposition: { onConflictHuman: () => ({ keep: false, produce: async () => 'abandoned' }) },
       },
     })

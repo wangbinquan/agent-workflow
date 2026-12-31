@@ -18,7 +18,7 @@
 //   - the merge-throw disposition: mainline/shard/aggregator stamp
 //     `mark-merge-failed` in their catch, the workgroup hook deliberately
 //     leaves 'pending-merge' for entry replay — mergeBackAndSettle therefore
-//     throws RAW and each site keeps its own catch (markMergeFailed helper).
+//     throws and each site keeps its own catch (markMergeFailed helper).
 //
 // Conflict resolution and physical workspace operations are explicit inputs.
 import { isolationMergeRequest } from './isolationEffectRequest'
@@ -31,6 +31,8 @@ import type {
   Logger,
 } from '../../application/ports/executionKernel'
 import type { MergeConflictResolution } from '../../application/ports/mergeConflictResolution'
+import { describeEffectError, isLockedUntilTheDriveEnds } from '../../domain/effectErrorDescription'
+import type { NodeStepOutcome } from '../../domain/nodeExecution'
 import { sha256Hex } from '@/platform/contracts/hash'
 
 function contextInput(binding: IsolatedAgentRunBinding) {
@@ -44,12 +46,13 @@ function contextInput(binding: IsolatedAgentRunBinding) {
  * persist the node trees, then — under ONE brief writeSem window — 3-way
  * merge-back into canonical and (on conflict) run the injected resolver; settle
  * the row's merge_state to 'merged' or 'conflict-human', or leave it 'pending-merge' when the daemon stopped the
- * resolver.
+ * resolver, or when the folder stays locked for the rest of the drive.
  *
  * - `nodeTrees` given (crash REPLAY: the iso worktree may be gone) ⇒ the
  *   snapshot+persist phase is skipped and the persisted trees drive the merge.
- * - Git-level failures THROW RAW — the merge-throw disposition is per-site
+ * - Git-level failures THROW — the merge-throw disposition is per-site
  *   (markMergeFailed vs the workgroup hook's leave-for-replay, see header).
+ *   What breaks off the merge itself comes as `MergeBrokeOff`, all before it raw.
  * - Holding writeSem across the (rare) conflict resolution is the §6.2/D5
  *   tradeoff — the resolver's runNode bypasses the node pool (§7 no-cycle);
  *   moving the agent out of the lock is the separately-RFC'd T5b.
@@ -166,10 +169,35 @@ export async function mergeBackAndSettle(args: {
       await effect?.succeed({ outcome: 'conflict-human', via, repoCount: handle.repos.length })
       return { kind: 'conflict-human', detail: merge.detail }
     } catch (error) {
-      if (prepared) await effect?.fail(error, { via, repoCount: handle.repos.length })
+      if (prepared) {
+        await effect?.fail(error, { via, repoCount: handle.repos.length })
+        throw new MergeBrokeOff(error)
+      }
+      if (isLockedUntilTheDriveEnds(error))
+        return { kind: 'held-up', detail: describeEffectError(error) }
       throw error
     }
   })
+}
+
+/**
+ * A merge that had begun has broken off. What it has done is not known, so the folder it was made in is locked until the
+ * drive has ended: nothing can be merged there before that, this change as little as any other.
+ */
+export class MergeBrokeOff extends Error {
+  constructor(cause: unknown) {
+    super(describeEffectError(cause), { cause })
+    this.name = 'MergeBrokeOff'
+  }
+}
+
+/** What a run fails with whose merge could not begin: its work is done and kept. */
+export const heldUpMergeMessage = (detail = ''): string => `merge-back-held-up: ${detail}`
+
+/** The step of a node whose merge could not begin. */
+export function heldUpMerge(detail = ''): NodeStepOutcome {
+  const message = heldUpMergeMessage(detail)
+  return { kind: 'failed', summary: message, message, brokeOff: true }
 }
 
 /** What a run whose conflict nobody is asked to resolve fails with (group turns, fan-out children). */

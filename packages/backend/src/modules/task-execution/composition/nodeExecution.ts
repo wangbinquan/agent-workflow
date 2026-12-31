@@ -18,6 +18,7 @@ import type { TaskMechanicsState } from './taskMechanicsState'
 import { countCanonicalFilesChanged } from '../infrastructure/local/canonicalDelta'
 import type { Logger } from '@/platform/logging/logger'
 import type { WrapperRuntimeFactory } from './taskExecutionComponents'
+import type { MergeRecoveryReport } from '../application/ports/isolationMechanics'
 import type { WorkgroupTurnHostOperations } from '../application/ports/workgroupTurnsOperations'
 import type { WorkgroupHostExecutionRequest } from '../application/ports/workgroupHostExecution'
 import { publishNodeStatus, type NodeStatus } from '../infrastructure/nodeStatusEvents'
@@ -147,8 +148,8 @@ function workgroupEngineSupport(
 export function buildNodeExecutionWorkgroupHooks(
   state: TaskMechanicsState,
   wrapperRuntimeFactory: WrapperRuntimeFactory,
-  /** Runs whose change the recovery before this drive could not merge, with the reason. */
-  unmerged: ReadonlyMap<string, string>,
+  /** Runs whose change the recovery before this drive could not merge. */
+  unmerged: MergeRecoveryReport['unmerged'],
 ): WorkgroupTurnHostOperations {
   return {
     ...workgroupEngineSupport(state),

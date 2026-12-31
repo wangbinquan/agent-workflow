@@ -1,4 +1,8 @@
 import type { CodeHostNodeExecutionPorts } from '../../../application/ports/codeHostNodeExecution'
+import {
+  describeEffectError,
+  isLockedUntilTheDriveEnds,
+} from '../../../domain/effectErrorDescription'
 import type { NodeStepRequest, NodeStepOutcome } from '../../../domain/nodeExecution'
 import { isCodeHostAction, type CodeHostCustomRequest } from '@agent-workflow/shared'
 import { pickString } from '../../../domain/nodeFields'
@@ -265,6 +269,13 @@ export async function runCodeHostCallNode(
       if (resolution !== 'retry-authorized') break
       recoveryCycle += 1
     }
+  } catch (error) {
+    if (!isLockedUntilTheDriveEnds(error)) throw error
+    // Nobody knows what an earlier call to the same object has done, so this one is left to the next drive.
+    const failureCode = 'task-execution-recovery-required'
+    const summary = describeEffectError(error)
+    await settle('failed', failureCode, { errorMessage: summary, failureCode })
+    return { kind: 'failed', summary, message: failureCode, brokeOff: true }
   } finally {
     release()
   }

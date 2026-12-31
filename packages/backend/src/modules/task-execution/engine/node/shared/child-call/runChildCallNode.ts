@@ -14,13 +14,17 @@ import {
 import { readsAreCurrent } from '../../../../domain/consumedInputs'
 import type { NodeStepOutcome, NodeStepRequest } from '../../../../domain/nodeExecution'
 import { pickString } from '../../../../domain/nodeFields'
-import { describeEffectError } from '../../../../domain/effectErrorDescription'
+import {
+  describeEffectError,
+  isLockedUntilTheDriveEnds,
+} from '../../../../domain/effectErrorDescription'
 import {
   decodeCallHumanWait,
   encodeCallHumanWait,
   type CallHumanWait,
 } from '../../../../domain/resourceLimitUsage'
 import { taskCheckpointRefs } from '../../../../domain/taskCheckpoint'
+import { heldUpMerge } from '../../../kernel/merge'
 import {
   awaitShutdownAbort,
   CALL_CHILD_OBSERVE_MS,
@@ -229,6 +233,7 @@ export async function runChildCallNode(
         kind: 'failed',
         summary: 'isolated worktree setup failed',
         message: 'iso-setup-failed',
+        ...(isLockedUntilTheDriveEnds(err) ? { brokeOff: true as const } : {}),
       }
     }
     if (!liveIso.passthrough) await ports.workspace.persistIsoBase(nodeRunId, liveIso)
@@ -647,6 +652,7 @@ export async function runChildCallNode(
         // The child is done and its files are pinned; the next start merges them.
         if (merge.kind === 'interrupted')
           return { kind: 'canceled', summary: 'daemon shutdown', message: 'merge interrupted' }
+        if (merge.kind === 'held-up') return heldUpMerge(merge.detail)
         if (merge.kind === 'conflict-human') {
           log.warn('call merge-back conflict unresolved → awaiting_human', {
             nodeId: node.id,

@@ -100,7 +100,7 @@ export async function runScope(
   const parkedDetail = new Map<string, { summary: string; message: string }>()
   let handoffObserved = false
   let firstFailureDetail: { summary: string; message: string; nodeId?: string } | undefined
-  // The first wrapper that could not bring back what it has. It is still open, and so is the scope unless a node failed.
+  // The first node that has not failed itself (`NodeStepOutcome.brokeOff`). The scope is still open, unless one has.
   let brokeOffDetail: { summary: string; message: string; nodeId?: string } | undefined
 
   // RFC-098 B1: in-flight auto commit&push promises are keyed

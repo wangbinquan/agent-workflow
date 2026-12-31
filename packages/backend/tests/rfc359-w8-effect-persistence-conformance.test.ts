@@ -488,6 +488,62 @@ describeEachProvider('RFC-359 W8 —— effect 账本端口双引擎对拍', (ha
     expect(await fixture.effects.unreapedProcessCode(fixture.taskId)).toBeNull()
   })
 
+  // Until 2026-12-31 the caller was told to wait here as well: it waited for the drive to end, and so the drive never ended.
+  test('prepareAndAcquire：同一任务里那次操作断掉以后，别的操作马上被告知原因；还在做的、别的任务的，照旧要它等', async () => {
+    const fixture = await seed(harness.db)
+    const prepared = await fixture.effects.prepareAndAcquire(preparation(fixture))
+    const operation = (name: string, ...resourceKeys: string[]) =>
+      preparation(fixture, {
+        operationKey: `${fixture.taskId}:root:repository:${name}`,
+        operationFamilyKey: operationFamilyKey({
+          executionLineageId: fixture.taskId,
+          slotPath: rootPath(fixture.taskId),
+          effectKind: 'repository',
+          stableActionOrdinal: name,
+        }),
+        resourceKeys,
+      })
+    const another = operation('another', 'w8:nobody holds this', `w8:${fixture.taskId}`)
+    const refused = async () =>
+      await errorOf(() => fixture.effects.prepareAndAcquire(another)).then((error) => ({
+        code: codeOf(error),
+        message: error.message,
+      }))
+    expect(await refused()).toMatchObject({ code: 'task-execution-resource-conflict' })
+
+    await fixture.effects.settle({
+      token: fixture.token,
+      effectId: prepared.effectId,
+      attemptId: prepared.attemptId,
+      state: 'recovery-required',
+      applicationEvidence: 'ambiguous',
+      retryAuthority: 'none',
+      failureCode: 'w8-threw',
+      receiptJson: JSON.stringify({ v: 1, error: 'boom' }),
+    })
+    expect(await refused()).toEqual({
+      code: 'task-execution-recovery-required',
+      message:
+        'what this needs is locked until the task has stopped, because an earlier operation broke off: boom',
+    })
+    // Nothing of a refused operation stays behind, and what it does not need is still free.
+    const free = await fixture.effects.prepareAndAcquire({ ...another, resourceKeys: ['w8:free'] })
+    expect(free.attemptNo).toBe(1)
+    // That one is at work: who needs the same waits for it, although something else of the task has broken off.
+    const waits = await errorOf(() =>
+      fixture.effects.prepareAndAcquire(operation('third', 'w8:free')),
+    )
+    expect(codeOf(waits)).toBe('task-execution-resource-conflict')
+
+    const other = await seed(harness.db)
+    const conflict = await errorOf(() =>
+      other.effects.prepareAndAcquire(
+        preparation(other, { resourceKeys: [`w8:${fixture.taskId}`] }),
+      ),
+    )
+    expect(codeOf(conflict)).toBe('task-execution-resource-conflict')
+  })
+
   test('settle：陈旧 token 被 owner 围栏拒绝', async () => {
     const fixture = await seed(harness.db)
     const prepared = await fixture.effects.prepareAndAcquire(preparation(fixture))

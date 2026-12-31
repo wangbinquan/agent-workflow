@@ -29,13 +29,29 @@ export interface HumanConflictOutcome {
   readonly unresolvedRepos: string[]
 }
 
+/** Why the change of a run did not reach the task. */
+export interface UnmergedRun {
+  /** What a person is told. */
+  readonly reason: string
+  /** Its merge broke off, or another one before it did: nothing can be merged any more in this drive. */
+  readonly brokeOff: boolean
+}
+
 /** What the recovery finished. The body that runs after it has no other way to know. */
 export interface MergeRecoveryReport {
   /** Runs whose change has only now reached the task. */
   readonly landed: ReadonlySet<string>
-  /** Runs whose change did not reach the task, each with the reason a person is told. */
-  readonly unmerged: ReadonlyMap<string, string>
+  /** Runs whose change did not reach the task. */
+  readonly unmerged: ReadonlyMap<string, UnmergedRun>
 }
+
+/**
+ * How the open merge of a fan-out's child ended. `interrupted`: it was interrupted once more. `held-up`: it could not begin
+ * (`MergeSettleOutcome`). In both cases there is nothing to reuse yet, and nothing to run again.
+ */
+export type InterruptedMergeCompletion =
+  | Readonly<{ kind: 'settled' | 'interrupted' }>
+  | Readonly<{ kind: 'held-up'; reason: string }>
 
 export interface IsolationMechanicsPorts {
   readonly taskId: string

@@ -24,7 +24,7 @@ export interface TaskScopeOutcome {
   readonly kind: 'ok' | 'handoff' | 'failed' | 'canceled' | 'awaiting_review' | 'awaiting_human'
   readonly detail?: TaskFailureDetail
   readonly processUnreaped?: true
-  /** With `failed`: nothing has failed but a wrapper that could not bring back what it has, and that is still open. */
+  /** With `failed`: no node has failed itself (`NodeStepOutcome.brokeOff`). */
   readonly brokeOff?: true
 }
 

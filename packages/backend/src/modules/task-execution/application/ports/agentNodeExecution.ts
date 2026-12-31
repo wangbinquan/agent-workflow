@@ -24,6 +24,7 @@ import type { TaskClarifyDirectiveReads } from './taskClarifyDirectivePersistenc
 import type { AgentRunSettledObserver } from './agentRunSettledObserver'
 import type { AgentClarifyGateReceipt, AgentClarifyGateRequest } from './collaborationNodeGate'
 import type { Logger, MergeSettleOutcome } from './executionKernel'
+import type { InterruptedMergeCompletion } from './isolationMechanics'
 import type { MergeConflictResolution, MergeConflictResolver } from './mergeConflictResolution'
 import type { NodeExecutionPersistence, NodeExecutionSnapshot } from './nodeExecutionPersistence'
 import type { ExecutionDiagnostics, NodeStatusEvents } from './nodeExecutionSupport'
@@ -238,14 +239,11 @@ export interface AgentWorkspacePort {
   discardNodeIso(handle: IsoHandle, log?: Logger): Promise<void>
   /** RFC-193 K1: this run's own port files, relative to the port fallback mount. */
   portFileContainerPaths(portFilePaths: readonly string[]): string[]
-  /**
-   * RFC-370 / RFC-407: finish a fan-out row's interrupted merge-back before it can be reused. `interrupted`: it was
-   * interrupted once more, so there is nothing to reuse and nothing to run again.
-   */
+  /** RFC-370 / RFC-407: finish a fan-out row's interrupted merge-back before it can be reused. */
   completeInterruptedMerge(
     run: NodeExecutionSnapshot,
     log: Logger,
-  ): Promise<'settled' | 'interrupted'>
+  ): Promise<InterruptedMergeCompletion>
   /** RFC-407: whether this iso adopted a still-running execution (its delta must not be undone). */
   adoptedExecution(handle: IsoHandle): boolean
   /** RFC-130 D9 / RFC-407: undo a shard's previously merged delta inside its fresh iso. */

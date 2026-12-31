@@ -26,7 +26,8 @@ import type {
   WrapperSettlement,
   WrapperStrategy,
 } from '../../domain/wrapperExecution'
-import { STEPS_ASIDE, wrapperSettlement } from './strategySupport'
+import type { NodeStepOutcome } from '../../domain/nodeExecution'
+import { STEPS_ASIDE, wrapperBrokeOff, wrapperSettlement } from './strategySupport'
 
 interface PreparedFanoutWrapper {
   /** RFC-354: the sharded PARAMETER (`shardSourcePort`) and its source port's kind. */
@@ -38,6 +39,20 @@ interface PreparedFanoutWrapper {
     string,
     { readonly summary: string; readonly message: string }
   >
+}
+
+/**
+ * How a fan-out ends some of whose parts have failed. When all of these have only broken off, it stays open, and goes on
+ * later with what its parts have done.
+ */
+function partsFailed(
+  failed: readonly { readonly brokeOff?: true }[],
+  outcome: Pick<NodeStepOutcome, 'summary' | 'message'>,
+  errorMessage: string,
+): WrapperSettlement {
+  return failed.every((part) => part.brokeOff === true)
+    ? { ...wrapperBrokeOff(outcome), errorMessage }
+    : wrapperSettlement('failed', { kind: 'failed', ...outcome }, errorMessage)
 }
 
 /** Owns fanout hydration, scope, shard identity, attempt orchestration and projection. */
@@ -354,10 +369,9 @@ export class FanoutStrategy implements WrapperStrategy<'wrapper-fanout'> {
         const failed = results.filter((result) => result.kind === 'failed')
         if (failed.length > 0) {
           const message = failed.map((result) => `${result.shardKey}:${result.message}`).join(' | ')
-          return wrapperSettlement(
-            'failed',
+          return partsFailed(
+            failed,
             {
-              kind: 'failed',
               summary: `wrapper-fanout ${node.id} inner '${innerId}' ${failed.length}/${shards.length} shards failed`,
               message,
             },
@@ -386,10 +400,9 @@ export class FanoutStrategy implements WrapperStrategy<'wrapper-fanout'> {
           })
         }
         if (result.kind === 'failed') {
-          return wrapperSettlement(
-            'failed',
+          return partsFailed(
+            [result],
             {
-              kind: 'failed',
               summary: `wrapper-fanout ${node.id} inner shared '${innerId}' failed`,
               message: result.message,
             },
@@ -454,7 +467,7 @@ export class FanoutStrategy implements WrapperStrategy<'wrapper-fanout'> {
         })
       }
       if (result.kind === 'failed') {
-        return wrapperSettlement('failed', result, `aggregator-failed:${result.message}`)
+        return partsFailed([result], result, `aggregator-failed:${result.message}`)
       }
       const renames = aggregator.agent.outputWrapperPortNames ?? {}
       for (const port of aggregator.agent.outputs) {

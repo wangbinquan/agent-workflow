@@ -61,9 +61,12 @@ export interface MergeSettleOutcome {
   /**
    * `interrupted`: the daemon stopped while a merge agent was at work. The row stays `pending-merge`, as after a crash,
    * and the next start merges again from the pinned trees.
+   *
+   * `held-up`: nothing was merged. An earlier operation of the drive broke off, and the folder is locked until the drive
+   * has ended. The row stays `pending-merge` as well, and the next drive merges it.
    */
-  readonly kind: 'merged' | 'conflict-human' | 'interrupted'
-  /** Unresolved-conflict summary (conflict-human only). */
+  readonly kind: 'merged' | 'conflict-human' | 'interrupted' | 'held-up'
+  /** What is in conflict (conflict-human), or why it could not begin (held-up). */
   readonly detail?: string
 }
 export interface IsolatedAgentRunBinding {

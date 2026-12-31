@@ -43,6 +43,10 @@ export interface NodeStepOutcome {
   readonly summary: string
   readonly message: string
   readonly processUnreaped?: true
-  /** With `failed`: an open wrapper could not bring back what it has. It is still open, and so is each one around it. */
+  /**
+   * With `failed`: the node itself has not failed. An open wrapper could not bring back what it has, or something else broke
+   * off before, and the folder is locked until the drive has ended. What the node has done is kept, and it is taken up from
+   * there; each wrapper around it is still open.
+   */
   readonly brokeOff?: true
 }

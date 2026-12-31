@@ -69,8 +69,10 @@ export const TURNS_LIMIT = 180_000
 const SETUP_LIMIT = 60_000
 
 export type Step = ({ output: Record<string, string> } | { clarify: unknown } | { crash: true }) & {
-  /** The turn waits for this file: until `duringTurn` has acted, or until somebody kills it. */
-  waitFile?: typeof ACTED | typeof NEVER
+  /** The turn waits for this file: until `duringTurn` has acted, or before that `letGo`, or until somebody kills it. */
+  waitFile?: typeof ACTED | typeof SOONER | typeof NEVER
+  /** The step is for the turns that are told this, which count their steps on their own. */
+  whenPromptHas?: string
   /** What it changes in the folder it works in, before it says anything. */
   writeFiles?: Readonly<Record<string, string>>
   removeFiles?: readonly string[]
@@ -78,8 +80,9 @@ export type Step = ({ output: Record<string, string> } | { clarify: unknown } | 
   sessionId?: string
 }
 
-/** The file whose appearance ends the wait of a step, and one that nobody writes. */
+/** The files whose appearance ends the wait of a step, and one that nobody writes. */
 export const ACTED = 'acted'
+export const SOONER = 'sooner'
 export const NEVER = 'never'
 
 export const ask = (...titles: readonly string[]): Step => ({
@@ -542,6 +545,8 @@ export function taskTurns(provider: ProviderHarness) {
         await driven
         return result
       },
+      /** For a case that has one turn at work end before the others, which wait until it has acted. */
+      letGo: () => writeFileSync(join(paths.state, SOONER), ''),
       /** What the node's agent was told, run by run. A long prompt is kept in a file. */
       prompts: async (nodeId: string) =>
         (await readNodeRunFixtures(db, { $and: [{ taskId }, { nodeId }] }))
