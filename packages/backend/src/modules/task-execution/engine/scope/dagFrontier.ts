@@ -10,15 +10,16 @@ import {
   type NodeRunRow,
 } from '../../application/runProvenance'
 import { createRunHistorySnapshot } from '../../application/runHistory'
-import { decodeConsumedEdges } from '../../domain/consumedInputs'
+import { decodeConsumedEdges, parseConsumedJson } from '../../domain/consumedInputs'
 import type { Frame } from '../../application/ports/runSelection'
 import { runsByPlace, type RunsByPlace } from '../../domain/runsByPlace'
 import { holdsWork, wrappersInTheWay } from '../../domain/steppingAside'
-import { unfinishedBodyRun } from '../../domain/wrapperBody'
+import { keptRuns, unfinishedBodyRun } from '../../domain/wrapperBody'
 import { wrapperInnerDescendants } from '../../domain/wrapperGraph'
 import {
   isDispatchable,
   isReviewSupersededRow,
+  waitForFollowers,
   waitsForNoAnswer,
   WRAPPER_KINDS,
   wrapperRevivalEvidence,
@@ -27,7 +28,10 @@ import {
 export interface Frontier {
   /** done∧fresh ∪ exhausted(loop-max terminal, HIGH-2) ∪ settles-without-row leaves. */
   completed: Set<string>
-  /** transitive upstreams completed ∧ isDispatchable ∧ ∉ inFlight ∧ ∉ dispatchedThisInvocation. */
+  /**
+   * transitive upstreams completed ∧ isDispatchable ∧ ∉ inFlight ∧ ∉ dispatchedThisInvocation. Without those that wait all
+   * the same: for a wrapper (`stepsAside`), or for a node that is about to run again (`waitForFollowers`).
+   */
   ready: string[]
   /**
    * Open wrappers (node id → its run) that bring back what they have before a node in front of them runs, which would be in
@@ -598,18 +602,38 @@ export async function deriveFrontier(
   // What an open wrapper has changed is not there yet for a node in front of it, and that node needs the complete code.
   const inTheWay = wrappersInTheWay(latestPerNode, definition, inFlight)
   const stepsAside = new Map<string, string>()
-  const starts = ready.filter((nodeId) => {
+  /** Those that run in this drive, as soon as a wrapper is out of their way. */
+  const behindAWrapper = new Set<string>()
+  const canStart = ready.filter((nodeId) => {
     const waitsFor = inTheWay.filter(
       ({ nodeId: wrapperId, before }) =>
         before.has(nodeId) || (wrapperId === nodeId && inTheirOwnWay.has(nodeId)),
     )
     if (waitsFor.length === 0) return true
-    pendingAnchors.delete(nodeId)
     for (const wrapper of waitsFor)
       if (wrapper.because === 'holds-work' && !stayedInTheWay.has(wrapper.nodeId))
         stepsAside.set(wrapper.nodeId, wrapper.run.id)
+    if (waitsFor.every(({ because, nodeId: id }) => because === 'at-work' || stepsAside.has(id)))
+      behindAWrapper.add(nodeId)
     return false
   })
+  const waiting = waitForFollowers(canStart, {
+    atWork: new Set([...inFlight, ...behindAWrapper]),
+    completed,
+    upstreamsOf,
+    wrappers: new Set(scopeNodes.flatMap(({ id, kind }) => (WRAPPER_KINDS.has(kind) ? [id] : []))),
+    readBy: (nodeId) => {
+      const last = latestPerNode.get(nodeId)
+      if (last === undefined) return []
+      // Its newest run may not name any more what those have read. Nobody starts a finished wrapper for that, though.
+      const kept = canStart.includes(nodeId) ? keptRuns(last, runs, definition) : []
+      return [last, ...kept].flatMap((run) =>
+        Object.keys(parseConsumedJson(run.consumedUpstreamRunsJson)),
+      )
+    },
+  })
+  const starts = canStart.filter((nodeId) => !waiting.has(nodeId))
+  for (const nodeId of ready) if (!starts.includes(nodeId)) pendingAnchors.delete(nodeId)
   return {
     completed,
     ready: starts,

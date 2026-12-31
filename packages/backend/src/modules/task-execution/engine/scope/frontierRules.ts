@@ -354,6 +354,80 @@ export async function isDispatchable(
   }
 }
 
+/**
+ * The ready nodes that wait all the same: a node before them is complete, but will run again. It has read one that is at
+ * work or starts now, or somebody who follows such a one. A sync has cut an edge in between. The node does not wait for
+ * that one any more, but what its last run has read still counts, so it follows (RFC-109 D2). Whoever is behind it would
+ * start with a result that does not stay, and would have to start again in the same drive. A node starts once in a drive:
+ * the task failed.
+ *
+ * A wrapper among them waits as well for what it has read itself, or a run that it keeps: it goes on with those. Any other
+ * node runs anew, and reads what is before it now.
+ *
+ * When nothing is at work and all of the ready ones would wait for each other, none does, as before: several edges have been
+ * turned round, and no order is right.
+ */
+export function waitForFollowers(
+  ready: readonly string[],
+  scope: {
+    /** The nodes that are at work, and those that run in this drive without being among the ready ones. */
+    readonly atWork: ReadonlySet<string>
+    readonly completed: ReadonlySet<string>
+    readonly upstreamsOf: ReadonlyMap<string, readonly string[]>
+    readonly wrappers: ReadonlySet<string>
+    /** The nodes that the last run of a node has read; of a wrapper that is ready, also those that the runs in it have. */
+    readonly readBy: (nodeId: string) => readonly string[]
+  },
+): ReadonlySet<string> {
+  const { atWork, completed, upstreamsOf, wrappers, readBy } = scope
+  const nodesBefore = (nodeId: string): ReadonlySet<string> => {
+    const before = new Set<string>()
+    const open = [nodeId]
+    for (let next = open.pop(); next !== undefined; next = open.pop())
+      for (const upstream of upstreamsOf.get(next) ?? [])
+        if (!before.has(upstream)) {
+          before.add(upstream)
+          open.push(upstream)
+        }
+    return before
+  }
+  // Nearly always there is nothing to do: as long as no edge is cut, a node has read only what is before it, and nobody
+  // behind it is ready until all of that is complete.
+  const isCutOff = (nodeId: string): boolean =>
+    readBy(nodeId).some(
+      (other) =>
+        upstreamsOf.has(other) &&
+        upstreamsOf.get(nodeId)?.includes(other) !== true &&
+        !nodesBefore(nodeId).has(other),
+    )
+  const goOn = ready.filter((nodeId) => wrappers.has(nodeId))
+  if (ready.length === 0 || ![...completed, ...goOn].some(isCutOff)) return new Set()
+
+  /** Those that a node runs after: it has read them, or they are before it, however far, and it is not complete yet. */
+  const runsAfter = [...upstreamsOf.keys()].map((nodeId) => ({
+    nodeId,
+    others: [...readBy(nodeId), ...(completed.has(nodeId) ? [] : nodesBefore(nodeId))],
+  }))
+  /** What runs while this node waits: all that is at work or starts, and then who runs after one of those. */
+  const runsBeside = (waits: string): ReadonlySet<string> => {
+    const running = new Set([...atWork, ...ready].filter((nodeId) => nodeId !== waits))
+    for (let known = -1; known !== running.size; ) {
+      known = running.size
+      for (const { nodeId, others } of runsAfter)
+        if (nodeId !== waits && others.some((other) => running.has(other))) running.add(nodeId)
+    }
+    return running
+  }
+  const waiting = ready.filter((nodeId) => {
+    const running = runsBeside(nodeId)
+    const waitsFor = [...nodesBefore(nodeId), ...(wrappers.has(nodeId) ? readBy(nodeId) : [])]
+    return waitsFor.some((other) => running.has(other))
+  })
+  const nothingElseRuns =
+    waiting.length === ready.length && ![...atWork].some((nodeId) => upstreamsOf.has(nodeId))
+  return new Set(nothingElseRuns ? [] : waiting)
+}
+
 // -----------------------------------------------------------------------------
 // RFC-095 — decideScopeOutcome (pure; audit WP-2 / S-1 structural finish)
 // -----------------------------------------------------------------------------

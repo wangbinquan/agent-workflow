@@ -27,6 +27,7 @@ import { waitingForAnother } from '@/modules/collaboration/application/questions
 import { parseDefinition } from '@/modules/collaboration/domain/questionDispatchPlan'
 import { nodePlaces } from '@/modules/task-execution/domain/nodePlaces'
 import { runsAgainAfter } from '@/modules/task-execution/domain/runsAgain'
+import { wrapperStructure } from '@/modules/task-execution/domain/wrapperBody'
 import { createRerunReach } from '@/modules/task-execution/public/queries'
 
 import { addProgress, graph, havingRead, runs, type RunRow } from './helpers/wrapperRuns'
@@ -570,52 +571,57 @@ describe('who of a batch needs a rerun of its own', () => {
 
   // The agents have the numbers 0 to 5, and read only what comes from lower ones. A wrapper holds a row of them, and may be
   // in another one. Outside of it, what it hands over is read, and whoever reads for a node in it is that node or the wrapper.
+  const agent = fc.integer({ min: 0, max: 5 })
+  const row = fc.tuple(agent, agent).map(([a, b]) => [Math.min(a, b), Math.max(a, b)] as const)
+  const link = fc.record({ ends: row, intoTheWrapper: fc.boolean() })
+  const batchOfThem = fc.uniqueArray(agent, { minLength: 2, maxLength: 4 })
+  const drawnWith = (
+    rows: readonly (readonly [number, number])[],
+    links: readonly { ends: readonly [number, number]; intoTheWrapper: boolean }[],
+    ...edges: string[]
+  ) => {
+    const wrappers: (readonly [string, number, number])[] = []
+    for (const [from, to] of [...rows].sort((a, b) => b[1] - b[0] - (a[1] - a[0])))
+      if (wrappers.every(([, a, b]) => to < a || b < from || (a <= from && to <= b)))
+        wrappers.push([`${wrappers.length % 2 === 0 ? 'git' : 'loop'}${wrappers.length}`, from, to])
+    const around = (node: number) =>
+      wrappers.filter(([, from, to]) => from <= node && node <= to).map(([name]) => name)
+    /** The outermost wrapper around one node that is not around the other as well, or the node. */
+    const seenFrom = (node: number, other: number) =>
+      around(node).find((name) => !around(other).includes(name)) ?? `a${node}`
+    return graph(
+      Object.fromEntries(
+        wrappers.map(([name], index) => [
+          name,
+          [
+            ...wrappers
+              .slice(index + 1)
+              .flatMap(([inner, from]) =>
+                around(from)[around(from).indexOf(inner) - 1] === name ? [inner] : [],
+              ),
+            ...[0, 1, 2, 3, 4, 5]
+              .filter((node) => around(node).at(-1) === name)
+              .map((node) => `a${node}`),
+          ],
+        ]),
+      ),
+      ...links
+        .filter(({ ends: [from, to] }) => from !== to)
+        .map(
+          ({ ends: [from, to], intoTheWrapper }) =>
+            `${seenFrom(from, to)}>${intoTheWrapper ? seenFrom(to, from) : `a${to}`}`,
+        ),
+      ...edges,
+    )
+  }
   test('in a task whose workflow nobody has changed, the canvas tells it: those with nobody of the batch before them', () => {
-    const agent = fc.integer({ min: 0, max: 5 })
-    const row = fc.tuple(agent, agent).map(([a, b]) => [Math.min(a, b), Math.max(a, b)] as const)
-    const link = fc.record({ ends: row, intoTheWrapper: fc.boolean() })
     fc.assert(
       fc.property(
         fc.array(row, { maxLength: 3 }),
         fc.array(link, { maxLength: 9 }),
-        fc.uniqueArray(agent, { minLength: 2, maxLength: 4 }),
+        batchOfThem,
         (rows, links, batch) => {
-          const wrappers: (readonly [string, number, number])[] = []
-          for (const [from, to] of rows.sort((a, b) => b[1] - b[0] - (a[1] - a[0])))
-            if (wrappers.every(([, a, b]) => to < a || b < from || (a <= from && to <= b)))
-              wrappers.push([
-                `${wrappers.length % 2 === 0 ? 'git' : 'loop'}${wrappers.length}`,
-                from,
-                to,
-              ])
-          const around = (node: number) =>
-            wrappers.filter(([, from, to]) => from <= node && node <= to).map(([name]) => name)
-          /** The outermost wrapper around one node that is not around the other as well, or the node. */
-          const seenFrom = (node: number, other: number) =>
-            around(node).find((name) => !around(other).includes(name)) ?? `a${node}`
-          const definition = graph(
-            Object.fromEntries(
-              wrappers.map(([name], index) => [
-                name,
-                [
-                  ...wrappers
-                    .slice(index + 1)
-                    .flatMap(([inner, from]) =>
-                      around(from)[around(from).indexOf(inner) - 1] === name ? [inner] : [],
-                    ),
-                  ...[0, 1, 2, 3, 4, 5]
-                    .filter((node) => around(node).at(-1) === name)
-                    .map((node) => `a${node}`),
-                ],
-              ]),
-            ),
-            ...links
-              .filter(({ ends: [from, to] }) => from !== to)
-              .map(
-                ({ ends: [from, to], intoTheWrapper }) =>
-                  `${seenFrom(from, to)}>${intoTheWrapper ? seenFrom(to, from) : `a${to}`}`,
-              ),
-          )
+          const definition = drawnWith(rows, links)
           const nodes = batch.map((node) => `a${node}`).sort()
           const { waitsFor } = createRerunReach(definition, [])
           expect(needARerun(definition, runs(...allDone(definition)), ...nodes)).toEqual(
@@ -765,49 +771,84 @@ describe('who of a batch needs a rerun of its own', () => {
         havingRead(wrapped, runs('git:done made=otherwise', 'coder:done@git', 'asker:done'))
       expect(needARerun(turned, wrapper(), 'coder', 'asker')).toEqual(['asker', 'coder'])
     })
+
+    // The wrapper has not read the rules. It starts over for a rerun of either of its nodes, and the other one runs anew then,
+    // behind the rules. Without any, nobody starts it: both questions were lost.
+    test('one of two in a wrapper that starts over gets one, and never the one that has never run', () => {
+      const was = graph({ git: ['coder', 'tester'] }, 'input>coder', 'input>tester', 'input>rules')
+      const texts = ['rules:done', 'git:done made=otherwise', 'coder:done@git', 'tester:done@git']
+      const needed = (is: WorkflowDefinition, ...nodes: string[]) =>
+        needARerun(is, havingRead(was, runs(...texts)), ...nodes)
+
+      const joined = graph({ git: ['coder', 'tester'] }, 'rules>coder', 'coder>tester')
+      expect(needed(joined, 'rules', 'coder', 'tester')).toEqual(['rules', 'tester'])
+      expect(needed(joined, 'tester', 'coder', 'rules')).toEqual(['coder', 'rules'])
+      expect(needed(joined, 'rules', 'coder')).toEqual(['coder', 'rules'])
+
+      const put = graph(
+        { git: ['new', 'coder', 'tester'] },
+        'rules>new',
+        'new>coder',
+        'rules>tester',
+      )
+      for (const inThisOrder of [
+        ['rules', 'coder', 'new'],
+        ['new', 'coder', 'rules'],
+      ])
+        expect(needed(put, ...inThisOrder)).toEqual(['coder', 'rules'])
+    })
+
+    // The asker has read the coder. The coder is to run again for the planner, and waits for the checker now, which has read
+    // the asker.
+    test('neither waits for the other: each gets its own, although each would bring the other along', () => {
+      const was = graph({}, 'planner>coder', 'coder>asker', 'asker>checker')
+      const is = graph({}, 'planner>coder', 'checker>coder', 'input>asker')
+      const texts = ['planner:done', 'coder:done', 'asker:done', 'checker:done', 'planner:done']
+      const rows = havingRead(was, runs(...texts))
+      expect(needARerun(is, rows, 'coder', 'asker')).toEqual(['asker', 'coder'])
+    })
   })
 
-  // It does not wait for the first one any more, but goes by what it has read. With a rerun of its own it ran at once, heard
-  // its answer, and was out of date as soon as the first one had run: nothing is started twice in one drive, so the task
-  // failed (seen on 2026-12-30).
-  describe('a sync has cut one of them off from the other', () => {
+  // It has read the first one, or somebody who has, and would run again behind it. But it does not wait for it any more, and
+  // should the first one fail, it would not run again at all. Its last run would count then, which has only asked something,
+  // and whoever is behind it would start with that.
+  describe('a sync has cut one of them off from the other: each needs its own', () => {
     const EDGES = ['planner>rules', 'rules>coder', 'coder>tester', 'tester>asker']
     const FINISHED = ['planner', 'rules', 'coder', 'tester', 'asker'].map((id) => `${id}:done`)
-    const cutOff = (since: string[], ...nodes: string[]) =>
+    const cutOff = (edges: string[], ...nodes: string[]) =>
       needARerun(
-        graph({}, ...EDGES.filter((edge) => edge !== 'coder>tester')),
-        havingRead(graph({}, ...EDGES), runs(...FINISHED, ...since)),
+        graph({}, ...EDGES.filter((edge) => edge !== 'coder>tester'), ...edges),
+        havingRead(graph({}, ...EDGES), runs(...FINISHED)),
         ...nodes,
       )
 
-    test('it has read the other one, or somebody who has: it follows', () => {
-      expect(cutOff([], 'coder', 'asker')).toEqual(['coder'])
-      expect(cutOff([], 'coder', 'tester', 'asker')).toEqual(['coder'])
-      expect(cutOff([], 'planner', 'tester', 'asker')).toEqual(['planner'])
+    test('also when it has more before it than the first one', () => {
+      expect(cutOff([], 'coder', 'asker')).toEqual(['asker', 'coder'])
+      expect(cutOff([], 'planner', 'asker')).toEqual(['asker', 'planner'])
+      const more = ['input>one', 'one>two', 'two>three', 'three>tester']
+      expect(cutOff(more, 'coder', 'asker')).toEqual(['asker', 'coder'])
     })
 
-    test('nobody between them has read it any more: each needs its own', () => {
-      expect(cutOff(['tester:done reads='], 'coder', 'tester')).toEqual(['coder', 'tester'])
-      expect(cutOff(['tester:done reads=', 'asker:done'], 'coder', 'asker')).toEqual([
-        'asker',
-        'coder',
-      ])
-      expect(cutOff(['tester:done reads=', 'asker:done'], 'coder', 'tester', 'asker')).toEqual([
-        'coder',
-        'tester',
-      ])
+    test('those behind it follow it', () => {
+      expect(cutOff([], 'coder', 'tester', 'asker')).toEqual(['coder', 'tester'])
+    })
+
+    // The asker waits for the coder again. It has read only the tester, and that one is cut off from the coder.
+    test('and when it waits for the first one in another way, but has read it only over somebody who is cut off', () => {
+      expect(cutOff(['coder>asker'], 'coder', 'asker')).toEqual(['asker', 'coder'])
+      expect(cutOff(['coder>asker'], 'coder', 'tester', 'asker')).toEqual(['coder', 'tester'])
     })
   })
 
   // Agents with the numbers 0 to 6. Each had read some with lower numbers when the sync added edges, cut some and turned some.
-  test('whatever a sync has done to the edges: who gets none runs by itself behind the others', () => {
+  test('whatever a sync has done to the edges: who gets none waits for one that does, and runs by itself behind it', () => {
+    type Edge = [from: number, to: number]
     const agent = fc.integer({ min: 0, max: 6 })
     const edge = fc
       .tuple(agent, agent)
       .filter(([a, b]) => a !== b)
       .map(([a, b]): Edge => [Math.min(a, b), Math.max(a, b)])
     const which = fc.array(fc.nat({ max: 8 }), { maxLength: 2 })
-    type Edge = [from: number, to: number]
     const drawn = (edges: readonly Edge[]) =>
       graph(
         {},
@@ -834,18 +875,68 @@ describe('who of a batch needs a rerun of its own', () => {
           for (const added of sync.added) if (!goesRound([...is, added])) is.push(added)
           const definition = drawn(is)
           const rows = havingRead(drawn(was), runs(...allDone(drawn(was))))
+          const reach = createRerunReach(definition, rows)
           const nodes = batch.map((id) => `a${id}`)
-          const needed = createRerunReach(definition, rows).needARerun(new Set(nodes))
+          const needed = reach.needARerun(new Set(nodes))
           const { nodes: again } = runsAgainAfter(needed, nodePlaces(definition, rows))
-          expect(nodes.filter((node) => !needed.has(node) && !again.has(node))).toEqual([])
-          // One rerun less, and somebody of the batch would not run.
-          for (const node of needed) {
-            const others = new Set([...needed].filter((other) => other !== node))
-            const without = runsAgainAfter(others, nodePlaces(definition, rows)).nodes
-            const { waitsFor } = createRerunReach(definition, rows)
-            if (without.has(node))
-              expect([...others].some((other) => waitsFor(other).has(node))).toBe(true)
+          for (const node of nodes.filter((other) => !needed.has(other))) {
+            expect(again.has(node)).toBe(true)
+            expect([...needed].some((other) => reach.waitsFor(node).has(other))).toBe(true)
           }
+        },
+      ),
+      { numRuns: 500 },
+    )
+  })
+
+  // The same with wrappers, which a sync has also drawn anew, and with a node that it has put in: that one has never run.
+  test('whatever it has done to the wrappers: the same, and the order of the batch does not count for one that has never run', () => {
+    const without = (definition: WorkflowDefinition, nodeId: string): WorkflowDefinition => ({
+      ...definition,
+      nodes: definition.nodes.flatMap((node) =>
+        node.id === nodeId
+          ? []
+          : Array.isArray(node.nodeIds)
+            ? [{ ...node, nodeIds: node.nodeIds.filter((member) => member !== nodeId) }]
+            : [node],
+      ),
+      edges: definition.edges.filter(
+        ({ source, target }) => source.nodeId !== nodeId && target.nodeId !== nodeId,
+      ),
+    })
+    const all = [0, 1, 2, 3, 4, 5].map((id) => `input>a${id}`)
+    fc.assert(
+      fc.property(
+        fc.record({
+          rows: fc.array(row, { maxLength: 2 }),
+          links: fc.array(link, { maxLength: 8 }),
+        }),
+        fc.record({
+          rows: fc.option(fc.array(row, { maxLength: 2 })),
+          cut: fc.array(fc.nat({ max: 7 }), { maxLength: 2 }),
+          added: fc.array(link, { maxLength: 3 }),
+          put: fc.option(agent),
+        }),
+        batchOfThem,
+        ({ rows, links }, sync, batch) => {
+          const left = links.filter((_, index) => !sync.cut.includes(index))
+          const definition = drawnWith(sync.rows ?? rows, [...left, ...sync.added], ...all)
+          const [drawn, isNew] = [drawnWith(rows, links, ...all), `a${sync.put}`]
+          const was = without(drawn, isNew)
+          const before = havingRead(was, runs(...allDone(was)))
+          for (const run of before)
+            if (/^(git|loop)/.test(run.nodeId))
+              addProgress(run, { structure: wrapperStructure(was, run.nodeId) })
+          const reach = createRerunReach(definition, before)
+          const nodes = batch.map((node) => `a${node}`)
+          const needed = reach.needARerun(new Set(nodes))
+          const { nodes: again } = runsAgainAfter(needed, nodePlaces(definition, before))
+          for (const node of nodes.filter((other) => !needed.has(other))) {
+            expect(again.has(node)).toBe(true)
+            expect([...needed].some((other) => reach.waitsFor(node).has(other))).toBe(true)
+          }
+          const turnedRound = reach.needARerun(new Set([...nodes].reverse()))
+          expect(turnedRound.has(isNew)).toBe(needed.has(isNew))
         },
       ),
       { numRuns: 500 },
@@ -876,7 +967,7 @@ describe('who of a batch needs a rerun of its own', () => {
       const cut = graph({ git: ['coder', 'tester'] }, 'planner>other', 'git>asker')
       const rows = () => havingRead(definition, runs(...FINISHED))
       expect(needARerun(cut, rows(), 'planner', 'coder')).toEqual(['coder', 'planner'])
-      expect(needARerun(cut, rows(), 'planner', 'tester')).toEqual(['planner'])
+      expect(needARerun(cut, rows(), 'planner', 'tester')).toEqual(['planner', 'tester'])
     })
 
     test('it does so for the rerun itself, when a sync has changed it: that rerun is needed all the same', () => {

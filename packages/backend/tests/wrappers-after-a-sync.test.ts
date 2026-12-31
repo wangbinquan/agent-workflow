@@ -10,6 +10,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { describeEachProvider } from './helpers/eachProvider'
 import {
+  ACTED,
   ASK,
   ask,
   ASKED,
@@ -337,46 +338,276 @@ describeEachProvider('RFC-751 wrappers after their workflow was synced', (provid
     })
   })
 
-  // The second one has read the tester, and that one the coder: both are out of date once the coder has run, whatever the
-  // workflow says now. With a rerun of its own it ran beside the coder. Then it should have run once more behind the tester,
-  // which nothing does in one drive: the task failed (seen on 2026-12-30).
-  test.each(['a git wrapper', 'no wrapper'])(
-    'a node hears its answer together with one that a sync has cut off from it, with %s around that one: it runs behind it',
-    async (what) => {
-      const boxed = what === 'a git wrapper'
-      const before = {
-        agents: {
-          planner: { req: 'in' },
-          rules: { plan: 'planner' },
-          coder: { rules: 'rules' },
-          tester: { made: boxed ? 'box' : 'coder' },
-          asker: { tested: 'tester' },
-        },
-        ...(boxed ? { git: { box: ['coder'] } } : {}),
+  // Each of the two in the wrapper would run anew for the rerun of the other one. Neither got a rerun then, the node before them
+  // starts nothing that has not read it, and the task ended as if nobody had asked (seen on 2026-12-30).
+  test(
+    'two nodes in a wrapper hear their answers, sent together with one for a node that a sync has put before them',
+    async () => {
+      const own = ['Name it a.', 'Name it c.', 'Name it t.'] as const
+      const plan = (coder: Record<string, string>, tester: Record<string, string>): Plan => ({
+        agents: { norms: { req: 'in' }, coder, tester, asker: { req: 'in' } },
+        git: { box: ['coder', 'tester'] },
         asks: ['asker'],
-      } satisfies Plan
-      const f = await scene(before, {
-        planner: [say('plan')],
-        rules: [say('rules')],
+      })
+      const f = await scene(plan({ req: 'in' }, { req: 'in' }), {
+        norms: [say('norms 1'), say('norms 2')],
         coder: [adds('a', 'code 1'), adds('c', 'code 2')],
         tester: [say('tested 1'), say('tested 2')],
         ...AN_ANSWER,
       })
-      await f.sync({ ...before, agents: { ...before.agents, tester: { made: 'in' } } })
-      const own = 'Name it c.'
-      await f.addQuestion('coder', own)
-      await f.answerOnTheBoard()
-      await f.dispatch(...(await f.unsent()))
+      await f.sync(plan({ norms: 'norms' }, { made: 'coder' }))
+      await f.addQuestion('norms', own[0])
+      await f.addQuestion('coder', own[1])
+      await f.addQuestion('tester', own[2])
+      for (const title of own) expect(await f.unsent(title)).toHaveLength(1)
+      await f.dispatch(...(await Promise.all(own.map((title) => f.unsent(title)))).flat())
       await f.goOn()
       await f.shows({
-        turns: 'planner rules coder tester asker coder tester asker',
-        coder: ['rules=rules', `rules=rules | ${own}`],
-        tester: [`made=${boxed ? 'a' : 'code 1'}`, 'made=x'],
-        asker: ['tested=tested 1', `tested=tested 2 | ${ASKED}`],
+        task: 'awaiting_human',
+        ran: 'asker coder coder norms norms tester tester',
+        norms: ['req=x', `req=x | ${own[0]}`],
+        coder: ['req=x', `norms=norms 2 | ${own[1]}`],
+        tester: ['req=x', `made=code 2 | ${own[2]}`],
+        box: ['done wrapper-init: a', 'done wrapper-init: a c'],
       })
     },
     TURNS_LIMIT,
   )
+
+  // What a node has read still counts after a sync has cut the edge: the tester runs again behind the coder, and does not wait
+  // for it. Whoever was behind the tester or the asker started at once, beside the coder, and then should have started once
+  // more, which nothing does in one drive. The task failed until somebody went on with it (seen on 2026-12-30).
+  describe('a sync has cut an edge, and who is behind the node that has read over it waits until that has run again', () => {
+    const chain = (made: string, box?: string) =>
+      ({
+        agents: {
+          planner: { req: 'in' },
+          rules: { plan: 'planner' },
+          coder: { rules: 'rules' },
+          tester: { made },
+          asker: { tested: 'tester' },
+          writer: { judged: 'asker' },
+        },
+        ...(box === undefined ? {} : { git: { [box]: ['coder'] } }),
+        asks: ['asker'],
+      }) satisfies Plan
+    const FIRST = { planner: [say('plan')], rules: [say('rules')], ...AN_ANSWER }
+    const own = 'Name it c.'
+
+    test.each(['a git wrapper', 'no wrapper'])(
+      'the asker hears its answer behind it, with a question for the node before the cut and %s around that one',
+      async (what) => {
+        const box = what === 'a git wrapper' ? 'box' : undefined
+        const f = await scene(chain(box ?? 'coder', box), {
+          ...FIRST,
+          coder: [adds('a', 'code 1'), adds('c', 'code 2')],
+          tester: [say('tested 1'), say('tested 2')],
+          writer: [say('written')],
+        })
+        await f.sync(chain('in', box))
+        await f.addQuestion('coder', own)
+        await f.answerOnTheBoard()
+        await f.dispatch(...(await f.unsent()))
+        await f.goOn()
+        await f.shows({
+          turns: 'planner rules coder tester asker coder tester asker writer',
+          coder: ['rules=rules', `rules=rules | ${own}`],
+          tester: [`made=${box === undefined ? 'code 1' : 'a'}`, 'made=x'],
+          asker: ['tested=tested 1', `tested=tested 2 | ${ASKED}`],
+          writer: ['judged=ready'],
+        })
+      },
+      TURNS_LIMIT,
+    )
+
+    // Without a rerun of its own the asker would count as finished then, and the writer would start with nothing to read.
+    test(
+      'the asker hears its answer all the same when the node before the cut fails',
+      async () => {
+        const f = await scene(chain('coder'), {
+          ...FIRST,
+          coder: [say('code 1'), CRASH],
+          tester: [say('tested')],
+          writer: [say('written')],
+        })
+        await f.sync(chain('in'))
+        await f.addQuestion('coder', own)
+        await f.answerOnTheBoard()
+        await f.dispatch(...(await f.unsent()))
+        await f.goOn()
+        await f.shows({
+          task: 'failed',
+          turns: 'planner rules coder tester asker coder asker writer',
+          asker: ['tested=tested', `tested=tested | ${ASKED}`],
+          writer: ['judged=ready'],
+        })
+      },
+      TURNS_LIMIT,
+    )
+
+    test(
+      'a node that reads what is on both sides of the cut runs once, with one question for the node before all of them',
+      async () => {
+        const forked = (made: string) =>
+          ({
+            agents: {
+              planner: { req: 'in' },
+              coder: { plan: 'planner' },
+              tester: { made },
+              writer: { plan: 'planner', tested: 'tester' },
+              asker: { req: 'in' },
+            },
+            asks: ['asker'],
+          }) satisfies Plan
+        const f = await scene(forked('coder'), {
+          planner: [say('plan 1'), say('plan 2')],
+          coder: [say('code')],
+          tester: [say('tested 1'), say('tested 2')],
+          writer: [say('written')],
+          ...AN_ANSWER,
+        })
+        await f.sync(forked('in'))
+        await f.addQuestion('planner', own)
+        await f.dispatch(...(await f.unsent(own)))
+        await f.goOn()
+        await f.shows({
+          task: 'awaiting_human',
+          ran: 'asker coder coder planner planner tester tester writer writer',
+          writer: ['plan=plan 1 tested=tested 1', 'plan=plan 2 tested=tested 2'],
+        })
+      },
+      TURNS_LIMIT,
+    )
+
+    // The coder waits for the norms, which the planner has not read. So the tester runs again after them, although nobody
+    // between them and the coder does (seen on 2026-12-30).
+    test(
+      'the node that has read over it runs again behind one that a sync has put in front of all of them',
+      async () => {
+        const own = ['Name it n.', 'Name it c.', 'Name it w.'] as const
+        const line = (planner: Record<string, string>, made: string) =>
+          ({
+            agents: {
+              norms: { req: 'in' },
+              planner,
+              coder: { plan: 'planner' },
+              tester: { made },
+              writer: { tested: 'tester' },
+              asker: { req: 'in' },
+            },
+            asks: ['asker'],
+          }) satisfies Plan
+        const f = await scene(line({ req: 'in' }, 'coder'), {
+          norms: [say('norms 1'), say('norms 2')],
+          planner: [say('plan')],
+          coder: [say('code 1'), say('code 2')],
+          tester: [say('tested 1'), say('tested 2')],
+          writer: [say('written 1'), say('written 2')],
+          ...AN_ANSWER,
+        })
+        await f.sync(line({ req: 'in', norms: 'norms' }, 'in'))
+        const begun = f.turns().length
+        await f.addQuestion('norms', own[0])
+        await f.addQuestion('coder', own[1])
+        await f.addQuestion('writer', own[2])
+        await f.dispatch(...(await Promise.all(own.map((title) => f.unsent(title)))).flat())
+        await f.goOn()
+        expect(f.turns().slice(begun)).toEqual(['norms', 'coder', 'tester', 'writer'])
+        await f.shows({
+          task: 'awaiting_human',
+          writer: ['tested=tested 1', `tested=tested 2 | ${own[2]}`],
+        })
+      },
+      TURNS_LIMIT,
+    )
+
+    // Its newest run does not name that node any more, but it has kept one that has read it.
+    test(
+      'a wrapper that has gone on since waits as well, for what a node in it had read',
+      async () => {
+        const own = ['Name it t.', 'Name it p.', 'Name it t too.'] as const
+        const boxed = (plan: string) =>
+          ({
+            agents: {
+              planner: { req: 'in' },
+              coder: { plan },
+              tester: { made: 'coder' },
+              asker: { req: 'in' },
+            },
+            git: { box: ['coder', 'tester'] },
+            asks: ['asker'],
+          }) satisfies Plan
+        const f = await scene(boxed('planner'), {
+          planner: [say('plan 1'), { ...say('plan 2'), waitFile: ACTED }],
+          coder: [adds('a', 'code 1'), adds('c', 'code 2')],
+          tester: [say('tested 1'), say('tested 2'), say('tested 3')],
+          ...AN_ANSWER,
+        })
+        await f.sync(boxed('in'))
+        await f.addQuestion('tester', own[0])
+        await f.dispatch(...(await f.unsent(own[0])))
+        await f.goOn()
+        const ONCE = ['box#0 done wrapper-init', 'box#0 done wrapper-goes-on']
+        expect(await f.runs('box')).toEqual(ONCE)
+        const begun = f.turns().length
+
+        await f.addQuestion('planner', own[1])
+        await f.addQuestion('tester', own[2])
+        await f.dispatch(...(await f.unsent(own[1])), ...(await f.unsent(own[2])))
+        expect(await f.duringTurn(begun + 1, () => f.runs('box'))).toEqual(ONCE)
+        expect(f.turns().slice(begun)).toEqual(['planner', 'coder', 'tester'])
+        await f.shows({
+          task: 'awaiting_human',
+          tester: ['made=code 1', `made=code 1 | ${own[0]}`, `made=code 2 | ${own[2]}`],
+          box: ['done wrapper-init: a', 'done wrapper-goes-on: a', 'done wrapper-goes-on: a c'],
+        })
+      },
+      TURNS_LIMIT,
+    )
+
+    // It is ready by itself, and would go on beside that node with a run that says it has read it.
+    test.each([
+      ['git', 'done wrapper-init: a c'],
+      ['loop', 'done wrapper-init: ready'],
+    ] as const)(
+      'an open %s wrapper waits itself, and goes on in the same run',
+      async (kind, box) => {
+        const held = (plan: string) =>
+          ({
+            agents: {
+              planner: { req: 'in' },
+              coder: { plan },
+              asker: { made: 'coder' },
+              writer: { out: 'box' },
+            },
+            ...(kind === 'git'
+              ? { git: { box: ['coder', 'asker'] } }
+              : {
+                  loop: { box: { nodes: ['coder', 'asker'], max: 3, until: 'asker', is: 'ready' } },
+                }),
+            asks: ['asker'],
+          }) satisfies Plan
+        const f = await scene(held('planner'), {
+          planner: [say('plan 1'), say('plan 2')],
+          coder: [adds('a', 'code 1'), adds('c', 'code 2')],
+          writer: [say('written')],
+          ...AN_ANSWER,
+        })
+        await f.sync(held('in'))
+        await f.addQuestion('planner', own)
+        await f.answerOnTheBoard()
+        await f.dispatch(...(await f.unsent()))
+        await f.goOn()
+        await f.shows({
+          turns: 'planner coder asker planner coder asker writer',
+          box: [box],
+          coder: ['plan=plan 1', 'plan=x'],
+          asker: ['made=code 1', `made=code 2 | ${ASKED}`],
+        })
+      },
+      TURNS_LIMIT,
+    )
+  })
 
   // The card said that the wrapper starts over behind it (seen on 2026-12-30).
   describe('a wrapper goes on behind a node that a sync has put in front of it, and the card says that it waits', () => {

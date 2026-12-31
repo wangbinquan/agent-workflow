@@ -34,7 +34,7 @@ import type {
   WrapperStartsOver,
   WrapperWaitsFor,
 } from '@agent-workflow/shared'
-import { nodePlaces, TOP } from './nodePlaces'
+import { nodePlaces, TOP, type NodePlaces } from './nodePlaces'
 import { runsAgainAfter } from './runsAgain'
 import type { Frame } from './runSelection/slots'
 import { wrappersInTheWay } from './steppingAside'
@@ -107,9 +107,9 @@ export interface RerunReach {
    */
   waitsFor(nodeId: string): ReadonlySet<string>
   /**
-   * Those of some nodes that are to run again which nobody starts unless they get a rerun of their own. The others run by
-   * themselves behind those. Not everyone who waits for a node does: one that has run before a sync put that node in front of
-   * it has not read it (`runsAgain.ts`).
+   * Those of some nodes that are to run again which get a rerun of their own. The others wait for one of those, and run by
+   * themselves behind it. Not everyone who waits for a node does that: one that has run before a sync put that node in front
+   * of it has not read it (`runsAgain.ts`). Nor does everyone wait who runs again behind it (`stillInFront`).
    */
   needARerun(nodes: ReadonlySet<string>): ReadonlySet<string>
   /**
@@ -155,6 +155,16 @@ export function createRerunReach<R extends OpenableWrapperRun>(
   const lastRun = new Map<string, number>()
   for (const { nodeId, seq } of rows)
     lastRun.set(nodeId, Math.max(seq, lastRun.get(nodeId) ?? Number.NEGATIVE_INFINITY))
+
+  /**
+   * The same, but a run has read only what is still before its node: a sync may have cut an edge since, or turned it round.
+   * The node runs again behind such a one as well, but does not wait for it. Should that one fail, the node would be complete
+   * with a run that has only asked something, and whoever is behind the node would start with that.
+   */
+  const stillInFront: NodePlaces<R> = {
+    ...places,
+    readBy: (run) => places.readBy(run).filter((other) => waitsFor(run.nodeId).has(other)),
+  }
 
   const fanOutAround = (nodeId: string): string | undefined =>
     wrappersAround(nodeId).find((id) => kindOf(id) === 'wrapper-fanout')
@@ -328,14 +338,16 @@ export function createRerunReach<R extends OpenableWrapperRun>(
     waitsFor,
 
     needARerun(nodes) {
-      // Each is held against the others, except those that wait for it: a sync has turned an edge round, and it comes first.
-      // One that follows is taken out at once, so nobody is left out for a node that is left out for it.
+      // Whoever follows is taken out at once, so nobody is left out for a node that is left out for it: of two in a wrapper that
+      // starts over, each may run anew for the rerun of the other. There is nothing to rerun of a node that has never run, so
+      // those are asked about first.
       const started = new Set(nodes)
-      for (const nodeId of nodes) {
-        const others = [...started].filter(
-          (other) => other !== nodeId && !waitsFor(other).has(nodeId),
-        )
-        if (runsAgainAfter(others, places).nodes.has(nodeId)) started.delete(nodeId)
+      const neverRunFirst = [...nodes].sort(
+        (a, b) => Number(lastRun.has(a)) - Number(lastRun.has(b)),
+      )
+      for (const nodeId of neverRunFirst) {
+        const others = [...started].filter((other) => other !== nodeId)
+        if (runsAgainAfter(others, stillInFront).nodes.has(nodeId)) started.delete(nodeId)
       }
       return started
     },

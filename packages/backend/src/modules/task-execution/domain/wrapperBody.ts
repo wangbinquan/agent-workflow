@@ -176,6 +176,17 @@ export function unfinishedBodyRun<R extends WrapperRun>(
   return null
 }
 
+/** The runs that a wrapper keeps when it goes on in the round that this run of it is in, at any depth. */
+export const keptRuns = <R extends WrapperRun>(
+  wrapperRun: R,
+  runs: RunsByPlace<R>,
+  definition: WorkflowDefinition,
+): readonly R[] =>
+  lastRoundOf(wrapperRun, runs, definition).flatMap((run) => [
+    run,
+    ...keptRuns(run, runs, definition),
+  ])
+
 const OPEN: ReadonlySet<NodeRunStatus> = new Set([
   'pending',
   'running',

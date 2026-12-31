@@ -21,6 +21,7 @@ import type { NodeKind, WorkflowDefinition } from '@agent-workflow/shared'
 import {
   isDispatchable,
   leavesHalfAChange,
+  waitForFollowers,
   waitsForNoAnswer,
   wrapperHasFreshInnerWork,
   wrapperRevivalEvidence,
@@ -765,6 +766,140 @@ describe('an open wrapper that waits for an answer, and nothing in it does', () 
     expect(ask(desk({ mergeState: 'conflict-human' }), ASKED)).toBe(false)
     for (const status of ['awaiting_review', 'running', 'done', 'failed', 'pending'] as const)
       expect(ask(desk({ status }), ASKED)).toBe(false)
+  })
+})
+
+// A person cuts an edge and brings the task up to date with that. The node that has read over it does not wait for the other
+// one any more, but still runs again behind it. Whoever was behind the node started at once and then should have started again,
+// which nothing does in one drive: "scheduler stalled … stale-done-in-invocation-dedup", and the task failed (2026-12-30).
+describe('waitForFollowers: what is ready waits for a node before it that is about to run again', () => {
+  /** `edges`: 'maker>test maker>note', all that is in the workflow now; `read`: the same for what the last runs have read. */
+  const waiting = (
+    edges: string,
+    read: string,
+    now: { ready: string; atWork?: string; stillToRun?: string; wrappers?: string },
+  ) => {
+    const list = (names = '') => names.split(' ').filter((name) => name !== '')
+    const pairs = (text: string) => list(text).map((edge) => edge.split('>') as [string, string])
+    const all = new Set([...pairs(edges), ...pairs(read)].flat())
+    const notComplete = new Set([...list(now.ready), ...list(now.atWork), ...list(now.stillToRun)])
+    const waits = waitForFollowers(list(now.ready), {
+      atWork: new Set(list(now.atWork)),
+      completed: new Set([...all].filter((id) => !notComplete.has(id))),
+      upstreamsOf: new Map(
+        [...all].map((id) => [
+          id,
+          pairs(edges).flatMap(([from, to]) => (to === id && all.has(from) ? [from] : [])),
+        ]),
+      ),
+      wrappers: new Set(list(now.wrappers)),
+      readBy: (id) => pairs(read).flatMap(([from, to]) => (to === id ? [from] : [])),
+    })
+    return [...waits].sort().join(' ')
+  }
+  const READ = 'plan>list plan>code code>test list>report test>report'
+  const CUT = 'plan>list plan>code list>report test>report'
+
+  test('it has read one that starts now, or is at work', () => {
+    expect(waiting(CUT, READ, { ready: 'code report' })).toBe('report')
+    expect(waiting(CUT, READ, { ready: 'report', atWork: 'code' })).toBe('report')
+  })
+
+  test('nobody waits when that one does nothing', () => {
+    expect(waiting(CUT, READ, { ready: 'report' })).toBe('')
+    expect(waiting(CUT, READ, { ready: 'report', stillToRun: 'code' })).toBe('')
+    expect(waiting(CUT, READ, { ready: 'report', atWork: 'other' })).toBe('')
+    // A commit is at work, and no node.
+    expect(waiting(CUT, READ, { ready: 'report', atWork: 'commitpush:code:0:1' })).toBe('')
+  })
+
+  test('nor who is behind other nodes only, nor the one that nobody follows', () => {
+    expect(waiting(`${CUT} plan>other`, READ, { ready: 'code other' })).toBe('')
+    expect(waiting(CUT, READ, { ready: 'code' })).toBe('')
+  })
+
+  test('the node before it has read somebody who follows', () => {
+    const read = 'plan>code code>test test>check check>report'
+    expect(waiting('plan>code test>check check>report', read, { ready: 'code report' })).toBe(
+      'report',
+    )
+    expect(waiting('plan>code check>report', read, { ready: 'code report' })).toBe('report')
+  })
+
+  test('it has read one that is still to run behind what is at work', () => {
+    expect(waiting(CUT, READ, { ready: 'report', stillToRun: 'code', atWork: 'plan' })).toBe(
+      'report',
+    )
+    // The sync has put a node before that one, which it has not read.
+    expect(
+      waiting(`plan>new new>code ${CUT.replace('plan>code ', '')}`, READ, {
+        ready: 'report',
+        stillToRun: 'code',
+        atWork: 'new',
+      }),
+    ).toBe('report')
+    // That one is what follows: it is not complete, and has read something else.
+    expect(
+      waiting('plan>code code>test check>report', 'plan>code code>test test>check check>report', {
+        ready: 'report',
+        stillToRun: 'test',
+        atWork: 'code',
+      }),
+    ).toBe('report')
+  })
+
+  test('it has read one that is still to run behind what is at work, over a complete one that does not follow', () => {
+    // The sync has put `new` before the plan, which has not read it.
+    const [now, read] = ['new>plan plan>code test>report', 'plan>code code>test test>report']
+    expect(waiting(now, read, { ready: 'new report', stillToRun: 'code' })).toBe('report')
+    expect(waiting(now, read, { ready: 'report', stillToRun: 'code', atWork: 'new' })).toBe(
+      'report',
+    )
+    expect(waiting(now, read, { ready: 'report', stillToRun: 'code', atWork: 'other' })).toBe('')
+  })
+
+  // The check waits for a person's answer, and is started again as soon as what it has read has run again.
+  test('it has read one that is not complete, and runs again for what that had read', () => {
+    const [now, read] = ['plan>code test>report', 'plan>code code>check check>test test>report']
+    expect(waiting(now, read, { ready: 'code report', stillToRun: 'check' })).toBe('report')
+    expect(waiting(now, read, { ready: 'report', stillToRun: 'check' })).toBe('')
+  })
+
+  test('it is behind the one that follows, over a node that has not read that one', () => {
+    const [now, read] = ['plan>code test>check check>report', 'plan>code code>test check>report']
+    expect(waiting(now, read, { ready: 'code report' })).toBe('report')
+  })
+
+  test('nobody waits for who follows only after it has run itself: the edge has been turned round', () => {
+    const [now, read] = ['plan>test test>code plan>other', 'plan>code code>test']
+    expect(waiting(now, read, { ready: 'code' })).toBe('')
+    expect(waiting(now, read, { ready: 'code', atWork: 'other' })).toBe('')
+    // It has read the one at work as well. But it runs anew now, and not behind that one.
+    expect(waiting(now, `${read} other>code`, { ready: 'code', atWork: 'other' })).toBe('')
+  })
+
+  // It goes on with a run that has read that one, and would be out of date as soon as that one has run.
+  test('a wrapper waits for what it has read itself, or somebody who follows; any other node runs anew', () => {
+    const [now, read] = ['plan>list', 'plan>list code>box']
+    for (const kinds of [{ wrappers: 'box' }, {}]) {
+      const itself = kinds.wrappers === undefined ? '' : 'box'
+      expect(waiting(now, read, { ready: 'box code', ...kinds })).toBe(itself)
+      expect(waiting(now, read, { ready: 'box', atWork: 'code', ...kinds })).toBe(itself)
+      expect(waiting(now, 'code>test test>box', { ready: 'box code', ...kinds })).toBe(itself)
+      expect(waiting(now, read, { ready: 'box list', ...kinds })).toBe('')
+    }
+    // Two that have read each other: with nothing else at work, both start.
+    const both = { ready: 'box desk', wrappers: 'box desk' }
+    expect(waiting(now, 'desk>box box>desk', { ...both, atWork: 'plan' })).toBe('box desk')
+    expect(waiting(now, 'desk>box box>desk', both)).toBe('')
+  })
+
+  test('each of two waits for a follower of the other: they do as long as something else is at work, and then both start', () => {
+    const now = 'plan>b b>c plan>d d>a plan>other'
+    const read = 'plan>a a>b plan>c c>d'
+    expect(waiting(now, read, { ready: 'a c', atWork: 'other' })).toBe('a c')
+    expect(waiting(now, read, { ready: 'a c' })).toBe('')
+    expect(waiting(now, read, { ready: 'a c', atWork: 'commitpush:other:0:1' })).toBe('')
   })
 })
 

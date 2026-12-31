@@ -11,6 +11,7 @@ import type { projectNodeRunReadFacts } from '@/modules/task-execution/infrastru
 
 import { describe, expect, test } from 'bun:test'
 import type { NodeKind, WorkflowDefinition } from '@agent-workflow/shared'
+import { WRAPPER_GOES_ON } from '@/modules/task-execution/domain/wrapperBody'
 import { deriveFrontier } from './helpers/frontierSelection'
 
 type Row = ReturnType<typeof projectNodeRunReadFacts>
@@ -343,5 +344,126 @@ describe('RFC-076 PR-B — deriveFrontier', () => {
       NONE,
     )
     expect(f.ready).toEqual(['lw'])
+  })
+})
+
+// A sync has cut `code → test`, and `test` has read `code`: it runs again behind it all the same. `report` stands behind `test`.
+describe('a node waits for one before it that is about to run again (waitForFollowers)', () => {
+  const read = (nodeId: string, from: Row) =>
+    row(nodeId, 'done', { consumedUpstreamRunsJson: JSON.stringify({ [from.nodeId]: from.id }) })
+  const frontier = async (
+    more: { code?: 'running'; desk?: Partial<Row>; stayedInTheWay?: ReadonlySet<string> } = {},
+  ) => {
+    const [start, before] = [row('in', 'done'), row('code', 'done')]
+    const rows = [
+      ...[start, before, read('test', before)],
+      ...[row('code', more.code ?? 'pending'), row('report', 'pending')],
+      ...(more.desk === undefined ? [] : [row('desk', 'awaiting_human', more.desk)]),
+    ]
+    const edges = ['in>code', 'in>test', 'test>report', 'code>desk'].map((edge) => {
+      const [source, target] = edge.split('>')
+      return { id: edge, source: { nodeId: source }, target: { nodeId: target } }
+    })
+    const nodes = ['in', 'code', 'test', 'report'].map((id) => ({ id, kind: 'agent-single' }))
+    const definition = {
+      nodes: [...nodes, { id: 'desk', kind: 'wrapper-git', nodeIds: [] }],
+      edges,
+    } as unknown as WorkflowDefinition
+    const f = await deriveFrontier(
+      rows,
+      definition,
+      definition.nodes,
+      new Set(definition.nodes.map(({ id }) => id)),
+      { containerRunId: null, iteration: 0 },
+      ups({ in: [], code: ['in'], test: ['in'], report: ['test'], desk: ['code'] }),
+      more.code === undefined ? NONE : new Set(['code']),
+      ...([NONE, NONE, NONE, NONE, NONE] as const),
+      more.stayedInTheWay,
+    )
+    return {
+      ready: f.ready,
+      anchors: [...f.pendingAnchors.keys()],
+      aside: [...f.stepsAside.keys()],
+    }
+  }
+
+  test('only the first one starts, and its run is the only one that counts as released', async () => {
+    expect(await frontier()).toEqual({ ready: ['code'], anchors: ['code'], aside: [] })
+  })
+
+  test('and nobody else as long as that one is at work', async () => {
+    expect(await frontier({ code: 'running' })).toEqual({ ready: [], anchors: [], aside: [] })
+  })
+
+  test('also when an open wrapper has to step aside for the first one', async () => {
+    expect(await frontier({ desk: {} })).toEqual({ ready: [], anchors: [], aside: ['desk'] })
+  })
+
+  test('not when a person has to act before the first one can run', async () => {
+    const goesOn = { ready: ['report'], anchors: ['report'], aside: [] }
+    expect(await frontier({ desk: { mergeState: 'conflict-human' } })).toEqual(goesOn)
+    expect(await frontier({ desk: {}, stayedInTheWay: new Set(['desk']) })).toEqual(goesOn)
+  })
+
+  test.each<[string, NodeKind, string[]]>([
+    ['an open wrapper that has read it goes on after it', 'wrapper-git', ['code']],
+    ['a plain node that has read it runs anew, beside it', 'agent-single', ['code', 'desk']],
+  ])('%s, when the edge between the two is cut', async (_, kind, starts) => {
+    const { definition, scopeNodes, scopeIds } = def([
+      { id: 'code', kind: 'agent-single' },
+      { id: 'desk', kind },
+    ])
+    const before = row('code', 'done')
+    const left = { consumedUpstreamRunsJson: JSON.stringify({ code: before.id }) }
+    const f = await deriveFrontier(
+      [before, row('desk', 'interrupted', left), row('code', 'pending')],
+      definition,
+      scopeNodes,
+      scopeIds,
+      { containerRunId: null, iteration: 0 },
+      ups({ code: [], desk: [] }),
+      ...([NONE, NONE, NONE] as const),
+    )
+    expect(f.ready).toEqual(starts)
+  })
+
+  // A wrapper may have gone on since the cut. Its newest run has read nothing outside then, but the one of the node in it has.
+  test.each<[string, 'pending' | 'done', 'draft' | 'desk', string[]]>([
+    ['one that goes on waits for what a run that it keeps has read', 'pending', 'draft', ['code']],
+    ['one that goes on waits for what it has read itself', 'pending', 'desk', ['code']],
+    ['one with nothing to do keeps nobody waiting', 'done', 'draft', ['code', 'report']],
+  ])('of the finished wrappers, %s', async (_, asked, reader, starts) => {
+    const agents = (...ids: string[]) => ids.map((id) => ({ id, kind: 'agent-single' }))
+    const definition = {
+      nodes: [
+        ...agents('code', 'report'),
+        { id: 'desk', kind: 'wrapper-git', nodeIds: ['box'] },
+        { id: 'box', kind: 'wrapper-git', nodeIds: ['draft', 'asked'] },
+        ...agents('draft', 'asked'),
+      ],
+      edges: [],
+    } as unknown as WorkflowDefinition
+    const before = row('code', 'done')
+    const hasRead = (nodeId: string) => ({
+      consumedUpstreamRunsJson: JSON.stringify(nodeId === reader ? { code: before.id } : {}),
+    })
+    const desk = row('desk', 'done')
+    const box = row('box', 'done', { containerRunId: desk.id })
+    const f = await deriveFrontier(
+      [
+        ...[before, desk, box],
+        row('draft', 'done', { containerRunId: box.id, ...hasRead('draft') }),
+        row('desk', 'done', { rerunCause: WRAPPER_GOES_ON, ...hasRead('desk') }),
+        ...[row('asked', asked, { containerRunId: box.id }), row('code', 'pending')],
+        row('report', 'pending'),
+      ],
+      definition,
+      definition.nodes.slice(0, 3),
+      new Set(['code', 'report', 'desk']),
+      { containerRunId: null, iteration: 0 },
+      ups({ code: [], desk: [], report: ['desk'] }),
+      ...([NONE, NONE, NONE] as const),
+    )
+    expect(f.ready).toEqual(starts)
   })
 })
