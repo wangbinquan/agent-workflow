@@ -501,7 +501,9 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
       // (- task-question-open-wrapper-behind-target); 1134 → 1133.
       // 2026-12-31: an operation that needs what another one broke off on is told so instead of waiting for the end of the drive
       // (task-execution-recovery-required 409 15 → 16). No new code.
-      expect(Object.keys(frozen.codes).length).toBe(1133)
+      // The same day: + task-stopped (409 × 1), an answer or a decision for a task that has failed or was interrupted;
+      // 1133 → 1134.
+      expect(Object.keys(frozen.codes).length).toBe(1134)
       // RFC-737: the codes behind a name, `structural-diff-refs-failed` (500) among them, which RFC-735 took for gone when
       // its one written-out site left.
       expect(Object.keys(frozen.handedCodes).length).toBe(46)

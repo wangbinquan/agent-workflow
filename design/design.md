@@ -997,6 +997,7 @@ on exit (内部所有节点 done 后，同样在写锁内):
 - 还没有开始的 node_run（`pending`）也标 `interrupted`；让过路、正等着前面节点的包装器除外（RFC-751，
   `domain/steppingAside.ts` 的 `waitsAside`）：没有什么被打断，仍是 `pending`
 - task.status = `interrupted`，error_message = `daemon-restart`
+- 正在等人的任务照旧等着。只有一种例外：它有一步操作做到一半、结局不明，这时也标 `interrupted`，要人先放行（RFC-328 §7.3）；轮流发言的工作组不能继续，标 `failed`，被别的任务调用的除外
 - 用户可手动 resume
 
 ### 6.9 Daemon 优雅退出

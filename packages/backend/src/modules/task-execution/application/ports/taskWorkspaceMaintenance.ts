@@ -36,7 +36,7 @@ export interface TaskWorkspaceGcQueries {
   listMounts(taskId: string): Promise<readonly WorkspaceGcMount[]>
   existingTaskIds(taskIds: readonly string[]): Promise<ReadonlySet<string>>
   hasLiveOrRevivableChild(taskId: string): Promise<boolean>
-  hasWrapperToTakeUp(taskId: string): Promise<boolean>
+  needsNodeFolders(taskId: string): Promise<boolean>
   listStaleWebhookClaims(
     staleBefore: number,
   ): Promise<readonly { taskId: string; pruningAt: number }[]>

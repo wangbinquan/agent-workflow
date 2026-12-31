@@ -12,6 +12,9 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'vitest'
 
+import { enUS } from '../src/i18n/en-US'
+import { zhCN } from '../src/i18n/zh-CN'
+
 const SRC = readFileSync(
   resolve(import.meta.dirname, '..', 'src', 'routes', 'tasks.detail.tsx'),
   'utf-8',
@@ -41,6 +44,24 @@ describe('routes/tasks.detail.tsx — failed banner single-line summary', () => 
       /\.task-error-banner__summary\s*\{[^}]*white-space:\s*nowrap[^}]*overflow:\s*hidden[^}]*text-overflow:\s*ellipsis/,
     )
   })
+
+  // On 2026-12-31 a hint ended in “…” just where it said what to do.
+  test.each([
+    ['zh-CN', zhCN.tasks.failure, 96],
+    ['en-US', enUS.tasks.failure, 112],
+  ])(
+    'the next step has one line as well: %s keeps it short enough, and pointing at it shows it in full',
+    (_language, texts, most) => {
+      // A Chinese character is as wide as two Latin letters. So much fits beside the button in a window of 1280 pixels.
+      const width = (text: string) => text.replaceAll(/[^\x20-\xff]/g, '··').length
+      const hints = Object.entries({ ...texts, ...(texts.summary as Record<string, string>) })
+        .filter(([key]) => key.endsWith('int'))
+        .map(([key, text]) => [key, text as string] as const)
+      expect(hints.length).toBeGreaterThan(20)
+      expect(hints.filter(([, text]) => width(text) > most)).toEqual([])
+      expect(SRC).toMatch(/__summary muted" title=\{failure\.hint\}>/)
+    },
+  )
 
   test('the `<details>` block (full errorMessage) is preserved for click-to-expand', () => {
     // We only clip the one-line summary; users can still expand the full

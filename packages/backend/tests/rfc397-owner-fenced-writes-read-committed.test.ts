@@ -471,6 +471,7 @@ async function seedQuiescence(
           token: f.token,
           intentId: f.intentId,
           proof,
+          endedByDaemon: false,
           now: 50,
         })
       case 'recovered-close':
@@ -502,7 +503,12 @@ async function seedQuiescence(
   }
   return { prepared, current, call }
 }
-function assertEqOrder(recording: StatementRecording, keys: string[]) {
+/** A closure ends its task as well (RFC-328 §7.3), and the event about that draws its number last. */
+const toldBy = (kind: EqKind, f: Fixture) =>
+  kind === 'close' || kind === 'recovered-close'
+    ? [`task-execution:task-lifecycle:task:${f.taskId}`]
+    : []
+function assertEqOrder(recording: StatementRecording, keys: string[], told: string[] = []) {
   const statements = recording.dispatched
   const index = (pattern: RegExp) => statements.findIndex((s) => pattern.test(normalized(s.sql)))
   const ownerIndex = index(/from "task_execution_owners".*for update/)
@@ -513,9 +519,10 @@ function assertEqOrder(recording: StatementRecording, keys: string[]) {
   const firstWrite = index(/^update "task_execution_effect(?:_attempts|s)"/)
   expect(ownerIndex).toBeGreaterThanOrEqual(0)
   expect(rootIndex).toBeGreaterThan(ownerIndex)
-  expect(locks.map((s) => s.values[0])).toEqual([...new Set(keys)].sort())
+  const families = [...new Set(keys)].sort()
+  expect(locks.map((s) => s.values[0])).toEqual([...families, ...told])
   expect(locks[0]!.index).toBeGreaterThan(rootIndex)
-  expect(firstWrite).toBeGreaterThan(locks.at(-1)!.index)
+  expect(firstWrite).toBeGreaterThan(locks[families.length - 1]!.index)
 }
 
 /** Trigger DDL is deliberately outside the transaction under test. */
@@ -887,6 +894,7 @@ describeEachProvider('RFC-397 functional contracts', (h) => {
       assertEqOrder(
         result.recording,
         ['z', 'a'].map((key) => familyKey(f.lineage, key)),
+        toldBy(kind, f),
       )
   })
 
@@ -1193,6 +1201,7 @@ describeEachProvider(
           assertEqOrder(
             client.recording,
             ['a', 'z'].map((family) => familyKey(f.lineage, family)),
+            toldBy(kind, f),
           )
           if (kind === 'code-host') {
             const firstLock = client.recording.dispatched.findIndex((s) =>

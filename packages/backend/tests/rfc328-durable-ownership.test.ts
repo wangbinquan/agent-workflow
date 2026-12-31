@@ -705,9 +705,19 @@ describeEachProvider('RFC-328 归属与持久执行（双引擎）', (harness) =
           unresolvedEffectIds: [winner.effectId],
           verifiedAt: 30,
         }),
+        endedByDaemon: false,
         now: 30,
       })
       expect((await module.ownershipFor(database).read('task-unknown'))?.state).toBe('released')
+      // §7.3：任务随闭合写成失败，写明原因。这一步操作属于任务自己，不属于哪个节点。
+      const [failed] = await readTaskFixtures(database, { id: 'task-unknown' })
+      expect(failed).toMatchObject({
+        status: 'failed',
+        errorSummary: 'execution-effect-outcome-unknown',
+        errorMessage: 'outbound-mutation broke off: its outcome is unknown',
+        failedNodeId: null,
+        finishedAt: 30,
+      })
       const decision = (await firstRow(
         database
           .select()
@@ -753,7 +763,10 @@ describeEachProvider('RFC-328 归属与持久执行（双引擎）', (harness) =
         await submitCanonicalTaskExecutionIntent(
           tx,
           {
-            request: continuation('task-unknown', 'retry-node', 1),
+            request: {
+              ...continuation('task-unknown', 'retry-node', 1),
+              expectedTaskRevision: failed!.lifecycleEventRevision,
+            },
             replayAuthorizationId: 'authorization-1',
             authorizationScopeJson,
           },

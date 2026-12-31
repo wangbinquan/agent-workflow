@@ -1485,8 +1485,9 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1518 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1519 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
+  'packages/backend/tests/a-broken-merge-beside-a-person.test.ts',
   'packages/backend/tests/a-broken-merge-beside-others.test.ts',
   'packages/backend/tests/a-question-beside-a-document.test.ts',
   'packages/backend/tests/a-review-that-is-retried.test.ts',

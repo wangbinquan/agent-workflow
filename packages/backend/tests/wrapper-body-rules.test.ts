@@ -8,6 +8,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { NodeRunStatus, WorkflowDefinition } from '@agent-workflow/shared'
 
+import { needsNodeFolders } from '@/modules/task-execution/domain/nodeFolders'
 import { runsByPlace } from '@/modules/task-execution/domain/runsByPlace'
 import {
   bodyFrameOf,
@@ -198,6 +199,29 @@ describe('a wrapper run that the wrapper takes up again', () => {
     [false, []],
   ])('%j for a failed task with %j', (expected, texts) => {
     expect(hasWrapperToTakeUp(runs(...texts))).toBe(expected)
+  })
+
+  // And whether any other node has done something that lies in its folder only: an agent that has asked, or one whose merge
+  // waits for a person.
+  test.each([
+    [true, ['git:interrupted isolating', 'a:done merged']],
+    [true, ['a:done isolating']],
+    [true, ['a:done conflict-human', 'git:failed']],
+    [true, ['a:done pending-merge']],
+    [false, ['a:done isolating', 'a:failed isolating']],
+    [false, ['a:done merged', 'b:done merge-failed', 'c:done abandoned', 'd:awaiting_review']],
+    [false, ['fan:failed', 'part:done@fan isolating']],
+    // A member of a group has asked, and nobody can have that group go on.
+    [false, ['__wg_member__:done isolating']],
+  ])('%j, the other nodes included, for %j', (expected, texts) => {
+    const roleOf = (nodeId: string) =>
+      nodeId.startsWith('__')
+        ? 'synthetic'
+        : /^(git|loop|fan)/.test(nodeId)
+          ? 'container'
+          : 'node-attempt'
+    const rows = runs(...texts).map((run) => ({ ...run, role: roleOf(run.nodeId) }) as const)
+    expect(needsNodeFolders(rows)).toBe(expected)
   })
 })
 

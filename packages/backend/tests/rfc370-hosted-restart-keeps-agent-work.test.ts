@@ -312,11 +312,15 @@ describeEachProvider(
       60_000,
     )
 
-    for (const [gate, ending, end] of [
-      ['review', 'an orderly stop', stop],
-      ['question', 'a crash or a hand-over to a new release', crash],
+    // An operation whose outcome nobody knows makes the task stop as well. It is interrupted and has not failed, or the
+    // platform would end the agent and its work would be lost.
+    for (const [gate, ending, end, isUnknown] of [
+      ['review', 'an orderly stop', stop, false],
+      ['question', 'a crash or a hand-over to a new release', crash, false],
+      ['review', 'a crash or a hand-over to a new release', crash, true],
+      ['question', 'an orderly stop', stop, true],
     ] as const)
-      test(`an agent at work beside an open ${gate} is taken up when the task goes on, after ${ending}`, async () => {
+      test(`an agent at work beside an open ${gate} is taken up when the task goes on, after ${ending}${isUnknown ? ' that left an operation open' : ''}`, async () => {
         const { node, edges, open, status } = gates[gate]
         const spec = {
           agents: { writer: {} },
@@ -341,10 +345,12 @@ describeEachProvider(
           await runIs(f, 'gate', status)
           expect(await f.settled()).toBe(status)
           await end(first)
+          if (isUnknown) await leaveOneOperationOpen(f)
 
           const second = await f.service()
           // The daemon has nothing to go on with before the person has answered.
           expect(await second.recover()).toEqual([])
+          expect((await f.task()).status).toBe(isUnknown ? 'interrupted' : status)
           expect((await f.runs('writer')).map((r) => [r.id, r.status])).toEqual([
             [run!.id, 'pending'],
           ])

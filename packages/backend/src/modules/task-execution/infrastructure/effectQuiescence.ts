@@ -21,14 +21,23 @@ import { tablesOf, type PersistenceTables } from '@/platform/persistence/session
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 
-import { cleanJsonText } from '@agent-workflow/shared'
+import {
+  allowedFromForTaskEvent,
+  cleanJsonText,
+  DAEMON_RESTART_ERROR_SUMMARY,
+  targetForTaskEvent,
+} from '@agent-workflow/shared'
 import { and, asc, eq, inArray, isNull, like } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
+import { publishCommittedEventsAfterCommit } from '@/platform/events/committed/runtime'
+import type { CommittedEventRef } from '@/platform/events/committed/types'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { engineOf } from '@/platform/persistence/databaseTransaction'
 import { withTaskExecutionAggregateWrite } from './ownedTaskExecution'
 import { taskAggregateWrite } from './taskDefinitionWriteParticipant'
+import { taskReadColumns } from './taskRepositorySql'
+import { writeTaskRuntimeLifecycleInTx } from './taskRuntimeLifecyclePersistence'
 import type {
   ManagedProcessQuiescenceAuthority,
   ManagedProcessQuiescenceInput,
@@ -47,6 +56,8 @@ import {
   HOSTED_EXECUTION_RECOVERY_CLASS,
   type AttemptEvidence,
 } from '../domain/executionEffect'
+import { canonicalTaskLineageScope, decodeLineageSlotPath } from '../domain/executionIntent'
+import type { TaskEngineKind } from '../domain/taskEngine'
 import {
   assertExclusiveDaemonLockProof,
   assertOwnershipToken,
@@ -70,6 +81,7 @@ export const UNRESOLVED_ATTEMPT_STATES = ['prepared', 'acting', 'recovery-requir
 type OwnerRow = PersistenceTables['taskExecutionOwners']['$inferSelect']
 type EffectRow = PersistenceTables['taskExecutionEffects']['$inferSelect']
 type AttemptRow = PersistenceTables['taskExecutionEffectAttempts']['$inferSelect']
+type UnresolvedAttempt = Readonly<{ attempt: AttemptRow; effect: EffectRow }>
 
 /** RFC-397：跨任务的 family 不受任务根保护；完整键去重排序后，在首次写入前一次取齐。 */
 export async function lockEffectFamiliesTx(
@@ -124,7 +136,7 @@ export function resolveQuiescenceAuthority(
   }
 }
 
-export function parseJsonRecord(value: string | null): Readonly<Record<string, unknown>> | null {
+function parseJsonRecord(value: string | null): Readonly<Record<string, unknown>> | null {
   if (value === null) return null
   try {
     const parsed: unknown = JSON.parse(value)
@@ -134,6 +146,12 @@ export function parseJsonRecord(value: string | null): Readonly<Record<string, u
   } catch {
     return null
   }
+}
+
+/** What an operation that broke off has left as the reason. */
+export function brokeOffBecause(receiptJson: string | null): string {
+  const reason = parseJsonRecord(receiptJson)?.error
+  return typeof reason === 'string' ? reason : 'its outcome is unknown'
 }
 
 /**
@@ -228,7 +246,7 @@ async function loadUnresolvedAttemptsTx(
   tx: PersistenceTx,
   taskId: string,
   kind?: EffectRow['kind'],
-): Promise<readonly { readonly attempt: AttemptRow; readonly effect: EffectRow }[]> {
+): Promise<readonly UnresolvedAttempt[]> {
   const { taskExecutionEffectAttempts, taskExecutionEffects } = tablesOf(tx)
   return await tx
     .select({ attempt: taskExecutionEffectAttempts, effect: taskExecutionEffects })
@@ -612,20 +630,94 @@ export async function resolveQuiescedManagedProcesses(
  */
 export const terminalizeTaskExecutionIntentsTx = terminalizeTaskExecutionIntentsInTx
 
+/** The engine of a workgroup whose members take turns. */
+const TURNS: TaskEngineKind = 'workgroup-turns'
+
+/**
+ * RFC-328 §7.3: a task that has not ended does so with the closure, whatever it still waits for. Nothing can take it on any
+ * more: until a person has allowed the operation to be repeated, every continuation is refused, that of an answer or of a
+ * decision as well, and the acts that allow it (a resume, a retry, a sync) are for a task that has stopped. What waits for a
+ * person in the task stays open, and is settled after that.
+ *
+ * It fails, for the reason of the first operation that broke off, or else of the first whose end nobody has seen. If it is the
+ * end of the daemon that has cut it short, it is interrupted, as every task is that was at work then: what an agent still does
+ * for it at the platform is kept, and a task that has called it takes it up again. A workgroup whose members take turns fails
+ * then as well, unless it has been called: nobody is offered to have it go on.
+ */
+async function endTaskTx(
+  tx: PersistenceTx,
+  taskId: string,
+  unresolved: readonly UnresolvedAttempt[],
+  endedByDaemon: boolean,
+  now: number,
+): Promise<readonly CommittedEventRef[]> {
+  const { tasks } = tablesOf(tx)
+  const columns = taskReadColumns(tx)
+  const [task] = await tx
+    .select({
+      status: tasks.status,
+      errorSummary: tasks.errorSummary,
+      parentTaskId: tasks.parentTaskId,
+      engineKind: columns.engineKind,
+      executionLineageId: columns.executionLineageId,
+      lineageSlotPathJson: columns.lineageSlotPathJson,
+    })
+    .from(tasks)
+    .where(eq(tasks.id, taskId))
+  if (task === undefined) return []
+  const mayGoOn = task.engineKind !== TURNS || task.parentTaskId !== null
+  const interrupted = endedByDaemon && mayGoOn
+  const event = { kind: interrupted ? 'interrupt' : 'fail' } as const
+  if (!allowedFromForTaskEvent(event).includes(task.status)) return []
+  const inOrder = [...unresolved].sort((a, b) => (a.attempt.id < b.attempt.id ? -1 : 1))
+  const { attempt, effect } =
+    inOrder.find((each) => each.attempt.state === 'recovery-required') ?? inOrder[0]!
+  const brokeOff = `${effect.kind} broke off: ${brokeOffBecause(attempt.receiptJson)}`
+  // The place of a run is that of its task, and the node. An operation of the task itself has the place of the task.
+  const place = decodeLineageSlotPath(effect.slotPathJson)
+  const isOfARun = place.length > canonicalTaskLineageScope(taskId, task).slotPath.length
+  const written = await writeTaskRuntimeLifecycleInTx(tx, {
+    taskId,
+    from: task.status,
+    to: targetForTaskEvent(event),
+    now,
+    workspacePruneDecision: { prune: false },
+    previousErrorSummary: task.errorSummary,
+    extra: interrupted
+      ? {
+          finishedAt: now,
+          errorSummary: DAEMON_RESTART_ERROR_SUMMARY,
+          errorMessage: `the daemon interrupted this task, and ${brokeOff}`,
+        }
+      : {
+          finishedAt: now,
+          errorSummary: 'execution-effect-outcome-unknown',
+          errorMessage: brokeOff,
+          failedNodeId: isOfARun ? place.at(-1)!.stableNodeKey : null,
+        },
+  })
+  return written === null || written.eventRef === null ? [] : [written.eventRef]
+}
+
+/** What a closure has written: whose the task is now, and what is told of it once the transaction has ended. */
+type Closed = Readonly<{ owner: OwnerSnapshot; eventRefs: readonly CommittedEventRef[] }>
+
 /**
  * Terminalize an ambiguous execution generation only after a task-wide quiescence proof exists:
  * every still-open attempt becomes outcome-unknown, its fences release, the lineage keeps a
- * requires-actor replay decision, active intents fail and the owner row is released. A
- * response-loss path may mark recovery-required by itself, but it can never release resource
- * holds or the owner — that is exactly what this closure is for.
+ * requires-actor replay decision, active intents fail, the task ends unless it has, and the owner
+ * row is released. A response-loss path may mark recovery-required by itself, but it can never
+ * release resource holds or the owner — that is exactly what this closure is for.
  */
 async function closeOutcomeUnknownAndReleaseTx(input: {
   readonly tx: PersistenceTx
   readonly owner: OwnerRow
   readonly proof: VerifiedOutcomeUnknownClosure
   readonly allowedOwnerStates: readonly TaskOwnerState[]
+  /** Whether it is the end of the daemon, and not of the drive alone, that has left it so. */
+  readonly endedByDaemon: boolean
   readonly now: number
-}): Promise<OwnerSnapshot> {
+}): Promise<Closed> {
   const { tx, owner, now } = input
   const unresolved = await loadUnresolvedAttemptsTx(tx, owner.taskId)
   const actualEffectIds = [...new Set(unresolved.map((row) => row.effect.id))].sort()
@@ -741,6 +833,7 @@ async function closeOutcomeUnknownAndReleaseTx(input: {
     failureCode: 'task-execution-outcome-unknown',
     now,
   })
+  const eventRefs = await endTaskTx(tx, owner.taskId, unresolved, input.endedByDaemon, now)
   const { taskExecutionOwners } = tablesOf(tx)
   const released = await tx
     .update(taskExecutionOwners)
@@ -769,7 +862,7 @@ async function closeOutcomeUnknownAndReleaseTx(input: {
       `task '${owner.taskId}' outcome-unknown release lost`,
     )
   }
-  return ownerSnapshot(row)
+  return { owner: ownerSnapshot(row), eventRefs }
 }
 
 /** Exact-owner closure: the process-local driver proves task-wide quiescence with its own token. */
@@ -779,6 +872,7 @@ export async function closeOutcomeUnknownAndRelease(
     readonly token: OwnershipToken
     readonly intentId: string
     readonly proof: VerifiedOutcomeUnknownClosure
+    readonly endedByDaemon: boolean
     readonly now?: number
   },
 ): Promise<OwnerSnapshot> {
@@ -789,7 +883,7 @@ export async function closeOutcomeUnknownAndRelease(
   }
   const allowedOwnerStates: readonly TaskOwnerState[] = ['claimed', 'revoked', 'recovery-required']
   const now = input.now ?? Date.now()
-  return await withTaskExecutionAggregateWrite(db, async (tx) => {
+  const closed = await withTaskExecutionAggregateWrite(db, async (tx) => {
     const owner = await lockAndAssertOwnerTx(
       tx,
       ownershipTuple(input.token),
@@ -803,9 +897,12 @@ export async function closeOutcomeUnknownAndRelease(
       owner,
       proof: input.proof,
       allowedOwnerStates,
+      endedByDaemon: input.endedByDaemon,
       now,
     })
   })
+  await publishCommittedEventsAfterCommit(db, closed.eventRefs)
+  return closed.owner
 }
 
 /** Successor-daemon closure: a new daemon generation closes the old owner's ambiguous generation. */
@@ -831,7 +928,7 @@ export async function closeRecoveredOutcomeUnknownAndRelease(
   }
   const allowedOwnerStates: readonly TaskOwnerState[] = ['revoked', 'recovery-required']
   const now = input.now ?? Date.now()
-  return await withTaskExecutionAggregateWrite(db, async (tx) => {
+  const closed = await withTaskExecutionAggregateWrite(db, async (tx) => {
     const owner = await lockAndAssertOwnerTx(
       tx,
       input.owner,
@@ -845,9 +942,12 @@ export async function closeRecoveredOutcomeUnknownAndRelease(
       owner,
       proof: input.proof,
       allowedOwnerStates,
+      endedByDaemon: true,
       now,
     })
   })
+  await publishCommittedEventsAfterCommit(db, closed.eventRefs)
+  return closed.owner
 }
 
 /** 接管者对一次 code-host 变更探针的确定性结论。`unknown` 的探针根本不进这里。 */

@@ -27,7 +27,7 @@ import type {
   WorkspaceGcMount,
   WorkspaceGcTask,
 } from '../application/ports/taskWorkspaceMaintenance'
-import { hasWrapperToTakeUp } from '../domain/wrapperBody'
+import { needsNodeFolders } from '../domain/nodeFolders'
 import { existingTaskIds } from './existingTaskIds'
 import { nodeRunReadColumns } from './nodeRunQueries'
 
@@ -222,10 +222,10 @@ export class TaskWorkspaceMaintenanceStore
     )
   }
 
-  async hasWrapperToTakeUp(taskId: string): Promise<boolean> {
+  async needsNodeFolders(taskId: string): Promise<boolean> {
     const { nodeRuns } = tablesOf(this.database)
     const run = nodeRunReadColumns(this.database)
-    return hasWrapperToTakeUp(
+    return needsNodeFolders(
       await this.database
         .select({
           id: run.id,
@@ -234,7 +234,9 @@ export class TaskWorkspaceMaintenanceStore
           containerRunId: run.containerRunId,
           iteration: run.iteration,
           parentNodeRunId: run.parentNodeRunId,
+          role: run.role,
           status: run.status,
+          mergeState: run.mergeState,
           rerunCause: run.rerunCause,
           wrapperProgressJson: run.wrapperProgressJson,
           supersededByReview: run.supersededByReview,
@@ -244,7 +246,6 @@ export class TaskWorkspaceMaintenanceStore
           and(
             eq(nodeRuns.taskId, taskId),
             eq(nodeRuns.recordMode, 'executable'),
-            eq(nodeRuns.role, 'container'),
             isNull(nodeRuns.containerRunId),
           ),
         ),

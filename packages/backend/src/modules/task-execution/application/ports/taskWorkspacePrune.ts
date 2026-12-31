@@ -44,8 +44,8 @@ export interface WorkspaceMaintenanceStore {
   listTasks(ids: readonly string[]): Promise<readonly WorkspaceTaskRecord[]>
   listTaskRepositories(taskId: string): Promise<readonly WorkspaceTaskRepositoryRecord[]>
   hasLiveOrRevivableChild(taskId: string): Promise<boolean>
-  /** Whether a wrapper of this task goes on where it stopped once the task is resumed. */
-  hasWrapperToTakeUp(taskId: string): Promise<boolean>
+  /** Whether something that this task goes on with lies in the folders of its nodes and nowhere else. */
+  needsNodeFolders(taskId: string): Promise<boolean>
   claimWorkspace(taskId: string, now: number): Promise<boolean>
   claimIsoWorkspace(taskId: string, now: number): Promise<boolean>
   reclaimWebhookWorkspace(taskId: string, expectedAt: number, now: number): Promise<boolean>

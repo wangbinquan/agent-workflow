@@ -18,7 +18,10 @@
 //
 // 全部持久化动作走 `TaskExecutionPersistence` 的命名端口，provider 只在 bootstrap 选。
 
-import { DAEMON_SHUTDOWN_ABORT_REASON } from '@agent-workflow/shared'
+import {
+  DAEMON_SHUTDOWN_ABORT_REASON,
+  isDaemonInterruptionAbortReason,
+} from '@agent-workflow/shared'
 import type { TaskExecutionTopologyLogger } from '../application/ports/taskExecutionTopology'
 import type { TaskExecutionPersistence } from '../application/ports/taskExecutionPersistence'
 import { sha256Hex } from '@/platform/contracts/hash'
@@ -71,7 +74,14 @@ export async function releaseTaskDriverAndFinalize(
 
   deps.stopHeartbeat(ownershipTokenKey(token))
   try {
-    await transferOwnerRow(persistence, { taskId: input.taskId, token, intentId, stopResult })
+    const endedByDaemon = isDaemonInterruptionAbortReason(input.controller.signal.reason)
+    await transferOwnerRow(persistence, {
+      taskId: input.taskId,
+      token,
+      intentId,
+      stopResult,
+      endedByDaemon,
+    })
   } finally {
     registry.settle(token)
   }
@@ -94,9 +104,10 @@ async function transferOwnerRow(
     readonly token: OwnershipToken
     readonly intentId: string
     readonly stopResult: RuntimeStopResult
+    readonly endedByDaemon: boolean
   },
 ): Promise<void> {
-  const { token, intentId, stopResult } = input
+  const { token, intentId, stopResult, endedByDaemon } = input
   const owner = await persistence.ownership.read(input.taskId)
   if (owner !== null && owner.epoch === token.epoch) {
     if (stopResult.kind === 'released') {
@@ -138,6 +149,7 @@ async function transferOwnerRow(
             unresolvedEffectIds,
             verifiedAt,
           }),
+          endedByDaemon,
           now: verifiedAt,
         })
       } else {

@@ -3,7 +3,8 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 //
 // 蓝本是 SQLite 侧原来的 `transitionHumanGateTaskTx`（生产跑了最久的那份），语义与错误类逐条保留：
 // 任务不存在 → NotFoundError('task-not-found')；修订号不符 /
-// CAS 失败 → ConcurrentTaskTransition；状态不在合法源集合 → ConflictError('illegal-task-transition')。
+// CAS 失败 → ConcurrentTaskTransition；状态不在合法源集合 → ConflictError('illegal-task-transition')；人要处理的那个任务
+// 已经失败或中断 → ConflictError('task-stopped')。
 // 此前 PostgreSQL 侧的重推（`transitionPostgresqlHumanGateTaskTx`）把这三类都折成了
 // TaskExecutionError('task-continuation-*')——同一个端口两种回答，正是 RFC-359 要消灭的 A 类缺陷。
 //
@@ -14,6 +15,8 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first } from '@/platform/persistence/queryHelpers'
 import {
   allowedFromForTaskEvent,
+  isTerminalTaskStatus,
+  RESUMABLE_TASK_STATUSES,
   targetForTaskEvent,
   type TaskStatus,
   type TaskTransitionEvent,
@@ -114,13 +117,19 @@ export async function transitionHumanGateTask(
         ? ['awaiting_human']
         : allowedFromForTaskEvent(event)
   const from = row.status as TaskStatus
+  const release = input.transition === 'release-review' || input.transition === 'release-human'
   if (!expectedFrom.includes(from)) {
+    // What waits for a person stays open when the task fails or is interrupted, and is taken once the task goes on.
+    if (release && isTerminalTaskStatus(from) && RESUMABLE_TASK_STATUSES.includes(from))
+      throw new ConflictError(
+        'task-stopped',
+        `task ${input.taskId} is '${from}'; it takes answers and decisions once it goes on`,
+      )
     throw new ConflictError(
       'illegal-task-transition',
       `task ${input.taskId} status='${from}' cannot ${input.transition}`,
     )
   }
-  const release = input.transition === 'release-review' || input.transition === 'release-human'
   const to = targetForTaskEvent(event)
   const updated = await tx
     .update(tasks)

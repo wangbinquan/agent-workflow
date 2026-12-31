@@ -18,6 +18,8 @@ export interface TaskFailureInput {
   failureCode?: FailureCode | null
   errorSummary?: string | null
   errorMessage?: string | null
+  /** How the task goes on: by its own button, through the one that has called it, or not at all. */
+  goesOn?: 'here' | 'through-its-caller' | 'not'
 }
 
 export interface TaskFailureCopy {
@@ -43,6 +45,8 @@ const EXACT_TOKENS: Record<string, string> = {
   // RFC-626：升级到新的大版本结构时，旧版本的运行记录接不上的任务被结束。
   'ended by upgrade': 'endedByUpgrade',
   'scheduler error': 'schedulerError',
+  // RFC-328 §7.3: an operation broke off, and nobody knows whether it was carried out.
+  'execution-effect-outcome-unknown': 'outcomeUnknown',
   'dw-generate-exhausted': 'dwGenerateExhausted',
   'dw-reject-exhausted': 'dwRejectExhausted',
   // RFC-350：不活跃超时收割（僵尸任务）。
@@ -69,6 +73,15 @@ function summaryTokenKey(summary: string): string | null {
   }
   if (EXITED_WITH_CODE.test(summary)) return 'exitedWithCode'
   return null
+}
+
+/** The next step that goes with a summary token; null: there is none for this task. */
+function summaryHintKey(tokenKey: string, input: TaskFailureInput): string | null {
+  const key = `tasks.failure.summary.${tokenKey}`
+  if (tokenKey === 'outcomeUnknown' && input.goesOn === 'not') return null
+  return tokenKey === 'outcomeUnknown' && input.goesOn === 'through-its-caller'
+    ? `${key}__calledHint`
+    : `${key}__hint`
 }
 
 export function describeTaskFailure(input: TaskFailureInput): TaskFailureCopy {
@@ -98,10 +111,10 @@ export function describeTaskFailure(input: TaskFailureInput): TaskFailureCopy {
     if (tokenKey !== null) {
       const key = `tasks.failure.summary.${tokenKey}`
       if (i18n.exists(key)) {
-        const hintKey = `${key}__hint`
+        const hintKey = summaryHintKey(tokenKey, input)
         return {
           title: t(key),
-          ...(i18n.exists(hintKey) ? { hint: t(hintKey) } : {}),
+          ...(hintKey !== null && i18n.exists(hintKey) ? { hint: t(hintKey) } : {}),
           ...(raw !== undefined ? { raw } : {}),
           matched: 'summary-token',
         }

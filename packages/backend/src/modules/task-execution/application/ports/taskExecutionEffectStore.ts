@@ -230,14 +230,16 @@ export interface TaskExecutionEffectPersistence {
   ): Promise<RecoveredManagedProcessResolution>
   /**
    * Terminalize an ambiguous generation only under a task-wide quiescence proof:
-   * open attempts become outcome-unknown, fences release, active intents fail and
-   * the exact owner is released. A response-loss path may mark recovery-required
-   * by itself but can never release holds or the owner.
+   * open attempts become outcome-unknown, fences release, active intents fail, the
+   * task ends unless it has, and the exact owner is released. A response-loss path
+   * may mark recovery-required by itself but can never release holds or the owner.
    */
   closeOutcomeUnknownAndRelease(input: {
     readonly token: OwnershipToken
     readonly intentId: string
     readonly proof: VerifiedOutcomeUnknownClosure
+    /** The daemon is stopping, which is why the drive is over: the task is interrupted then, and has not failed. */
+    readonly endedByDaemon: boolean
     readonly now?: number
   }): Promise<OwnerSnapshot>
 }

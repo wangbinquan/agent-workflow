@@ -269,6 +269,7 @@ async function approveResponseLossDriftFixture(input: {
       unresolvedEffectIds: [unresolved.id],
       verifiedAt: 20,
     }),
+    endedByDaemon: false,
     now: 20,
   })
   expect(
@@ -480,6 +481,7 @@ describeEachProvider('RFC-328 code-host per-send attempt ledger', (harness) => {
         unresolvedEffectIds: [unresolved.id],
         verifiedAt: 20,
       }),
+      endedByDaemon: false,
       now: 20,
     })
     expect(

@@ -76,8 +76,11 @@ describe('RFC-108 nextTaskStatus — 转移表 oracle 与 allowedFrom 自洽', (
       'pending',
       'running',
     ])
-    // reaper / shutdown: pending|running → interrupted (awaiting_* NOT reaped)
+    // reaper / shutdown: pending|running → interrupted; awaiting_* only when an operation of the task was cut short whose
+    // outcome nobody knows (RFC-328 §7.3), else it is NOT reaped
     expect([...allowedFromForTaskEvent({ kind: 'interrupt' })].sort()).toEqual([
+      'awaiting_human',
+      'awaiting_review',
       'pending',
       'running',
     ])

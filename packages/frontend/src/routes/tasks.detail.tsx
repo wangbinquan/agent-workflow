@@ -917,6 +917,7 @@ function TaskDetailPage() {
               failureCode: tk.failureCode ?? null,
               errorSummary: tk.errorSummary,
               errorMessage: tk.errorMessage,
+              goesOn: howTaskGoesOn({ parentTaskId: tk.parentTaskId, showResume }),
             })
             return (
               <div className="task-error-banner" role="alert">
@@ -925,7 +926,9 @@ function TaskDetailPage() {
                     <strong>{t('tasks.failedBanner')}</strong> <span>{failure.title}</span>
                   </div>
                   {failure.hint !== undefined && (
-                    <div className="task-error-banner__summary muted">{failure.hint}</div>
+                    <div className="task-error-banner__summary muted" title={failure.hint}>
+                      {failure.hint}
+                    </div>
                   )}
                   <details className="task-error-banner__details">
                     <summary>{t('common.details')}</summary>
@@ -2307,6 +2310,15 @@ export function canOfferResume(input: {
   if (resumeStatus(input.status, input.worktreePath) !== 'ready') return false
   if (input.isWorkgroup && !input.isDynamicWorkgroup) return false
   return true
+}
+
+/** How a task that has failed goes on. One that another task has called is refused by itself (`call-row-finalized`). */
+export function howTaskGoesOn(input: {
+  parentTaskId?: string | null
+  showResume: boolean
+}): 'here' | 'through-its-caller' | 'not' {
+  if (input.parentTaskId != null && input.parentTaskId !== '') return 'through-its-caller'
+  return input.showResume ? 'here' : 'not'
 }
 
 export function roomWakeHint(input: {

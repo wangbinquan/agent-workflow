@@ -267,6 +267,69 @@ export const workgroup = (
   },
 })
 
+/** A workflow whose only node calls such a group. Its persons are users then. */
+export const callsAGroup = (
+  mode: Mode,
+  members: readonly string[],
+  more: SquadOptions = {},
+): RestartSceneSpec => ({
+  agents: workgroup(mode, members).agents,
+  definition: () =>
+    definition({
+      nodes: [
+        {
+          id: 'call',
+          kind: 'call-workgroup',
+          workgroupName: 'squad',
+          goalTemplate: 'fix payments',
+        },
+      ],
+    }),
+  task: (agent) => {
+    const {
+      workgroupId,
+      workgroupName,
+      members: listed,
+      ...group
+    } = squad(mode, agent, members, more)
+    return {
+      refClosureJson: JSON.stringify({
+        workflows: {},
+        workgroups: {
+          squad: {
+            id: workgroupId,
+            version: 1,
+            group: {
+              ...group,
+              id: workgroupId,
+              name: workgroupName,
+              description: '',
+              outputContract: 'files',
+              members: listed.map((member, sortOrder) => ({ ...member, sortOrder })),
+              version: 1,
+              schemaVersion: 1,
+              createdAt: 1,
+              updatedAt: 1,
+            },
+          },
+        },
+      }),
+    }
+  },
+  async seed({ db }) {
+    for (const id of more.people ?? [])
+      await insertOne(db, tablesOf(db).users, {
+        id,
+        username: id,
+        displayName: id,
+        role: 'user',
+        status: 'active',
+        createdAt: 1,
+        updatedAt: 1,
+      })
+  },
+})
+
 export const cards = async (f: RestartScene) =>
   (await f.db.select().from(tablesOf(f.db).workgroupAssignments))
     .map(({ title, status }) => `${title}: ${status}`)

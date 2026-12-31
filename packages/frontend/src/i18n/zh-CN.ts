@@ -12082,11 +12082,16 @@ export const zhCN: Resources = {
         liveChildSurvived: '上一次运行的代理进程仍未退出，无法安全重跑。',
         liveChildSurvived__hint: '稍候片刻再试；若持续出现，用「诊断」检查并清理残留进程。',
         daemonRestart: '服务重启中断了任务。',
-        daemonRestart__hint: '点「继续执行」从中断处恢复（开启自动恢复后会自动续跑）。',
+        daemonRestart__hint: '点「继续任务」从中断处恢复（开启自动恢复后会自动续跑）。',
         orphanReconcile: '服务运行期间检测到任务失联，已标记为中断。',
         canceledByUser: '任务已被手动取消。',
         endedByUpgrade: '升级时结束：旧版本的运行记录无法在新版本继续。',
         schedulerError: '调度器内部错误导致任务失败。',
+        outcomeUnknown: '有一步操作做到一半断了，做没做成不知道。',
+        outcomeUnknown__hint:
+          '点「继续任务」接着做，那一步可能重复一次；又停在这个节点，就用接口或 MCP 的 retry_node 重做它。',
+        outcomeUnknown__calledHint:
+          '这个任务由上层任务调用，不能单独继续。到上层任务里重试调用它的节点，会重新调用一次。',
         schedulerStalled: '调度停滞：有节点长时间无法推进。',
         schedulerStalled__hint: '用「诊断」查看阻塞原因，或重启 daemon 后恢复任务。',
         dwGenerateExhausted: '动态工作流多次生成仍不可用，已停止重试。',
@@ -12157,7 +12162,7 @@ export const zhCN: Resources = {
         confirmApply: '确认应用',
         closeAfterFailure: '关闭',
         applyFailedBanner:
-          '状态修复已生效，但任务续跑失败。可关闭本窗后重新诊断，或到任务详情页点「继续执行」。',
+          '状态修复已生效，但任务续跑失败。可关闭本窗后重新诊断，或到任务详情页点「继续任务」。',
         applyFailedDetail: '失败详情',
         applying: '应用中…',
         cancel: '取消',
@@ -14601,6 +14606,13 @@ export const zhCN: Resources = {
     'task-filter-invalid': '任务筛选参数不合法。',
     'task-not-cancelable': '该任务已处于终态，无法取消。',
     'task-terminal': '所属任务已结束，本条待办已封存，提交未保存。',
+    'task-stopped': '任务已经失败或中断，现在不收回答和评审决定，这次提交没有保存。',
+    'task-stopped__hint': '先到任务页让它继续，再回来处理。',
+    'illegal-task-transition': '任务现在的状态做不了这一步。',
+    'illegal-task-transition__hint': '它还在执行的，等节点做完再试；它在等评审的，先处理评审。',
+    'call-row-finalized': '这个任务由上层任务调用，上层里调用它的那一步已经结束，不能单独继续。',
+    'call-row-finalized__hint':
+      '到上层任务里点「继续任务」；那里没有这个按钮的，重试调用它的节点。',
     'task-not-resumable': '该任务还在运行或未失败，无法 resume。',
     'task-still-running': '任务还在运行，请先取消。',
     'task-recovery-in-progress': '该任务或共享工作区正在恢复，请等待当前恢复完成后再操作。',
@@ -14648,6 +14660,9 @@ export const zhCN: Resources = {
     'task-question-target-will-not-rerun':
       '“{{node}}”不会再执行：它所在的分支没有走到，或者所在的循环已经用完轮数。',
     'task-question-target-will-not-rerun__hint': '请交给别的节点。',
+    'task-execution-outcome-unknown':
+      '任务里有一步操作做到一半断了，做没做成不知道。要先由人让它再做一次，才能处理这一条。',
+    'task-execution-outcome-unknown__hint': '先重试失败的节点，再回来处理。',
     'manual-question-title-required': '问题标题必填。',
     'manual-question-title-too-long': '问题标题超出长度上限。',
     'manual-question-body-required': '问题正文必填。',

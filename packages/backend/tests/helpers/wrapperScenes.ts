@@ -6,6 +6,7 @@ import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { eq } from 'drizzle-orm'
 import {
+  migrateWorkflowDefinitionToLatest,
   REVIEW_INPUT_PORT_NAME,
   type WorkflowDefinition,
   type WorkflowEdge,
@@ -418,6 +419,12 @@ type AgentIds = Readonly<Record<string, string>>
 /** What there is about an agent that hands over a list, one line for each item. */
 export const LISTS = { outputKinds: { out: 'list<string>' } }
 
+/** Until the gate of this node is open, for a case that acts while something beside it is at work. */
+export async function isOpen(f: Scene, gate: string): Promise<void> {
+  while (!(await f.statuses(gate)).some((status) => status.startsWith('awaiting_')))
+    await Bun.sleep(20) // sleep-ok: the scheduler opens it, there is nothing to await here
+}
+
 /**
  * Every merge into this folder fails until the function that comes back is called: something holds its index, as a git
  * program does that was killed.
@@ -434,25 +441,28 @@ export const CALLS_ANOTHER = () => ({
   nodes: [{ id: 'call', kind: 'call-workflow', workflowName: 'called' }],
   edges: [edge('m1', ['box', 'git_diff'], ['call', 'req'])],
 })
-/** The columns of a task that has such a node: the other workflow, which hands over as `report` what its agent says. */
+/**
+ * The columns of a task that has such a node: the other workflow, which hands over as `report` what its agent says. `beside`:
+ * who else works in it.
+ */
 export const theOtherWorkflow =
-  (db: PersistenceDb) =>
+  (db: PersistenceDb, beside: Plan = { agents: {} }) =>
   async (agents: AgentIds): Promise<Columns> => {
     const id = newId()
-    const definition = {
-      $schema_version: 4,
-      inputs: [{ kind: 'text', key: 'req', label: 'r' }],
+    const { nodes, edges, ...rest } = workflowOf(beside)(agents)
+    const definition = migrateWorkflowDefinitionToLatest({
+      ...rest,
       nodes: [
-        { id: 'in2', kind: 'input', inputKey: 'req' },
+        ...nodes,
         agentNode('worker', agents),
         {
           id: 'out2',
           kind: 'output',
           ports: [{ name: 'report', bind: { nodeId: 'worker', portName: 'out' } }],
-        },
+        } as WorkflowNode,
       ],
-      edges: [edge('c1', ['in2', 'req'], ['worker', 'req'])],
-    } as WorkflowDefinition
+      edges: [...edges, edge('c1', ['in1', 'req'], ['worker', 'req'])],
+    })
     await workflowFixture(db, { id, name: 'called', definition: JSON.stringify(definition) })
     return {
       refClosureJson: JSON.stringify({ workflows: { called: { id, version: 1, definition } } }),

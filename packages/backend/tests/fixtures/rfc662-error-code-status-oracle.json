@@ -2839,6 +2839,9 @@
     "task-still-running": {
       "409": 6
     },
+    "task-stopped": {
+      "409": 1
+    },
     "task-terminal": {
       "409": 6
     },

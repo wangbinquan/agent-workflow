@@ -52,13 +52,17 @@ export const breaksOff = (
     await then?.()
   })
 
-/** Of a task whose agents are held by hand: the merge of this work breaks off. The folder is free again afterwards. */
+/**
+ * Of a task whose agents are held by hand: the merge of this work into `folder`, which is the task's, breaks off. The folder is
+ * free again afterwards.
+ */
 export async function breaksOffByHand(
   f: RestartScene,
   work: number,
   answer: Readonly<Record<string, string>>,
+  folder = join(f.root, 'worktrees', f.taskId),
 ): Promise<void> {
-  const release = await jam(join(f.root, 'worktrees', f.taskId))
+  const release = await jam(folder)
   f.work.finish(work, answer)
   await untilItBrokeOff(f.db)
   release()

@@ -63,9 +63,9 @@ import {
   type AttemptEvidence,
 } from '../domain/executionEffect'
 import {
+  brokeOffBecause,
   closeOutcomeUnknownAndRelease,
   lockEffectFamiliesTx,
-  parseJsonRecord,
   readHostedExecutionOpen,
   readUnreapedProcessCode,
   readUnresolvedEffectIds,
@@ -671,9 +671,7 @@ export class DrizzleTaskExecutionEffectPersistence implements TaskExecutionEffec
       )
       .orderBy(asc(attempts.id))
       .limit(1)
-    if (holder === undefined) return null
-    const reason = parseJsonRecord(holder.receiptJson)?.error
-    return typeof reason === 'string' ? reason : 'its outcome is unknown'
+    return holder === undefined ? null : brokeOffBecause(holder.receiptJson)
   }
 
   private async settleTx(

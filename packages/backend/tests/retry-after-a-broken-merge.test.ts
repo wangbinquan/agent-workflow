@@ -270,6 +270,7 @@ describeEachProvider('a merge that broke off', (provider) => {
                 unresolvedEffectIds: [effectId],
                 verifiedAt: Date.now(),
               }),
+              endedByDaemon: false,
             })
           }
         },

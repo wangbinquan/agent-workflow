@@ -494,54 +494,70 @@ describeEachProvider('RFC-359 W8 —— 后继 daemon 恢复端口在两个引�
     expect(decision?.actorUserId).toBeNull()
   })
 
-  test('⑥ finalize：还开着的 code-host effect 没有探针结论时以 outcome-unknown 闭合，不释放', async () => {
-    const persistence = createTaskExecutionPersistence(harness.db, {
-      terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-      humanGateOpen: composeHumanGateOpenParticipantFactory(),
-      historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
-      collaborationReads: o2Ports(harness.db).collaborationReads,
-      activeUsers: o2Ports(harness.db).memberAdmission.activeUsers,
-      recoveryEvents: o2Ports(harness.db).recoveryEvents,
-    })
-    const crashed = await crashPreviousDaemon(harness.db, persistence, `w8e_${ulid()}`)
-    const seeded = await seedCodeHostEffect(harness.db, persistence, crashed, {
-      action: 'pipeline.cancel',
-      candidateId: 'pipeline.cancel:c0',
-      recoveryClass: 'R-STATE',
-      method: 'POST',
-      pathname: '/projects/group%2Frepo/pipelines/31/cancel',
-    })
-    const lockProof = lockProofFor(`gen-new-${ulid()}`)
-    await persistence.recovery.prepare({ lockProof, now: 201 })
-    await reapOrphans(harness.db, crashed)
+  // 收割屏障把正在执行的任务写成 interrupted，等着人的不动：前者原样留着，后者随闭合也写成 interrupted，否则没有人能让它继续。
+  for (const [waited, left] of [
+    ['running', { status: 'interrupted', errorSummary: null }],
+    [
+      'awaiting_human',
+      {
+        status: 'interrupted',
+        errorSummary: 'daemon-restart',
+        errorMessage:
+          'the daemon interrupted this task, and code-host-mutation broke off: its outcome is unknown',
+      },
+    ],
+  ] as const)
+    test(`⑥ finalize：还开着的 code-host effect 没有探针结论时以 outcome-unknown 闭合，不释放；任务原来是 ${waited}`, async () => {
+      const persistence = createTaskExecutionPersistence(harness.db, {
+        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+        humanGateOpen: composeHumanGateOpenParticipantFactory(),
+        historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
+        collaborationReads: o2Ports(harness.db).collaborationReads,
+        activeUsers: o2Ports(harness.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(harness.db).recoveryEvents,
+      })
+      const crashed = await crashPreviousDaemon(harness.db, persistence, `w8e_${ulid()}`)
+      const seeded = await seedCodeHostEffect(harness.db, persistence, crashed, {
+        action: 'pipeline.cancel',
+        candidateId: 'pipeline.cancel:c0',
+        recoveryClass: 'R-STATE',
+        method: 'POST',
+        pathname: '/projects/group%2Frepo/pipelines/31/cancel',
+      })
+      const lockProof = lockProofFor(`gen-new-${ulid()}`)
+      await persistence.recovery.prepare({ lockProof, now: 201 })
+      await reapOrphans(harness.db, crashed)
+      if (waited !== 'running')
+        await patchTaskFixture(harness.db, { id: crashed.taskId }, { status: waited })
 
-    const finalized = await persistence.recovery.finalize({
-      lockProof,
-      processEvidence: { orphanReaperCompleted: true },
-      // 探针返回 unknown ⇒ 没有确定结论，effect 只能进 outcome-unknown。
-      codeHostProbe: async () => ({
-        kind: 'unknown',
-        proofCode: 'probe-unreachable',
-        responseStatus: null,
-        responseBody: '',
-      }),
-      now: 203,
-    })
-    expect(finalized.releasedTaskIds).toEqual([])
-    expect(finalized.outcomeUnknownTaskIds).toEqual([crashed.taskId])
-    expect(finalized.recoveredCodeHostEffectIds).toEqual([])
+      const finalized = await persistence.recovery.finalize({
+        lockProof,
+        processEvidence: { orphanReaperCompleted: true },
+        // 探针返回 unknown ⇒ 没有确定结论，effect 只能进 outcome-unknown。
+        codeHostProbe: async () => ({
+          kind: 'unknown',
+          proofCode: 'probe-unreachable',
+          responseStatus: null,
+          responseBody: '',
+        }),
+        now: 203,
+      })
+      expect(finalized.releasedTaskIds).toEqual([])
+      expect(finalized.outcomeUnknownTaskIds).toEqual([crashed.taskId])
+      expect(finalized.recoveredCodeHostEffectIds).toEqual([])
 
-    const { taskExecutionEffects } = tablesOf(harness.db)
-    expect(
-      (
-        await harness.db
-          .select({ state: taskExecutionEffects.state })
-          .from(taskExecutionEffects)
-          .where(eq(taskExecutionEffects.id, seeded.effectId))
-      )[0]?.state,
-    ).toBe('outcome-unknown')
-    expect((await persistence.ownership.read(crashed.taskId))?.state).toBe('released')
-  })
+      const { taskExecutionEffects } = tablesOf(harness.db)
+      expect(
+        (
+          await harness.db
+            .select({ state: taskExecutionEffects.state })
+            .from(taskExecutionEffects)
+            .where(eq(taskExecutionEffects.id, seeded.effectId))
+        )[0]?.state,
+      ).toBe('outcome-unknown')
+      expect((await persistence.ownership.read(crashed.taskId))?.state).toBe('released')
+      expect((await readTaskFixtures(harness.db, { id: crashed.taskId }))[0]).toMatchObject(left)
+    })
 
   test('⑦ finalize + 探针：applied 的落 succeeded 并投影 node_run；definitely-not-applied 的转 retry-authorized', async () => {
     const persistence = createTaskExecutionPersistence(harness.db, {
@@ -822,6 +838,7 @@ describeEachProvider('RFC-359 W8 —— 后继 daemon 恢复端口在两个引�
               unresolvedEffectIds: [effect.effectId],
               verifiedAt: 202,
             }),
+            endedByDaemon: true,
             now: 202,
           })
       }

@@ -5553,6 +5553,11 @@ export const enUS: Resources = {
         endedByUpgrade:
           'Ended during the upgrade: its records from the previous version cannot be continued.',
         schedulerError: 'An internal scheduler error failed the task.',
+        outcomeUnknown: 'An operation broke off halfway; whether it took effect is not known.',
+        outcomeUnknown__hint:
+          'Resume the task; that operation may run twice. If it stops at this node again, use retry_node (API or MCP).',
+        outcomeUnknown__calledHint:
+          'Another task has called this one: retry the node that calls it there. It cannot go on by itself.',
         schedulerStalled: 'Scheduling stalled: a node could not make progress.',
         schedulerStalled__hint:
           'Use Diagnose to inspect the blocker, or restart the daemon and resume.',
@@ -8303,6 +8308,16 @@ export const enUS: Resources = {
     'task-not-cancelable': 'Task is already in a terminal state and cannot be canceled.',
     'task-terminal':
       'The owning task has ended; this item is sealed and the submission was not saved.',
+    'task-stopped':
+      'The task has failed or was interrupted. It takes no answers and no review decisions now, and this one was not saved.',
+    'task-stopped__hint': 'Have the task go on from its own page, and then come back to this.',
+    'illegal-task-transition': 'This cannot be done in the state the task is in.',
+    'illegal-task-transition__hint':
+      'If it is running, try again once its nodes have finished; if it waits for a review, settle that first.',
+    'call-row-finalized':
+      'Another task has called this one, and the step that calls it has ended, so this task cannot go on by itself.',
+    'call-row-finalized__hint':
+      'Resume the task that has called it; where that is not offered, retry the node that calls it.',
     'task-not-resumable': 'Task is still running or has not failed; cannot resume.',
     'task-still-running': 'Task is still running; cancel it first.',
     'task-recovery-in-progress':
@@ -8366,6 +8381,10 @@ export const enUS: Resources = {
     'task-question-target-will-not-rerun':
       '"{{node}}" will not run again: its branch was not taken, or the loop around it has used up its rounds.',
     'task-question-target-will-not-rerun__hint': 'Give the question to another node.',
+    'task-execution-outcome-unknown':
+      'An operation of this task broke off halfway, and nobody knows whether it was carried out. Somebody has to have it repeated before this can be settled.',
+    'task-execution-outcome-unknown__hint':
+      'Retry the node that failed, and then come back to this.',
     'manual-question-title-required': 'Question title is required.',
     'manual-question-title-too-long': 'Question title exceeds the length limit.',
     'manual-question-body-required': 'Question body is required.',

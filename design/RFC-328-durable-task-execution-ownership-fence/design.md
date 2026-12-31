@@ -573,6 +573,9 @@ intent claim 与 owner claim 不能拆事务；任一步失败均零 token。
 
 closure进入另一条单事务分支：重验exact old owner revision与完整effect/attempt/hold/active-node-run/lineage-operation-record集合 → 将每个unknown operation generation及其尚未收编的attempt写`outcome-unknown`，CAS推进对应family watermark并插入带完整slot path的replay decision(`requires-actor`) → 在物理执行面已经静默的前提下经`terminalizeIntentTx`终止仍active的node-run、task与intent → 释放proof覆盖的exact holds → owner写released；**本closure不插入recovery intent、不推进epoch、不返回token**。任一sibling unkillable、另一个outbound仍ambiguous、集合漂移或hold不属于proof，整笔rollback并保持recovery-required。之后actor走§7.1 allowlist command原子授权decision并创建正常intent；worker claim后才按§5.8原子创建下一operation generation/attempt 1并consume decision。这不是recovery-proof绕行，也不会重开旧unknown row。
 
+> **勘误（2026-12-31）**：上面写的“终止仍active的…task”和§9.4写的“task写failed（safe code`execution-effect-outcome-unknown`）”，代码里原先没有做：closure只收effect、intent与owner，任务停在当时的样子。等着人的任务收不下回答与决定（§7.1的allowlist里没有它们），人刚回答或通过过的任务一直是`pending`，页面上都只剩“取消”。现在照原文做：任务的状态允许`fail`的（`pending/running/awaiting_review/awaiting_human`），同一笔事务写成`failed`，`errorSummary`为该safe code，`errorMessage`写明哪一类操作断了、原因是什么，`failedNodeId`指向断在那里的节点；已经结束或中断的不动。daemon停止、或者重启后由下一个daemon代为收尾的，写的是`interrupted`与`daemon-restart`，和别的被它打断的任务一样（§14.1只写了pending与running的）：托管平台上还在做的代理留着，调用它的任务会接着等它，不会当它失败。没有被别的任务调用的、轮流发言的工作组除外：§7.1的manual command对它都不开放，没有谁能让它继续，这时也写`failed`。还开着的评审与反问留着，已经收下的回答与决定也留着，等manual command之后接着用；任务继续之前再来的回答与决定答409 `task-stopped`，不保存；看板上写下的回答照收，任务继续之后才下发。节点目录里之后还要用的同样留着，每小时的清理不收（`domain/nodeFolders.ts`）。
+> 只管任务自己的operation：断在被它调用的任务里时，被调用的任务失败、调用节点随之失败，上一层自己仍可以等人；重试那个调用节点就是授权。
+
 这两条transaction是`recovery-proof` authority唯一允许的写面。两类proof都不能铸造时，owner保持recovery-required且零新intent/epoch；outcome-unknown closure证明的是“旧本地执行面已静默、可以结束本轮”，不是“远端没发生”或“永远禁止用户重试”。
 
 ### 7.4 Heartbeat

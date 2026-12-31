@@ -1,7 +1,14 @@
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { o2Ports } from './helpers/o2Closure'
-import { nodeRunFixture, patchNodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
+import {
+  nodeRunFixture,
+  patchNodeRunFixture,
+  patchTaskFixture,
+  readTaskFixtures,
+  taskFixture,
+  workflowFixture,
+} from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createLogger } from '@/platform/logging/logger'
 // RFC-359 W1-T7b（P0-10）—— 驱动释放时清算 process effect，两个引擎各跑一遍。
@@ -19,13 +26,20 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { ulid } from 'ulid'
 
-import { DAEMON_SHUTDOWN_ABORT_REASON } from '@agent-workflow/shared'
+import {
+  DAEMON_INTERRUPTION_ABORT_REASONS,
+  DAEMON_SHUTDOWN_ABORT_REASON,
+  isTerminalTaskStatus,
+  TASK_STATUS,
+} from '@agent-workflow/shared'
+import { attachAfterCommitEventPump } from '@/platform/events/committed/runtime'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   createProviderTaskExecutionModule,
   neverPruneTerminalWorkspaces,
 } from '@/modules/task-execution/composition'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
+import type { TaskEffectAttemptPreparation } from '@/modules/task-execution/application/ports/taskExecutionEffectStore'
 import {
   HOSTED_EXECUTION_RECOVERY_CLASS,
   operationFamilyKey,
@@ -150,7 +164,7 @@ async function seedOwnedProcessEffect(
     ...(over.errorMessage === undefined ? {} : { errorMessage: over.errorMessage }),
   })
   const pathJson = canonicalJson(rootPath(taskId))
-  const effect = await persistence.effects.prepareAndAcquire({
+  const preparation: TaskEffectAttemptPreparation = {
     token: claimed.token,
     intentId,
     operationKey: `${taskId}:process:agent`,
@@ -172,7 +186,8 @@ async function seedOwnedProcessEffect(
     transportPolicyVersion: 'rfc328-preactivation-v1',
     retryAuthority: 'none',
     resourceKeys: [`process:${taskId}:${runId}`],
-  })
+  }
+  const effect = await persistence.effects.prepareAndAcquire(preparation)
   if (over.spawned === true) {
     await persistence.effects.recordProcessSpawn({
       token: claimed.token,
@@ -185,7 +200,17 @@ async function seedOwnedProcessEffect(
     })
   }
   await patchNodeRunFixture(db, { id: runId }, { status: over.runStatus ?? 'done' })
-  return { taskId, intentId, runId, effect, persistence, module, controller, token: claimed.token }
+  return {
+    taskId,
+    intentId,
+    runId,
+    preparation,
+    effect,
+    persistence,
+    module,
+    controller,
+    token: claimed.token,
+  }
 }
 
 /** 把 ownership.read 卡在一个 gate 上，其余方法原样转发；顶层只换 ownership。 */
@@ -344,6 +369,103 @@ describeEachProvider('RFC-359 T7b —— 驱动释放清算 process effect（P0-
     ).find((row) => row.recordKind === 'replay-decision')
     expect(decision?.decisionState).toBe('requires-actor')
     expect(decision?.sourceEffectId).toBe(seeded.effect.effectId)
+  })
+
+  // RFC-328 §7.3 写的是任务随闭合失败，2026-12-31 之前代码里没有这一步：任务停在当时的样子，没有人能让它继续，也看不出原因。
+  // 服务自己打断的（在停，或者为切换数据库而暂停），和别的被它打断的任务一样写成 interrupted。
+  const endings = TASK_STATUS.flatMap((status) =>
+    [undefined, ...DAEMON_INTERRUPTION_ABORT_REASONS].map((reason) => ({ status, reason })),
+  )
+  for (const { status, reason } of endings) {
+    const stays = isTerminalTaskStatus(status)
+    const becomes = reason === undefined ? '失败' : '中断'
+    test(`闭合时任务是 ${status}${reason === undefined ? '' : `，服务打断了它（${reason}）`} → ${stays ? '已经收场，原样留着' : `写成${becomes}，写明原因，当场告诉别人`}`, async () => {
+      const db = harness.db
+      const seeded = await seedOwnedProcessEffect(db, { spawned: true, runStatus: 'running' })
+      const own = { status, errorSummary: 'its own', errorMessage: 'its own', failedNodeId: 'n' }
+      await patchTaskFixture(db, { id: seeded.taskId }, own)
+      if (reason !== undefined) seeded.controller.abort(reason)
+      const told: string[] = []
+      const release = attachAfterCommitEventPump(db, {
+        publishNow: async (refs) => void told.push(...refs.map((ref) => ref.eventId)),
+      })
+      try {
+        await releaseTaskDriverAndFinalize(
+          {
+            registry: seeded.module.runtimeRegistry,
+            persistence: seeded.persistence,
+            log: createLogger('rfc359-release'),
+            stopHeartbeat: () => {},
+            finalizeWorkspace: async () => {},
+          },
+          { taskId: seeded.taskId, controller: seeded.controller },
+        )
+      } finally {
+        release()
+      }
+      expect((await readOwner(db, seeded.taskId)).state).toBe('released')
+      const [task] = await readTaskFixtures(db, { id: seeded.taskId })
+      expect(task).toMatchObject(
+        stays
+          ? own
+          : reason === undefined
+            ? {
+                status: 'failed',
+                errorSummary: 'execution-effect-outcome-unknown',
+                errorMessage: 'process broke off: its outcome is unknown',
+                // 这一步操作属于任务自己，不属于哪个节点。
+                failedNodeId: null,
+                finishedAt: expect.any(Number),
+              }
+            : {
+                status: 'interrupted',
+                errorSummary: 'daemon-restart',
+                errorMessage:
+                  'the daemon interrupted this task, and process broke off: its outcome is unknown',
+                finishedAt: expect.any(Number),
+              },
+      )
+      expect(told).toHaveLength(stays ? 0 : 1)
+    })
+  }
+
+  test('闭合时几步操作都没有结果 → 写最先断的那一步，不写只是还开着的', async () => {
+    const db = harness.db
+    const seeded = await seedOwnedProcessEffect(db, { spawned: true, runStatus: 'running' })
+    const { effects } = seeded.persistence
+    for (const which of ['first', 'second']) {
+      const merge = await effects.prepareAndAcquire({
+        ...seeded.preparation,
+        operationKey: `merge:${which}`,
+        operationFamilyKey: `merge:${which}`,
+        kind: 'isolation-merge',
+        candidateId: `merge:${which}`,
+        resourceKeys: [`folder:${seeded.taskId}:${which}`],
+      })
+      await effects.settle({
+        ...merge,
+        token: seeded.token,
+        state: 'recovery-required',
+        applicationEvidence: 'ambiguous',
+        retryAuthority: 'none',
+        receiptJson: JSON.stringify({ error: `the ${which} is locked` }),
+      })
+      await Bun.sleep(2) // sleep-ok: the ids of the attempts are in order only from one millisecond to the next
+    }
+    await releaseTaskDriverAndFinalize(
+      {
+        registry: seeded.module.runtimeRegistry,
+        persistence: seeded.persistence,
+        log: createLogger('rfc359-release'),
+        stopHeartbeat: () => {},
+        finalizeWorkspace: async () => {},
+      },
+      { taskId: seeded.taskId, controller: seeded.controller },
+    )
+    expect((await readTaskFixtures(db, { id: seeded.taskId }))[0]).toMatchObject({
+      status: 'failed',
+      errorMessage: 'isolation-merge broke off: the first is locked',
+    })
   })
 
   test('node_run 留着 child-unkillable → owner recovery-required，effect 原样留给 successor 屏障', async () => {

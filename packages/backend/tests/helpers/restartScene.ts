@@ -135,7 +135,11 @@ export interface RestartSceneSpec extends RestartSceneLimits {
   readonly agents: Readonly<Record<string, Partial<Parameters<typeof agentFixture>[1]>>>
   definition(agent: SceneAgent, heldScript: string): WorkflowDefinition
   task?(agent: SceneAgent): Partial<Parameters<typeof taskFixture>[1]>
-  seed?(scene: { readonly db: ProviderHarness['db']; readonly taskId: string }): Promise<void>
+  seed?(scene: {
+    readonly db: ProviderHarness['db']
+    readonly taskId: string
+    readonly agent: SceneAgent
+  }): Promise<void>
   /** The repositories of the task, each by the directory it has in the task; without it there is one, the task's own. */
   readonly mounts?: readonly string[]
   /** Adds to a repository before the task gets its worktree. */
@@ -260,7 +264,7 @@ export async function openRestartScene<Deployed extends RestartDeploymentScene>(
     ]),
     ...spec.task?.(agent),
   })
-  await spec.seed?.({ db, taskId })
+  await spec.seed?.({ db, taskId, agent })
 
   const task = async () => (await readTaskFixtures(db, { id: taskId }))[0]!
   /** Somebody changes the task's workflow; the task keeps its own copy until it is synced. */

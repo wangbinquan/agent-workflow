@@ -17,6 +17,7 @@ import { ACTED, ASK, ASKED, DONE, say, TURNS_LIMIT, type Step } from './helpers/
 import {
   adds,
   CALLS_ANOTHER,
+  isOpen,
   tellsTheCaller,
   theOtherWorkflow,
   wrapperScenes,
@@ -24,12 +25,6 @@ import {
   type Plan,
   type Scene,
 } from './helpers/wrapperScenes'
-
-/** Until the gate of this node is open. The branch beside it is at work meanwhile. */
-async function isOpen(f: Scene, gate: string) {
-  while (!(await f.statuses(gate)).some((status) => status.startsWith('awaiting_')))
-    await Bun.sleep(20) // sleep-ok: the scheduler opens it, there is nothing to await here
-}
 
 describeEachProvider('a question beside a document', (provider) => {
   const scene = wrapperScenes(provider)

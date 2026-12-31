@@ -143,7 +143,10 @@ import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresql
 import { createLogger } from '@/platform/logging/logger'
 import { admitTestDirectAuthority } from './identityAccessAuthority'
 import type { ProviderHarness } from './eachProvider'
-import { createTestRepositoryPublicationTransport } from './taskExecutionTestTopology'
+import {
+  composeTestChildLaunchWorkgroup,
+  createTestRepositoryPublicationTransport,
+} from './taskExecutionTestTopology'
 import { sqliteMemoryInjectionQueries } from './memoryInjection'
 import { createFileFusionWorkspaceEffects } from '@/modules/source-control/composition'
 import { createRootTaskLaunchKernelPorts } from '@/modules/task-execution/composition/taskRouteLaunch'
@@ -544,7 +547,8 @@ export async function createEachProviderTaskExecution(
           },
           resourceAuthorityFor: () => launchResources,
           coordinator: { submit: () => unavailable('agent route coordinator') },
-          workgroup: unusedCapability('workgroup route launch resources'),
+          // Of these a workflow that calls a group needs the agents that are its members.
+          workgroup: composeTestChildLaunchWorkgroup(db),
         },
         routeWorkspace: {
           sourceContexts: identityAccess.taskPreparationContext,
@@ -765,7 +769,7 @@ export async function createEachProviderTaskExecution(
           // RFC-706: the harness's own reservation (the agent arm is not driven here).
           agentLaunches: createAgentLaunchReservation(),
         },
-        workgroup: unusedCapability('workgroup route resources'),
+        workgroup: composeTestChildLaunchWorkgroup(db),
       },
       routeWorkspace: {
         sourceContexts: identityAccess.taskPreparationContext,

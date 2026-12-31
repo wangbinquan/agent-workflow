@@ -43,8 +43,8 @@ export class TaskWorkspacePruneStore implements WorkspaceMaintenanceStore {
   hasLiveOrRevivableChild(taskId: string) {
     return this.rows.hasLiveOrRevivableChild(taskId)
   }
-  hasWrapperToTakeUp(taskId: string) {
-    return this.rows.hasWrapperToTakeUp(taskId)
+  needsNodeFolders(taskId: string) {
+    return this.rows.needsNodeFolders(taskId)
   }
   claimWorkspace(taskId: string, now: number) {
     return this.rows.claim(taskId, now, now - WORKSPACE_PRUNING_LEASE_MS)

@@ -293,7 +293,7 @@ export type TaskTransitionEvent =
   | { kind: 'unpark' } // awaiting_* → running (gate answered, work continues)
   | { kind: 'fail'; reason?: string } // pending|running|awaiting_* → failed
   | { kind: 'cancel'; reason?: string } // pending|running|awaiting_* → canceled
-  | { kind: 'interrupt' } // pending|running → interrupted (reaper / shutdown)
+  | { kind: 'interrupt' } // pending|running|awaiting_* → interrupted (reaper / shutdown; see nextTaskStatus)
   | { kind: 'resume' } // failed|interrupted|awaiting_* → pending (resumeTask / auto-resume)
   | { kind: 'retry' } // done|failed|canceled|interrupted → pending (retryNode)
   | { kind: 'sync-workflow' } // RFC-109: any non-active → pending (syncTaskWorkflow); = resume ∪ retry
@@ -373,7 +373,9 @@ export function nextTaskStatus(cur: TaskStatus, ev: TaskTransitionEvent): TaskSt
     case 'cancel':
       return ok(['pending', 'running', 'awaiting_review', 'awaiting_human'])
     case 'interrupt':
-      return ok(['pending', 'running'])
+      // The end of the daemon leaves a task alone that waits for a person, unless one of its operations was cut short whose
+      // outcome nobody knows then (RFC-328 §7.3).
+      return ok(['pending', 'running', 'awaiting_review', 'awaiting_human'])
     case 'resume':
       // resume reanimates a parked or terminal-but-recoverable task.
       return ok(['failed', 'interrupted', 'awaiting_review', 'awaiting_human'])
