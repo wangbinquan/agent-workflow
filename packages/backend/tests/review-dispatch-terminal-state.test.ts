@@ -3,18 +3,17 @@ import { legacyContentRef } from '@/platform/content/contentRef'
 import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { withO2Closure } from './helpers/o2Closure'
-// RFC-052 regression: `dispatchReviewNode` must short-circuit when the
-// freshest top-level review node_run is already in a terminal state
-// (`done` / `canceled`). Without this short-circuit, an upstream
-// retry-cascade that minted a higher-retryIndex `failed/queued for retry`
-// placeholder row for the review node confused `latestPerNode` into
-// re-entering dispatch on every resume, which reset the approved review row
-// back to `awaiting_review` and spawned a phantom v(n+1) `pending`
-// doc_version. The next user approve then crashed on the
-// node_run_outputs(node_run_id, port_name) PK and left the row in a
+// RFC-052 regression: `dispatchReviewNode` must leave a review alone whose newest run is a decision about this very
+// document. Before, an upstream retry-cascade that minted a higher-retryIndex `failed/queued for retry` placeholder row for
+// the review node made it reset the approved row back to `awaiting_review` and spawn a phantom v(n+1) `pending`
+// doc_version. The next user approve then crashed on the node_run_outputs(node_run_id, port_name) PK and left the row in a
 // half-decided middle state forever.
 //
 // Locks the fix for production task 01KS1N8WVZWE8FTR4K9WSETRNW.
+//
+// A cascade writes no such row for a review any more (`retry-node-no-review-cascade.test.ts`), only a retry of the review
+// itself does. Since 2026-12-31 that asks for another decision, in a run of its own (`a-review-that-is-retried.test.ts`): as
+// long as the older decision counted, the newest run stayed `failed`, and the task with it. The approved row is left alone.
 
 import {
   agentFixture,
@@ -134,7 +133,10 @@ describeEachProvider('dispatchReviewNode terminal-state short-circuit (RFC-052)'
     return { taskId, definition, docRunId }
   }
 
-  test('returns ok + does NOT touch a done review row + does NOT mint a phantom doc_version', async () => {
+  test.each([
+    ['is the newest run', false],
+    ['was retried', true],
+  ] as const)('a done review row that %s stays as it is', async (_title, retried) => {
     const { taskId, definition } = await seedWorkflow()
     const { nodeRuns, docVersions } = tablesOf(db)
     const task = (await readTaskFixtures(db, { id: taskId }))[0]!
@@ -170,23 +172,19 @@ describeEachProvider('dispatchReviewNode terminal-state short-circuit (RFC-052)'
       decidedBy: 'tester',
     })
 
-    // Placeholder row from an upstream retry-cascade — higher retryIndex,
-    // status=failed, errorMessage='queued for retry'. This is what the
-    // pre-RFC-052 latestPerNode / dispatchReviewNode interaction picked up
-    // and used to reset the approved row.
-    const placeholderRunId = ulid()
-    await nodeRunFixture(db, {
-      id: placeholderRunId,
-      taskId,
-      nodeId: 'rev_1',
-      iteration: 0,
-      retryIndex: 1,
-      reviewIteration: 0,
-      status: 'failed',
-      errorMessage: 'queued for retry',
-      startedAt: Date.now() - 100,
-      finishedAt: Date.now() - 100,
-    })
+    if (retried)
+      await nodeRunFixture(db, {
+        id: ulid(),
+        taskId,
+        nodeId: 'rev_1',
+        iteration: 0,
+        retryIndex: 1,
+        reviewIteration: 0,
+        status: 'failed',
+        errorMessage: 'queued for retry',
+        startedAt: Date.now() - 100,
+        finishedAt: Date.now() - 100,
+      })
 
     const reviewNode = definition.nodes.find((n) => n.id === 'rev_1')!
     const result = await dispatchReviewNode(
@@ -201,7 +199,7 @@ describeEachProvider('dispatchReviewNode terminal-state short-circuit (RFC-052)'
       }),
     )
 
-    expect(result.kind).toBe('ok')
+    expect(result.kind).toBe(retried ? 'awaiting_review' : 'ok')
 
     // Approved row's status + finishedAt must be untouched.
     const approvedAfter = (
@@ -213,22 +211,14 @@ describeEachProvider('dispatchReviewNode terminal-state short-circuit (RFC-052)'
     expect(approvedAfter.status).toBe('done')
     expect(approvedAfter.finishedAt).toBe(approvedFinishedAt)
 
-    // No new doc_version minted.
-    const dvs = await db.select().from(docVersions).where(eq(docVersions.taskId, taskId))
-    expect(dvs.length).toBe(1)
-    expect(dvs[0]!.decision).toBe('approved')
-
-    // Placeholder row is allowed to linger — RFC-052 only requires that we
-    // not act on it. (The fixup script + retryNode patch handle cleanup of
-    // future placeholders.) The terminal-state short-circuit must work
-    // regardless of whether placeholders are still there.
-    const placeholderAfter = (
-      await db
-        .select(nodeRunFixtureColumns(db))
-        .from(nodeRuns)
-        .where(eq(nodeRuns.id, placeholderRunId))
-    )[0]!
-    expect(placeholderAfter.status).toBe('failed')
+    // Its version too; another one is there only when somebody has asked for another decision, in a run of its own.
+    const versions = await db.select().from(docVersions).where(eq(docVersions.taskId, taskId))
+    const decisionsOf = (isItsOwn: boolean) =>
+      versions
+        .filter(({ reviewNodeRunId }) => (reviewNodeRunId === approvedRunId) === isItsOwn)
+        .map(({ decision }) => decision)
+    expect(decisionsOf(true)).toEqual(['approved'])
+    expect(decisionsOf(false)).toEqual(retried ? ['pending'] : [])
   })
 
   test('still parks a pending review row at awaiting_review (no regression on normal path)', async () => {

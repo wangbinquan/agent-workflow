@@ -88,8 +88,7 @@ describeEachProvider('RFC-395 II-a A3 sites-b legacy decisions', (harness) => {
     await add('other-frame', 'review', { containerRunId: id('wrapper'), status: 'done' })
     const facts = await createNodeRunQueries(db).list({ taskId, nodeId: 'review' })
     const picked = await pickFreshestReviewRun(facts)
-    expect(picked.reuse?.id).toBe(id('other-frame'))
-    expect(picked.latestDone?.id).toBe(id('other-frame'))
+    expect(picked?.id).toBe(id('other-frame'))
     const reader = createRunSelectionReader(db)
     const root = {
       kind: 'node' as const,

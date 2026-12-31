@@ -480,31 +480,25 @@ describeEachProvider('RFC-053 PR-A T1d — retry cascade kind matrix', (provider
     ).toHaveLength(0)
   }, 60_000)
 
-  test('TARGET — even non-process target gets minted (current behavior, may change in PR-C)', async () => {
-    // The user-clicked target is unconditionally added to `targets` in
-    // `retry` (current behavior). If the user picks a review row directly,
-    // a placeholder is minted for it. This is awkward semantically (you
-    // can't "retry" a human decision) but is the current state.
+  // A person may retry a review itself. One that has been decided is asked again; one that is still open asks already, and a
+  // second run would leave two of them open (a-review-that-is-retried.test.ts plays both in a whole task).
+  test.each([
+    { status: 'done', runs: ['0: null', '1: queued for retry'] },
+    { status: 'awaiting_review', runs: ['0: null'] },
+  ] as const)('TARGET — a review that is $status', async ({ status, runs }) => {
     const downId = 'rev_x'
     const { taskId } = await seedTaskWithEdge(h, downId, 'review')
+    const review = async () =>
+      (await readNodeRunFixtures(h.db, { taskId })).filter((row) => row.nodeId === downId)
+    const [seeded] = await review()
+    if (status === 'done')
+      await patchNodeRunFixture(h.db, { id: seeded!.id }, { status, finishedAt: Date.now() })
 
-    const { nodeRuns } = tablesOf(h.db)
-    // Find the seeded review row and "retry" it.
-    const reviewRow = (
-      await h.db
-        .select(nodeRunFixtureColumns(h.db))
-        .from(nodeRuns)
-        .where(eq(nodeRuns.nodeId, downId))
-    )[0]!
+    await retryVia(h, { taskId, nodeRunId: seeded!.id, cascade: false })
 
-    await retryVia(h, { taskId, nodeRunId: reviewRow.id, cascade: false })
-
-    const all = await readNodeRunFixtures(h.db, { taskId })
-    const reviewRows = all.filter((r) => r.nodeId === downId)
-    expect(reviewRows.length).toBe(2) // original + placeholder retry=1
-    const placeholder = reviewRows.find((r) => r.retryIndex === 1)
-    expect(placeholder).toBeDefined()
-    expect(placeholder!.errorMessage).toBe('queued for retry')
+    expect((await review()).map((row) => `${row.retryIndex}: ${row.errorMessage}`).sort()).toEqual([
+      ...runs,
+    ])
   })
 
   // RFC-098 B3 (audit ⑥-11) — the wrapper-revival carve-out on the TARGET row.

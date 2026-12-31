@@ -429,8 +429,14 @@ export async function retryNodeProjection(
     (target.status === 'canceled' ||
       target.status === 'pending' ||
       (isTakenUpAfterFailure(target) && placed.newestAt(target)?.id === target.id))
-  // So does an interrupted one. But a resume puts the files of an interrupted run back, so the check below is for it too.
-  const keepsItsRun = goesOnInPlace || (isWrapper && target.status === 'interrupted')
+  // A review that is open keeps its run as well: it asks for a decision, or waits for the document that it has sent back.
+  // With another run beside it, it would ask about the same document twice, and the one that is not decided never ends.
+  const isOpenReview =
+    kinds.get(target.nodeId) === 'review' &&
+    !isTerminalNodeRunStatus((placed.newestAt(target) ?? target).status)
+  // So does an interrupted wrapper. But a resume puts the files of an interrupted run back, so the check below is for it too.
+  const keepsItsRun =
+    goesOnInPlace || isOpenReview || (isWrapper && target.status === 'interrupted')
 
   // ③ RFC-098 WP-9：被点行承诺要恢复的基线还在不在。`checkOnly` 只跑 `git cat-file`、
   //    不碰工作树，所以可以放在 CAS 之前——基线没了就失败关闭，一条占位行都不铸。

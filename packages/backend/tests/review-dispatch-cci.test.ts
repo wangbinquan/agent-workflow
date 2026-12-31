@@ -20,12 +20,10 @@ import { withO2Closure } from './helpers/o2Closure'
 // "already approved" by the scheduler and never dispatched.
 //
 // This file locks the patch's three contracts:
-//   1. Unit tests for the new exported helpers `pickFreshestReviewRun` and
-//      `isReviewClarifyAlignedWithUpstream`. The helpers are the single source
-//      of truth for short-circuit logic.
-//   2. Behavioural tests for the cci-aware short-circuit (alignment true =
-//      short-circuit fires verbatim like RFC-052 / alignment false =
-//      cascade pending row reparks as awaiting_review).
+//   1. Unit tests for the exported helper `pickFreshestReviewRun`.
+//   2. Behavioural tests for the short-circuit: a decision that is the newest
+//      run of the review and was about this source holds; an older source, or
+//      a run minted since, opens the review again.
 //   3. Source-text guards: review.ts uses the helper, the literal token
 //      `alreadyDone` does NOT survive, and the patch md exists. If any of
 //      these go red the cci-aware short-circuit drifted; investigate before
@@ -121,45 +119,22 @@ function row(
 }
 
 describe('RFC-056 patch-2026-05-26 — pickFreshestReviewRun', () => {
-  test('returns undefined for both when input is empty', async () => {
-    const { reuse, latestDone } = await pickFreshestReviewRun([])
-    expect(reuse).toBeUndefined()
-    expect(latestDone).toBeUndefined()
+  test('returns undefined when input is empty', async () => {
+    expect(await pickFreshestReviewRun([])).toBeUndefined()
   })
 
   test('skips fan-out child rows (parentNodeRunId != null)', async () => {
     const top = row({ id: 'top', status: 'pending', retryIndex: 0 })
     const child = row({ id: 'child', status: 'done', retryIndex: 5, parentNodeRunId: 'top' })
-    const { reuse, latestDone } = await pickFreshestReviewRun([top, child])
-    expect(reuse?.id).toBe('top')
-    // Child must NOT bubble into latestDone — fan-out aggregation is
-    // dispatchReviewNode T14's job, not this helper's.
-    expect(latestDone).toBeUndefined()
+    expect((await pickFreshestReviewRun([top, child]))?.id).toBe('top')
   })
 
-  test('reuse = freshest by isFresherNodeRun (persisted run sequence)', async () => {
-    // Causal ids: the pending rerun was minted after the old done row.
-    const oldDone = row({ id: '01-old', status: 'done', retryIndex: 0 })
-    const newPending = row({ id: '02-new', status: 'pending', retryIndex: 1 })
-    const { reuse } = await pickFreshestReviewRun([oldDone, newPending])
-    expect(reuse?.id).toBe('02-new')
-  })
-
-  test('latestDone tracks the freshest done row independently of reuse', async () => {
+  test('is the freshest by the persisted run sequence, whatever its status', async () => {
+    // Causal ids: the pending rerun was minted after the old done rows.
     const doneAtR0 = row({ id: 'd0', status: 'done', retryIndex: 0 })
     const doneAtR2 = row({ id: 'd2', status: 'done', retryIndex: 2 })
     const pendingAtR3 = row({ id: 'p3', status: 'pending', retryIndex: 3 })
-    const { reuse, latestDone } = await pickFreshestReviewRun([doneAtR0, doneAtR2, pendingAtR3])
-    expect(reuse?.id).toBe('p3')
-    expect(latestDone?.id).toBe('d2')
-  })
-
-  test('latestDone returns undefined when all rows are non-done', async () => {
-    const p1 = row({ id: 'p1', status: 'pending', retryIndex: 1 })
-    const p2 = row({ id: 'p2', status: 'awaiting_review', retryIndex: 2 })
-    const { reuse, latestDone } = await pickFreshestReviewRun([p1, p2])
-    expect(reuse?.id).toBe('p2')
-    expect(latestDone).toBeUndefined()
+    expect((await pickFreshestReviewRun([doneAtR0, doneAtR2, pendingAtR3]))?.id).toBe('p3')
   })
 })
 
@@ -395,8 +370,10 @@ describeEachProvider(
       expect(versions[0]?.decision).toBe('pending')
     })
 
-    test('RFC-052 regression guard: cci=0 single done + placeholder pending still short-circuits', async () => {
-      // Workflow that never sees cross-clarify must not regress.
+    // Until 2026-12-31 the decision went on counting here (RFC-052), and the row stayed `pending` for good: the scheduler
+    // takes the newest run of a node for its state. A retry of another node writes no such row any more
+    // (`retry-node-no-review-cascade.test.ts`); one of the review itself does, `failed` (`a-review-that-is-retried.test.ts`).
+    test('a run minted after the decision is opened, though the source is the same', async () => {
       const { taskId, task, definition, reviewNode } = await seed()
       const designerRunId = ulid()
       const { nodeRuns } = tablesOf(db)
@@ -425,9 +402,9 @@ describeEachProvider(
         startedAt: Date.now() - 1000,
         finishedAt: Date.now() - 500,
       })
-      const stuckId = ulid()
+      const laterId = ulid()
       await nodeRunFixture(db, {
-        id: stuckId,
+        id: laterId,
         taskId,
         nodeId: 'rev',
         status: 'pending',
@@ -446,15 +423,15 @@ describeEachProvider(
           iteration: 0,
         }),
       )
-      expect(result.kind).toBe('ok')
-      const stuck = (
+      expect(result.kind).toBe('awaiting_review')
+      const opened = (
         await db
           .select(nodeRunFixtureColumns(db))
           .from(nodeRuns)
-          .where(eq(nodeRuns.id, stuckId))
+          .where(eq(nodeRuns.id, laterId))
           .limit(1)
       )[0]
-      expect(stuck?.status).toBe('pending')
+      expect(opened?.status).toBe('awaiting_review')
     })
 
     test('No done review row at all → not short-circuited (must dispatch fresh)', async () => {

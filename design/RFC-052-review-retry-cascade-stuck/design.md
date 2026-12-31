@@ -267,6 +267,10 @@ WHERE id='01KS1N8WVZWE8FTR4K9WSETRNW';
    - 给同 task 再造 review row retry=1 status=failed（模拟级联占位）。
    - 调 `dispatchReviewNode` → 期望返回 `{kind: 'ok'}`、不动 retry=0 状态、
      不创建新 doc_version。
+   - **勘误（2026-12-31）**：Fix-2 之后，这样的占位只有人直接重试这个评审时才会写下。照上面那样答“好了”，
+     占位仍是它最新的一条运行，任务以“scheduler stalled”失败，继续多少次都一样。现在只有最新的那条运行就是对这份文档的
+     决定时才这样答；重试过的另开一轮再问一次，原来那条运行与它的版本照旧不动（与 Fix-1 下面“`failed` 不进短路”的说明
+     一致）。用例 `a-review-that-is-retried.test.ts`。
 2. `review-dispatch-row-selection.test.ts`（Fix-1）：
    - 构造 review row retry=0 status=pending、retry=1 status=awaiting_review。
    - 调 `dispatchReviewNode` → 期望选 retry=1（isFresherNodeRun winner），

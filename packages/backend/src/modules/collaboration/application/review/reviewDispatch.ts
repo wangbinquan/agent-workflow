@@ -61,34 +61,20 @@ const log = createLogger('review')
 // independently of dispatchReviewNode's surrounding state machine.
 // ---------------------------------------------------------------------------
 
-export interface ReviewRunsPicked<R = NodeRunFactSnapshot> {
-  /** Freshest top-level review row (mint order). Used as the reuse
-   *  candidate the dispatcher transitions toward awaiting_review. */
-  reuse: R | undefined
-  /** Freshest top-level review row whose status is `done`. Used solely for
-   *  the cci-alignment short-circuit; NOT the reuse target — the cascade-
-   *  minted pending row is the dispatch target when alignment fails. */
-  latestDone: R | undefined
-}
-
 /**
- * Pick the freshest top-level review row (`reuse`) and the freshest
- * top-level `done` review row (`latestDone`) from a list of review_runs
- * for one (taskId, nodeId, iteration). Skips fan-out child rows.
- * The later-minted row wins (`seq`, RFC-374), the order the scheduler picks
- * `latestPerNode` with.
+ * The newest run of a review in its place, whatever has become of it: the last one minted (`seq`, RFC-374), as the
+ * scheduler picks `latestPerNode`. Rows of a fan-out's parts do not count.
  */
 export async function pickFreshestReviewRun<R extends RunHistoryFacts>(
   reviewRuns: readonly R[],
-): Promise<ReviewRunsPicked<R>> {
+): Promise<R | undefined> {
   const taskId = reviewRuns[0]?.taskId ?? ''
-  const selection = createRunHistorySnapshot(taskId, reviewRuns)
-  const history = await selection.familyHistory(taskId, {}, { topLevelOnly: true })
-  const done = await selection.familyHistory(taskId, {}, { topLevelOnly: true, statusIn: ['done'] })
-  return {
-    reuse: reviewRuns.find((row) => row.id === history.at(-1)?.id),
-    latestDone: reviewRuns.find((row) => row.id === done.at(-1)?.id),
-  }
+  const history = await createRunHistorySnapshot(taskId, reviewRuns).familyHistory(
+    taskId,
+    {},
+    { topLevelOnly: true },
+  )
+  return reviewRuns.find((row) => row.id === history.at(-1)?.id)
 }
 
 // ---------------------------------------------------------------------------
@@ -380,7 +366,7 @@ async function dispatchReviewNodeUnlocked(
   // structurally gone). The branches here cover the cases that DO reach
   // dispatch: a live awaiting row (resume / awaiting-refresh §7), a prior
   // decision that still covers the source, or a (re-)open.
-  const { reuse, latestDone } = await pickFreshestReviewRun(reviewRuns)
+  const reuse = await pickFreshestReviewRun(reviewRuns)
   const consumedJson = prepareConsumedInputs({
     record: { [sourceNodeId]: sourceRun.id },
   }).consumedUpstreamRunsJson!
@@ -400,8 +386,9 @@ async function dispatchReviewNodeUnlocked(
     return c === undefined || c === sourceRun.id
   }
 
-  if (latestDone !== undefined && (await coversSource(latestDone))) {
-    // A prior decision against this exact source remains decisive.
+  if (reuse?.status === 'done' && (await coversSource(reuse))) {
+    // The last decision was about this very document, and holds. Once the review has been retried it does not any more: the
+    // newest run is the one that asks for another decision then.
     return { kind: 'ok', summary: '', message: '' }
   }
 

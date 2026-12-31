@@ -56,7 +56,6 @@ const CORPUS_TIMEOUT = 60_000
 /** Where each moved (or new) name is declared now (top-level declarations). */
 const MOVED: Readonly<Record<string, readonly string[]>> = {
   [USE_CASE]: [
-    'ReviewRunsPicked',
     'pickFreshestReviewRun',
     'DispatchReviewArgs',
     'DispatchReviewResult',

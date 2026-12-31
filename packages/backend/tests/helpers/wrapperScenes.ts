@@ -500,9 +500,22 @@ export function wrapperScenes(provider: ProviderHarness) {
     )
     const seen = seenIn(f)
     const { db, taskId, root } = f
+    const choices = async (reviewNodeRunId: string, accepts: readonly number[]) => {
+      const { docVersions } = tablesOf(db)
+      const shown = await db
+        .select()
+        .from(docVersions)
+        .where(eq(docVersions.reviewNodeRunId, reviewNodeRunId))
+      return shown.map(({ id, itemIndex }) => ({
+        docVersionId: id,
+        selection: accepts.includes(itemIndex!) ? ('accepted' as const) : ('not_accepted' as const),
+      }))
+    }
     const decide = async (
       decision: 'approved' | 'iterated' | 'rejected' = 'approved',
       reviewId?: string,
+      /** Of a list: which of its documents are accepted, by their number from 0. Unless it is said, what was chosen before holds. */
+      accepts?: readonly number[],
     ) => {
       // The wrappers around the review wait for a review as well.
       const kinds = await seen.kinds()
@@ -521,6 +534,7 @@ export function wrapperScenes(provider: ProviderHarness) {
           nodeRunId: waiting!.id,
           decision,
           expectedReviewIteration: waiting!.reviewIteration ?? 0,
+          ...(accepts === undefined ? {} : { selections: await choices(waiting!.id, accepts) }),
           ...(decision === 'rejected' ? { rejectReason: REMARKS.rejected } : {}),
           ...(decision === 'iterated'
             ? { comments: [{ commentText: REMARKS.iterated, anchorRequest: { quote: 'doc' } }] }

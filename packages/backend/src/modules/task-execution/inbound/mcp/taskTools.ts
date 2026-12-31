@@ -260,7 +260,8 @@ const TASK_TOOLS = [
       'The retry becomes a new node run rather than overwriting the old one — except on a wrapper that was ' +
       'canceled or interrupted, that waits after it has stepped aside, or that failed after it had continued or ' +
       'stepped aside: that one goes on in its own run. Any other wrapper starts over; reviews and questions that ' +
-      'still wait for a person in its old runs are withdrawn.',
+      'still wait for a person in its old runs are withdrawn. A review that has been decided asks for another decision; ' +
+      'one that is still open stays as it is.',
     permissions: ['tasks:execute'],
     inputSchema: {
       id: taskId,

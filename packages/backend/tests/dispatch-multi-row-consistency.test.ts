@@ -12,12 +12,11 @@ import { withO2Closure } from './helpers/o2Closure'
 //
 //   1. `scheduler.runScope.latestPerNode` (via `isFresherNodeRun`:
 //      clarifyIteration → retryIndex → ulid)
-//   2. `services/review.ts dispatchReviewNode` — RFC-052 fix uses the same
-//      comparator AND an "ANY top-level row done → short-circuit" rule.
+//   2. The dispatch of a review, which takes the newest row as well. A decision about the document holds while its row is the
+//      newest one; a newer row asks for another decision, as after a retry of the review (C3, C5, C10).
 //
 // These cases enumerate the multi-row shapes we have seen in production
-// (or believe the scheduler will produce) and lock in current consistent
-// behavior. PR-B onwards keep these green by construction.
+// (or believe the scheduler will produce).
 
 import {
   agentFixture,
@@ -265,7 +264,7 @@ describeEachProvider('RFC-359 W25 multi-row dispatch providers', (harness) => {
       expect(after.status).toBe('done') // not touched
     })
 
-    test('C3 RFC-052 shape: retry=0 done + retry=1 failed placeholder → scheduler picks retry=1 BUT dispatch short-circuits ok', async () => {
+    test('C3 decided row + placeholder of its retry: the scheduler picks the placeholder, and dispatch asks again', async () => {
       await seedAgentDone(h.db, h.taskId)
       const doneId = await seedReviewRow(h.db, h.taskId, {
         status: 'done',
@@ -283,9 +282,6 @@ describeEachProvider('RFC-359 W25 multi-row dispatch providers', (harness) => {
       const latest = await pickLatestRow(h.db, h.taskId, 'rev_1')
       expect(latest.id).toBe(placeholderId)
 
-      const { nodeRuns } = tablesOf(h.db)
-      // But dispatchReviewNode's RFC-052 "ANY top-level row done → short-circuit" rule
-      // overrides freshness. Done row is preserved; placeholder is left alone too.
       const task = (await readTaskFixtures(h.db, { id: h.taskId }))[0]!
       const res = await dispatchReviewNode(
         withO2Closure({
@@ -298,19 +294,15 @@ describeEachProvider('RFC-359 W25 multi-row dispatch providers', (harness) => {
           iteration: 0,
         }),
       )
-      expect(res.kind).toBe('ok')
+      expect(res.kind).toBe('awaiting_review')
 
-      const doneAfter = (
-        await h.db.select(nodeRunFixtureColumns(h.db)).from(nodeRuns).where(eq(nodeRuns.id, doneId))
-      )[0]!
-      expect(doneAfter.status).toBe('done')
-      const placeholderAfter = (
-        await h.db
-          .select(nodeRunFixtureColumns(h.db))
-          .from(nodeRuns)
-          .where(eq(nodeRuns.id, placeholderId))
-      )[0]!
-      expect(placeholderAfter.status).toBe('failed')
+      // The decision and the placeholder stay as they are; the question stands on a run of its own.
+      const rows = await readNodeRunFixtures(h.db, {
+        $and: [{ taskId: h.taskId }, { nodeId: 'rev_1' }],
+      })
+      expect(rows.find((row) => row.id === doneId)!.status).toBe('done')
+      expect(rows.find((row) => row.id === placeholderId)!.status).toBe('failed')
+      expect(rows.map((row) => row.status).sort()).toEqual(['awaiting_review', 'done', 'failed'])
     })
 
     test('C4 retry=0 canceled (superseded) + retry=1 pending → scheduler picks retry=1 + dispatch parks it', async () => {
@@ -365,27 +357,22 @@ describeEachProvider('RFC-359 W25 multi-row dispatch providers', (harness) => {
       expect(pendingAfter.status).toBe('awaiting_review')
     })
 
-    test('C5 clarifyIteration beats retryIndex: ci=1/retry=0 pending wins over ci=0/retry=1 done', async () => {
+    test('C5 decided row + a later pending one with a lower retryIndex: the later one is asked', async () => {
       await seedAgentDone(h.db, h.taskId)
-      const staleId = await seedReviewRow(h.db, h.taskId, {
+      const decidedId = await seedReviewRow(h.db, h.taskId, {
         status: 'done',
         retryIndex: 1,
         finishedAt: Date.now() - 100,
       })
-      const clarifyRerunId = await seedReviewRow(h.db, h.taskId, {
+      const laterId = await seedReviewRow(h.db, h.taskId, {
         status: 'pending',
         retryIndex: 0,
       })
 
       const latest = await pickLatestRow(h.db, h.taskId, 'rev_1')
-      expect(latest.id).toBe(clarifyRerunId)
+      expect(latest.id).toBe(laterId)
 
       const { nodeRuns } = tablesOf(h.db)
-      // Done row at ci=0 still triggers "ANY done → short-circuit" though! This is
-      // intentional: once the user approved the review at some point, even a
-      // clarify rerun shouldn't re-trigger the review. The clarify rerun row will
-      // simply linger pending — scheduler treats this node as done via the
-      // any-done short-circuit.
       const task = (await readTaskFixtures(h.db, { id: h.taskId }))[0]!
       const res = await dispatchReviewNode(
         withO2Closure({
@@ -398,23 +385,22 @@ describeEachProvider('RFC-359 W25 multi-row dispatch providers', (harness) => {
           iteration: 0,
         }),
       )
-      expect(res.kind).toBe('ok')
+      expect(res.kind).toBe('awaiting_review')
 
-      const staleAfter = (
+      const decidedAfter = (
         await h.db
           .select(nodeRunFixtureColumns(h.db))
           .from(nodeRuns)
-          .where(eq(nodeRuns.id, staleId))
+          .where(eq(nodeRuns.id, decidedId))
       )[0]!
-      expect(staleAfter.status).toBe('done')
-      const clarifyAfter = (
+      expect(decidedAfter.status).toBe('done')
+      const laterAfter = (
         await h.db
           .select(nodeRunFixtureColumns(h.db))
           .from(nodeRuns)
-          .where(eq(nodeRuns.id, clarifyRerunId))
+          .where(eq(nodeRuns.id, laterId))
       )[0]!
-      // pending row left as-is; scheduler short-circuits on the done row.
-      expect(clarifyAfter.status).toBe('pending')
+      expect(laterAfter.status).toBe('awaiting_review')
     })
 
     test('C6 three-row mixture: canceled + canceled + pending → scheduler picks pending, dispatch parks', async () => {
@@ -551,10 +537,8 @@ describeEachProvider('RFC-359 W25 multi-row dispatch providers', (harness) => {
       expect(latest.id).toBe(top)
     })
 
-    test('C10 RFC-052 ANY-done short-circuit ignores reviewIteration disagreement', async () => {
-      // Pathological shape: a done row at reviewIteration=4 + a pending row at
-      // reviewIteration=5 (e.g., someone manually iterated past the approval).
-      // The any-done rule still short-circuits.
+    test('C10 decided row + a later pending one of another review iteration: the later one is asked', async () => {
+      // A done row at reviewIteration=4 + a pending row at reviewIteration=5.
       await seedAgentDone(h.db, h.taskId)
       const doneId = await seedReviewRow(h.db, h.taskId, {
         status: 'done',
@@ -581,13 +565,11 @@ describeEachProvider('RFC-359 W25 multi-row dispatch providers', (harness) => {
           iteration: 0,
         }),
       )
-      expect(res.kind).toBe('ok')
+      expect(res.kind).toBe('awaiting_review')
 
-      // No new doc_version minted (the RFC-052 guard).
       const dvs = await h.db.select().from(docVersions).where(eq(docVersions.taskId, h.taskId))
-      expect(dvs.length).toBe(0)
+      expect(dvs.map((version) => version.reviewIteration)).toEqual([5])
 
-      // Both rows untouched.
       expect(
         (
           await h.db
@@ -603,7 +585,7 @@ describeEachProvider('RFC-359 W25 multi-row dispatch providers', (harness) => {
             .from(nodeRuns)
             .where(eq(nodeRuns.id, pendingId))
         )[0]!.status,
-      ).toBe('pending')
+      ).toBe('awaiting_review')
     })
   })
 })

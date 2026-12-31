@@ -1,5 +1,5 @@
 {
-  "recordedAt": "71c91498 (HEAD before RFC-672), stub transport, full permission set unless named; RFC-719 re-recorded the dispatch rows of the 13 tools whose operation ids it renamed and projection.tools (the projections carry the ids); RFC-746 re-recorded the list row of launch_task (what its two limits say)",
+  "recordedAt": "71c91498 (HEAD before RFC-672), stub transport, full permission set unless named; RFC-719 re-recorded the dispatch rows of the 13 tools whose operation ids it renamed and projection.tools (the projections carry the ids); RFC-746 re-recorded the list row of launch_task (what its two limits say), RFC-751 those of the tools whose words it changed; retry_node again on 2026-12-31 (what it does with a review), with projection.tools",
   "tools": [
     {
       "name": "launch_task",
@@ -58,7 +58,7 @@
     {
       "name": "retry_node",
       "owner": "task-execution",
-      "list": "d204838014ddb9cf3e8dec2d98d74306c596b2216abfe87dd82ff1c2e28beea9",
+      "list": "62dcd924b77a73a1b544987baa60e595c1632b85969cbc3557c9f0ef4fa6c2fd",
       "dispatch": "9d56ebd70c5e699f33c31f3cd3ca1027ae39c4705f32af3cf7b84b5c530807e7"
     },
     {
@@ -645,7 +645,7 @@
     }
   },
   "projection": {
-    "tools": "c222e57fd32f60e5aea54c001ce43ee2caadc8a776d8ce90e5bbf74c65a763d8",
+    "tools": "6ec91764f1cbaadd51791b7aca9d90343bd9b87296dc03cc1ee19c597019f7ad",
     "resources": "78a7acede960b3f431fcf8e1277c7d97b388f3fcf6695ba0582ccb8175641687"
   }
 }
