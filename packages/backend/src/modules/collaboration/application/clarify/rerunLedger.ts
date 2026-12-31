@@ -67,7 +67,10 @@ export function causeClassForEntry(
  *  RFC-132 ③). A FAILED/canceled/interrupted continuation stays open in BOTH modes: it is revivable
  *  (retry/resume still owes that rerun), and releasing it at the gate would let dispatch mint a
  *  second same-home rerun (Codex impl-gate). Locked by rfc139-clarify-ask-closes-ledger.test.ts +
- *  rfc133-queued-run-obligation.test.ts case 8. One exception at the gate: `isMessageTurnOver`. */
+ *  rfc133-queued-run-obligation.test.ts case 8. One exception at the gate: `isMessageTurnOver`.
+ *  And one difference (2026-12-30) when the run that was told the entry is done and a later run of the node, which was
+ *  started for something else, is not: nothing is owed to the entry any more ('revivable'), but the node has a rerun to do,
+ *  and nothing more is sent to it before that ('in-flight'). */
 export type LedgerOpenMode = 'revivable' | 'in-flight'
 
 /** Is a dispatched entry CONSUMED? = its handler run (resolved through the same resolveHandlerRun
@@ -141,6 +144,14 @@ export async function isDispatchedEntryConsumed(
   }
   const anchorRow = runs.find((r) => r.id === entry.triggerRunId)
   if (anchorRow === undefined) return false // anchor GC'd → treat as open (conservative)
+  // The run that was told this one last has done it. A later run of the node was started for something else: taken for a
+  // rerun that is still owed here, its failure would leave the node with two of them, and it could never start again.
+  if (
+    mode === 'revivable' &&
+    (anchorRow.status === 'done' || isReviewSupersededCanceled(anchorRow))
+  ) {
+    return true
+  }
   // RFC-132 ②a 缺口②:lineage 投影把 review-superseded canceled 行视作 done——它是「完成过又被
   // review 取代」的 handler(isTargetNodeConsumed :447 同判据),freshest 落在它上时该 entry 的
   // 义务已了结(in-flight: consumed;revivable: 按 hasOutput),不再永久挡 dispatch。

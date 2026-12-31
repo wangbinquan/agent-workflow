@@ -255,6 +255,29 @@ describe('RFC-139 ① — bound done (regardless of output) = consumed in BOTH m
     }
   })
 
+  // The later run was started for something else, by the node before it or by a review. Until 2026-12-30 its failure opened
+  // the entry again, beside the one of the question that this run had asked for: two ledgers, and the node was refused at
+  // every start from then on. The gate still counts it: the node has a rerun to do before anything more is sent to it.
+  test.each([
+    ['done', { status: 'done' }],
+    ['sent back by a review', { status: 'canceled', supersededByReview: 'rejected' }],
+  ] as const)(
+    'the run that was told it is over (%s), a later one is not: nothing is owed to the entry, but the gate waits',
+    async (_, told) => {
+      for (const status of ['failed', 'interrupted', 'canceled', 'pending', 'running'] as const) {
+        const runs = [
+          mkRun({ id: 'h1', rerunCause: 'cross-clarify-answer', ...told }),
+          mkRun({ id: 'h2', rerunCause: 'stale-redispatch', status }),
+        ]
+        const lineage = runs.map(({ id, seq, rerunCause, status: now }) =>
+          mkLineage({ id, seq, rerunCause, status: now }),
+        )
+        expect(await isDispatchedEntryConsumed(BOUND, runs, lineage, 'revivable')).toBe(true)
+        expect(await isDispatchedEntryConsumed(BOUND, runs, lineage, 'in-flight')).toBe(false)
+      }
+    },
+  )
+
   test('revivable + queued → open unconditionally (unchanged — the ledger of its own pending rerun)', async () => {
     expect(await isDispatchedEntryConsumed(QUEUED, [], [], 'revivable')).toBe(false)
   })
@@ -364,6 +387,44 @@ describeEachProvider(
           triggerRunId: null,
         })
         await seedRun(db, taskId, D, { status: 'pending', rerunCause: 'cross-clarify-answer' })
+
+        expect(
+          await resolveBorrowForNode(db, taskExecutionParticipants, taskId, D, 0, liveDef()),
+        ).toBeNull()
+      })
+
+      test('a question was heard long ago, and the run that hears the answer to a later one fails → no conflict', async () => {
+        const db = harness.db
+        const taskId = `t_${ulid()}`
+        await seedTask(db, taskId)
+        const heard = await seedRun(db, taskId, D, {
+          status: 'done',
+          rerunCause: 'cross-clarify-answer',
+          hasOutput: true,
+        })
+        const ccRun = await seedRun(db, taskId, CC, { status: 'done' })
+        await insertEntry(db, taskId, {
+          originNodeRunId: ccRun,
+          questionId: 'dq1',
+          roleKind: 'designer',
+          triggerRunId: heard,
+        })
+        // It follows the node before it, and asks. That question goes to the other node as well, and it follows once more.
+        const askedBy = await seedRun(db, taskId, D, {
+          status: 'done',
+          rerunCause: 'stale-redispatch',
+        })
+        const round = await seedSelfRoundAskedBy(db, taskId, askedBy)
+        const failed = await seedRun(db, taskId, D, {
+          status: 'failed',
+          rerunCause: 'stale-redispatch',
+        })
+        await insertEntry(db, taskId, {
+          originNodeRunId: round.intermediaryNodeRunId,
+          questionId: 'sq1',
+          roleKind: 'self',
+          triggerRunId: failed,
+        })
 
         expect(
           await resolveBorrowForNode(db, taskExecutionParticipants, taskId, D, 0, liveDef()),

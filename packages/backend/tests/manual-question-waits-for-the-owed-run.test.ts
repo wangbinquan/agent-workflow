@@ -36,8 +36,10 @@ import {
 import {
   addManualQuestion,
   agentNode,
+  ask,
   ASK,
   ASKED,
+  ASKED_TOO,
   DONE,
   edge,
   IN_FLIGHT,
@@ -70,6 +72,26 @@ const LOOP = (agents: Readonly<Record<string, string>>): WorkflowDefinition => {
       agentNode('after', agents),
     ],
     edges: [...flat.edges, edge('e5', ['loop', 'looped'], ['after', 'doc'])],
+  }
+}
+
+/** writer → middle → asker; the middle one may ask questions as well. */
+const WITH_A_MIDDLE = (agents: Readonly<Record<string, string>>): WorkflowDefinition => {
+  const flat = WRITER_THEN_ASKER(agents)
+  return {
+    ...flat,
+    nodes: [
+      ...flat.nodes,
+      agentNode('middle', agents),
+      { id: 'gate2', kind: 'clarify', title: 'Ask', clarifyMode: 'optional' } as WorkflowNode,
+    ],
+    edges: [
+      ...flat.edges.filter((each) => each.id !== 'e2'),
+      edge('e2', ['writer', 'out'], ['middle', 'doc']),
+      edge('e5', ['middle', 'out'], ['asker', 'doc']),
+      edge('e6', ['middle', '__clarify__'], ['gate2', 'questions']),
+      edge('e7', ['gate2', 'answers'], ['middle', '__clarify_response__']),
+    ],
   }
 }
 
@@ -314,6 +336,43 @@ function realTurns(provider: ProviderHarness) {
       expect(f.turns()).toEqual(['writer', 'writer', 'asker'])
       expect((await f.prompts('writer')).at(-1)).toContain('Name the owner')
       expect((await f.statuses('writer')).at(-1)).toBe('done')
+    },
+    TURNS_LIMIT,
+  )
+
+  // What a node has heard and done is over, whatever becomes of a later run of it. Until 2026-12-30 the failure of a later
+  // run, which only followed the node before it, was taken for one of the rerun for the first question: together with the
+  // question that this run had asked for, that made two reruns at once, and the node could never be started again.
+  test(
+    'a question was heard long ago, and a later run of the node fails with the answer to another one: it can run again',
+    async () => {
+      const f = await afterTheFirstPass(
+        {
+          writer: [DONE, DONE, DONE],
+          middle: [DONE, DONE, ask(ASKED_TOO), { crash: true }, DONE],
+          asker: [ASK, DONE],
+        },
+        WITH_A_MIDDLE,
+      )
+      await f.dispatch(await f.addQuestion('middle', 'Name the owner'))
+      await f.goOn()
+      expect(await f.statuses('middle')).toEqual(['done', 'done'])
+
+      await f.dispatch(await f.addQuestion('writer', 'Name the deadline'))
+      await f.goOn()
+      expect(await f.openQuestions()).toContain(ASKED_TOO)
+      await f.giveTo('writer', ASKED_TOO)
+      await f.answerOnTheBoard(ASKED_TOO)
+      await f.dispatch(...(await f.unsent(ASKED_TOO)))
+      await f.goOn()
+      expect(await f.statuses('middle')).toEqual(['done', 'done', 'done', 'failed'])
+
+      // The task still waits for the other answer. Behind it the failed node is started again.
+      await f.answer()
+      await f.goOn()
+      expect(await f.statuses('middle')).toEqual(['done', 'done', 'done', 'failed', 'done'])
+      expect((await f.prompts('middle')).at(-1)).toContain(ASKED_TOO)
+      expect(await f.task()).toMatchObject({ status: 'done' })
     },
     TURNS_LIMIT,
   )
