@@ -353,6 +353,10 @@ describe('RFC-322 [db-slow] 的 CPU 判别', () => {
    * 探针因此在独立 Bun 子进程里同时跑「睡眠」与「真 CPU 查询」，仍经过生产
    * `instrumentSlowStatements`，但不再受同 shard 其他测试污染。缓存结果让两个断言共享
    * 同一次探针，不为隔离付两次启动成本。
+   *
+   * 子进程自己的后台线程（编译、回收）也算在里面：2026-12-31 五个进程并排跑时，「睡眠」300ms
+   * 记到了 70ms CPU。它只会多不会少，所以探针睡几次，取最安静的一次；真在算的那条反过来，
+   * 被抢走只会少不会多，取占比最高的一次。
    */
   let cachedProbe: CpuProbeResult | undefined
   const cpuProbe = (): CpuProbeResult => {
