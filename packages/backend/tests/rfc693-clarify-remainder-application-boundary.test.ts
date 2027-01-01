@@ -24,7 +24,8 @@
 //    revision, begin, replay refusal, mark, projection, acceptance, commit, completion, event); the root reads come first;
 // ⑤ the transactions: each runner forwards its primitive inline once; each use case calls its runner once with an inline
 //    `async (session) =>` callback, the refusals thrown inside it, the publication after it (the sweep's always); the
-//    draft holds, reads, refuses and then writes; the follow-up re-reads under the round lock; the sweep builds the
+//    draft holds, reads, refuses and then writes (RFC-750: a write that was refused throws inside the callback too, and
+//    an answer written again is not published); the follow-up re-reads under the round lock; the sweep builds the
 //    human-gate participant after its read and keeps its tally inside the callback (one attempt's: SQLite replays the
 //    callback on writer contention — HEAD's counters outside it counted the replay again; fixed 2026-12-11);
 // ⑥ HEAD's clock and id draws (count and place) and error construction sites per function (RFC-662 counts them by code);
@@ -837,8 +838,10 @@ function transactionFindings(texts: Readonly<Record<string, string>>): string[] 
       'const questions = JSON.parse(round.questionsJson) as ClarifyQuestion[];',
       "throw new NotFoundError('clarify-question-not-found',",
       "throw new ConflictError('clarify-question-ambiguous',",
-      'return await session.writeDraft(round, input); });',
-      'await dependencies.draftEvents.publish({ taskId, nodeRunId: args.intermediaryNodeRunId, roundId: args.roundId, questionId: args.questionId, editor: args.editor, occurredAt: now, });',
+      'const written = await session.writeDraft(round, input);',
+      "throw staleConflictError('clarify-draft',",
+      'return written; });',
+      'if (!renewed) await dependencies.draftEvents.publish({ taskId, nodeRunId: args.intermediaryNodeRunId, roundId: args.roundId, questionId: args.questionId, editor: args.editor, occurredAt: now, });',
     ]).map((f) => `draft: ${f}`),
   )
   if (count(draft, 'dependencies.transaction(') !== 1) findings.push('draft: not one runner call')
@@ -1312,11 +1315,27 @@ describe('RFC-693 ⑤ the transactions: one inline runner each, refusals inside,
     const outside = {
       ...base,
       [DRAFT]: base[DRAFT]!.replace(
-        '    return await session.writeDraft(round, input)\n  })',
-        "    return await session.writeDraft(round, input)\n  })\n  if (now < 0) throw new ConflictError('clarify-round-not-awaiting', 'x')",
+        '    return written\n  })',
+        "    return written\n  })\n  if (now < 0) throw new ConflictError('clarify-round-not-awaiting', 'x')",
       ),
     }
+    expect(outside[DRAFT]).not.toBe(base[DRAFT])
     expect(transactionFindings(outside).length).toBeGreaterThan(0)
+    // RFC-750: the refused write's error thrown after the runner has returned.
+    const draft = base[DRAFT]!
+    const refusal = draft.slice(
+      draft.indexOf("    if (written.kind === 'refused') {"),
+      draft.indexOf('    return written\n  })\n'),
+    )
+    const refusedLate = {
+      ...base,
+      [DRAFT]: draft
+        .replace(refusal, '')
+        .replace('    return written\n  })\n', (end) => `${end}${refusal}`),
+    }
+    expect(refusal).toContain("throw staleConflictError(\n        'clarify-draft',")
+    expect(refusedLate[DRAFT]).not.toBe(base[DRAFT])
+    expect(transactionFindings(refusedLate).length).toBeGreaterThan(0)
     const rootRead = {
       ...base,
       [FOLLOWUP]: base[FOLLOWUP]!.replace(
@@ -1390,8 +1409,8 @@ describe('RFC-693 ⑦ RFC-633: the hints stay in the write protocols', () => {
       hintFindings({
         ...base,
         [WRITER]: base[WRITER]!.replace(
-          '      collaborationFactsChangedAfterCommit(tx, [round.taskId])\n      return { taskId: round.taskId, updatedAt: now }',
-          '      return { taskId: round.taskId, updatedAt: now }',
+          "      collaborationFactsChangedAfterCommit(tx, [round.taskId])\n      return {\n        kind: 'written',",
+          "      return {\n        kind: 'written',",
         ),
       }),
     ).toContain('the draft write does not hint once')

@@ -102,6 +102,7 @@ async function seed(db: PersistenceDb) {
     questionId: string,
     customText = questionId,
     by: Parameters<typeof writeClarifyDraft>[1]['editor'] = editor,
+    condition: { ifUpdatedAt?: number | null } = {},
   ) =>
     writeClarifyDraft(db, {
       roundId: id,
@@ -109,6 +110,7 @@ async function seed(db: PersistenceDb) {
       questionId,
       value: { selectedOptionIndices: [], customText },
       editor: by,
+      ...condition,
     })
   const seal = async (ids: string[], freeze = false) =>
     databaseSessionFor(db).transaction(async (tx) => {
@@ -207,6 +209,64 @@ describeEachProvider('RFC-395 C target clarify writes', (h) => {
       b: { userId: editor.userId, role: editor.role },
     })
   })
+  // RFC-750 B-11: the version is compared under the question lock, so the second of two saves sees what the first wrote.
+  for (const typedOn of ['no draft', 'the same draft'])
+    test(`RFC-750: of two concurrent saves typed on ${typedOn} one is written, the other is told its answer`, async () => {
+      const f = await seed(h.db)
+      const ifUpdatedAt = typedOn === 'no draft' ? null : (await f.save('a', 'typed on')).updatedAt
+      const mine = { customText: 'mine', by: { userId: editor.userId, role: editor.role } }
+      const theirs = { customText: 'theirs', by: { userId: 'member', role: 'user' as const } }
+      const [first, second] = await Promise.allSettled([
+        f.save('a', mine.customText, mine.by, { ifUpdatedAt }),
+        f.save('a', theirs.customText, theirs.by, { ifUpdatedAt }),
+      ])
+      expect([first.status, second.status].sort()).toEqual(['fulfilled', 'rejected'])
+      const { by, customText } = first.status === 'fulfilled' ? mine : theirs
+      const [written, refused] = first.status === 'fulfilled' ? [first, second] : [second, first]
+      const answer = { selectedOptionIndices: [], customText }
+      const { draftAnswers, answerAttributions } = await f.projection()
+      const updatedAt = answerAttributions?.a?.updatedAt
+      expect(draftAnswers).toEqual({ a: answer })
+      expect(answerAttributions).toEqual({ a: { ...by, updatedAt: expect.any(Number) } })
+      expect(written).toMatchObject({ value: { questionId: 'a', updatedAt } })
+      expect(refused).toMatchObject({
+        reason: {
+          code: 'resource-operation-stale',
+          details: { questionId: 'a', state: 'draft', answer, updatedAt, editor: by },
+        },
+      })
+    })
+  // RFC-750 B-12: a draft holds the round against a submit, so a save finds its question submitted or not, nothing else.
+  for (const started of ['save', 'submit'])
+    test(`RFC-750: a save with a version beside a partial submit, ${started} first: written before it or refused after it`, async () => {
+      const f = await seed(h.db)
+      const { updatedAt } = await f.save('a', 'typed on')
+      const save = () => f.save('a', 'typed since', editor, { ifUpdatedAt: updatedAt })
+      const submit = () => f.seal(['a'])
+      const running =
+        started === 'save'
+          ? { saved: save(), submitted: submit() }
+          : { submitted: submit(), saved: save() }
+      const [saved, submitted] = await Promise.allSettled([running.saved, running.submitted])
+      expect(submitted.status).toBe('fulfilled')
+      const { answers, draftAnswers } = await f.projection()
+      expect(answers).toEqual([
+        { questionId: 'a', selectedOptionIndices: [], selectedOptionLabels: [], customText: 'a' },
+      ])
+      if (saved.status === 'fulfilled') {
+        expect(draftAnswers?.a?.customText).toBe('typed since')
+        return
+      }
+      expect(draftAnswers?.a?.customText).toBe('typed on')
+      expect(saved.reason).toMatchObject({
+        code: 'resource-operation-stale',
+        details: {
+          questionId: 'a',
+          state: 'submitted',
+          answer: { selectedOptionIndices: [], customText: 'a' },
+        },
+      })
+    })
   test('unknown keys roll back and abandoned rounds retain their editing evidence', async () => {
     const f = await seed(h.db)
     await expect(f.save('unknown')).rejects.toMatchObject({ code: 'clarify-question-not-found' })

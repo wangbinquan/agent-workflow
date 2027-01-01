@@ -272,6 +272,8 @@ describeEachProvider('RFC-395 II-a A4 clarify write port', (h) => {
     const board = await listTaskQuestions(h.db, taskExecutionParticipants, f.taskId)
     expect(board.find((row) => row.questionId === 'b')?.answerSummary).toBe('A')
     expect(board.find((row) => row.questionId === 'a')?.answerSummary).toBeNull()
+    // After the drafts, which read the real clock: an attribution is never older than the draft it replaces (RFC-750).
+    const submittedAt = attrs.a.updatedAt + 1000
     const full = await sealRoundQuestions({
       taskExecutionParticipants,
       db: h.db,
@@ -279,7 +281,7 @@ describeEachProvider('RFC-395 II-a A4 clarify write port', (h) => {
       answers: [answer(f.questions[0]!, 'proxy edit')],
       sealedBy: editorA.userId,
       sealedByRole: editorA.role,
-      now: () => 20,
+      now: () => submittedAt,
     })
     expect(full.roundFullySealed).toBe(true)
     const row = await f.read()
@@ -290,7 +292,7 @@ describeEachProvider('RFC-395 II-a A4 clarify write port', (h) => {
     expect(row.answerAttributions).toBe(
       JSON.stringify({
         b: attrs.b,
-        a: { userId: editorA.userId, role: editorA.role, updatedAt: 20 },
+        a: { userId: editorA.userId, role: editorA.role, updatedAt: submittedAt },
       }),
     )
     expect(row.submittedByRole).toBe('owner')

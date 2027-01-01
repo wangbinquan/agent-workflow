@@ -34,6 +34,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { createClarifyRound } from './helpers/clarifyUseCases'
 import { createUser } from './helpers/userFixture'
+import * as shared from '@agent-workflow/shared'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
 const DAEMON_TOKEN = 'a'.repeat(64)
@@ -516,6 +517,54 @@ describeEachProviderHttpApplication(
         body: draftBody('q1', 0),
       })
       expect(late.status).toBe(409)
+    })
+
+    // RFC-750 (B-13): the version an answer was typed on travels from the body to the save, and the answer to a save that
+    // no longer fits is the shared schema's. The schema came with the RFC, so it is looked up: on older code the case fails
+    // here and not the whole file.
+    test('draft with ifUpdatedAt: written on the stored version, otherwise 409 with what is stored (RFC-750)', async () => {
+      const save = (token: string, optionIdx: number, condition: object = {}) =>
+        req(app, token, `/api/clarify/${clarifyNodeRunId}/draft`, {
+          method: 'PUT',
+          body: JSON.stringify({ ...JSON.parse(draftBody('q1', optionIdx)), ...condition }),
+        })
+
+      // A page from before the RFC sends no version.
+      const first = await save(users.carol.token, 0)
+      expect(first.status).toBe(200)
+      const { updatedAt } = (await first.json()) as { updatedAt: number }
+
+      const refused = await save(users.alice.token, 1, { ifUpdatedAt: null })
+      expect(refused.status).toBe(409)
+      const body: unknown = await refused.json()
+      expect(shared.ClarifyDraftRefusalSchema, 'ClarifyDraftRefusalSchema').toBeDefined()
+      const parsed = shared.ErrorResponseSchema.extend({
+        details: shared.ClarifyDraftRefusalSchema,
+      }).parse(body)
+      expect(parsed).toEqual({
+        ok: false,
+        code: 'resource-operation-stale',
+        message: expect.any(String),
+        details: {
+          resource: 'clarify-draft',
+          questionId: 'q1',
+          state: 'draft',
+          answer: { selectedOptionIndices: [0], customText: '' },
+          updatedAt,
+          editor: { userId: users.carol.id, role: 'user' },
+        },
+      })
+      // Nothing beside what the schema names.
+      expect(body).toEqual(parsed)
+
+      const written = await save(users.alice.token, 1, { ifUpdatedAt: updatedAt })
+      expect(written.status).toBe(200)
+
+      for (const ifUpdatedAt of [-1, 1.5, String(updatedAt)]) {
+        const invalid = await save(users.alice.token, 1, { ifUpdatedAt })
+        expect(invalid.status, `ifUpdatedAt: ${JSON.stringify(ifUpdatedAt)}`).toBe(422)
+        expect(await invalid.json()).toMatchObject({ code: 'clarify-draft-invalid' })
+      }
     })
 
     test('stranger cannot submit answers or read detail; list/pending-count filtered', async () => {

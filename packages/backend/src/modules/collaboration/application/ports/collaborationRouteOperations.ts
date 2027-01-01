@@ -134,6 +134,8 @@ export interface SaveClarifyDraftInput {
     displayName: string
     role: TaskActorRole
   }>
+  /** RFC-750: the draft version the answer was typed on (`null`: there was none). Absent: the last write wins. */
+  readonly ifUpdatedAt?: number | null
 }
 
 export interface SaveClarifyDraftResult {

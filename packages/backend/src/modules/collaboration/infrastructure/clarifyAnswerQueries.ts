@@ -116,10 +116,15 @@ export function projectClarifyAnswerRows(
   })
 }
 
+/** RFC-750: the projection, and when each question's draft was stored. An archived round holds no draft rows. */
+type StoredClarifyAnswers = ReturnType<typeof projectClarifyAnswerRows> & {
+  readonly draftUpdatedAt?: ReadonlyMap<string, number>
+}
+
 export async function readClarifyAnswerProjection(
   reader: PersistenceDb | PersistenceTx,
   round: RecordedAnswers,
-) {
+): Promise<StoredClarifyAnswers> {
   if (round.legacyProjection !== undefined) return round.legacyProjection
   const { clarifyAnswers, clarifyAnswerDrafts, clarifyAnswerAttributions } = tablesOf(reader)
   const answers = round.answersRecorded
@@ -143,5 +148,8 @@ export async function readClarifyAnswerProjection(
         .where(eq(clarifyAnswerAttributions.roundId, round.id))
         .orderBy(asc(clarifyAnswerAttributions.ordinal))
     : []
-  return projectClarifyAnswerRows(round, answers, drafts, attributions)
+  // Added to the projection itself: spreading it would decode every column (`clarifyAnswerCodec.ts`).
+  return Object.assign(projectClarifyAnswerRows(round, answers, drafts, attributions), {
+    draftUpdatedAt: new Map(drafts.map((row) => [row.questionId, row.updatedAt])),
+  })
 }

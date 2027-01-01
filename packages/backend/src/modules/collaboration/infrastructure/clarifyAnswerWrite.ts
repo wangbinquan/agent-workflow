@@ -1,11 +1,21 @@
 import { and, desc, eq } from 'drizzle-orm'
-import { clarifyQuestionSetKey, type ClarifyQuestion } from '@agent-workflow/shared'
+import {
+  clarifyQuestionSetKey,
+  type ClarifyAnswer,
+  type ClarifyDraftValue,
+  type ClarifyQuestion,
+} from '@agent-workflow/shared'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor, engineOf } from '@/platform/persistence/databaseTransaction'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
 import type { ClarifyAnswerWritePort } from '../application/ports/clarifyAnswerWrite'
-import { clarifyRoundTransition, projectClarifyAnswers } from '../domain/clarifyAnswers'
+import {
+  clarifyRoundTransition,
+  decideClarifyDraftWrite,
+  projectClarifyAnswers,
+  type ClarifyDraftEditor,
+} from '../domain/clarifyAnswers'
 import { collaborationFactsChangedAfterCommit } from './collaborationFactChanges'
 
 export async function lockClarifyRound(tx: PersistenceTx, roundId: string): Promise<void> {
@@ -20,12 +30,34 @@ function revisionConflict(): never {
   )
 }
 
+/** RFC-750: the answer a question was submitted with, if it was; a round submitted in part still takes drafts. */
+async function submittedAnswer(
+  tx: PersistenceTx,
+  roundId: string,
+  questionId: string,
+): Promise<ClarifyAnswer | undefined> {
+  const { clarifyAnswers } = tablesOf(tx)
+  const [row] = await tx
+    .select({ valueJson: clarifyAnswers.valueJson })
+    .from(clarifyAnswers)
+    .where(and(eq(clarifyAnswers.roundId, roundId), eq(clarifyAnswers.questionId, questionId)))
+    .orderBy(desc(clarifyAnswers.ordinal))
+    .limit(1)
+  return row && (JSON.parse(row.valueJson) as ClarifyAnswer)
+}
+
+function storedEditor(attributionJson: string): ClarifyDraftEditor | null {
+  const recorded = JSON.parse(attributionJson) as ClarifyDraftEditor | null
+  return recorded && { userId: recorded.userId, role: recorded.role }
+}
+
 /** A draft holds the round against sealing, then changes only its question's rows.
- * Same-question writers serialize for LWW; unrelated questions share the round hold.
+ * Same-question writers serialize: a save with `ifUpdatedAt` is checked against what the writer before it left
+ * (RFC-750), one without it is LWW. Unrelated questions share the round hold.
  * New row ordinals use a short allocation lock, preserving historical map order.
  * RFC-693: the hold, the round read and the four refusals are the draft use case's (`application/clarify/clarifyDraft.ts`,
  * on its session, `clarify/draftStore.ts`); this write runs on the caller's transaction from the question-key advisory
- * lock on, verbatim.
+ * lock on.
  */
 export function createClarifyAnswerWritePort(db: PersistenceDb): ClarifyAnswerWritePort {
   return {
@@ -45,6 +77,23 @@ export function createClarifyAnswerWritePort(db: PersistenceDb): ClarifyAnswerWr
         eq(clarifyAnswerAttributions.occurrence, 0),
       )
       const [attribution] = await tx.select().from(clarifyAnswerAttributions).where(attributionKey)
+      const decision = decideClarifyDraftWrite({
+        ifUpdatedAt: input.ifUpdatedAt,
+        // Read only for a save that carries a condition; without one not a statement is added.
+        submitted:
+          input.ifUpdatedAt === undefined
+            ? undefined
+            : await submittedAnswer(tx, input.roundId, input.questionId),
+        draft: draft && {
+          value: JSON.parse(draft.valueJson) as ClarifyDraftValue,
+          updatedAt: draft.updatedAt,
+          editor: attribution ? storedEditor(attribution.valueJson) : null,
+        },
+        value: input.value,
+      })
+      if (decision.kind === 'refuse') return { kind: 'refused', stored: decision.stored }
+      // A stored draft's version only grows, also within one millisecond and when the clock is set back.
+      const updatedAt = draft ? Math.max(now, draft.updatedAt + 1) : now
       if (!draft || !attribution)
         await engineOf(tx).advisoryLock(tx, `clarify-row-order:${input.roundId}`)
       if (draft) {
@@ -54,7 +103,7 @@ export function createClarifyAnswerWritePort(db: PersistenceDb): ClarifyAnswerWr
             valueJson: JSON.stringify(input.value),
             revision: draft.revision + 1,
             questionsRevision: round.questionsRevision,
-            updatedAt: now,
+            updatedAt,
           })
           .where(and(key, eq(clarifyAnswerDrafts.revision, draft.revision)))
           .returning({ revision: clarifyAnswerDrafts.revision })
@@ -74,14 +123,11 @@ export function createClarifyAnswerWritePort(db: PersistenceDb): ClarifyAnswerWr
           valueJson: JSON.stringify(input.value),
           revision: 1,
           questionsRevision: round.questionsRevision,
-          updatedAt: now,
+          updatedAt,
         })
       }
-      const valueJson = JSON.stringify({
-        userId: input.editor.userId,
-        role: input.editor.role,
-        updatedAt: now,
-      })
+      const author = decision.kind === 'renew' ? decision.editor : input.editor
+      const valueJson = JSON.stringify({ userId: author.userId, role: author.role, updatedAt })
       if (attribution) {
         await tx.update(clarifyAnswerAttributions).set({ valueJson }).where(attributionKey)
       } else {
@@ -115,7 +161,12 @@ export function createClarifyAnswerWritePort(db: PersistenceDb): ClarifyAnswerWr
       }
       // RFC-633 §2.3: a draft changes who took part in the round; no committed event carries it.
       collaborationFactsChangedAfterCommit(tx, [round.taskId])
-      return { taskId: round.taskId, updatedAt: now }
+      return {
+        kind: 'written',
+        taskId: round.taskId,
+        updatedAt,
+        renewed: decision.kind === 'renew',
+      }
     },
     async seal(tx, roundId, transition) {
       await lockClarifyRound(tx, roundId)

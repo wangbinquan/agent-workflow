@@ -3,6 +3,7 @@ import {
   effectiveClarifyAnswers,
   mergeSealedAnswers,
   type ClarifyAnswer,
+  type ClarifyAnswerAttribution,
   type ClarifyAnswerAttributions,
   type ClarifyDirective,
   type ClarifyDraftValue,
@@ -125,7 +126,10 @@ export function classifyClarifyReseal(
   return { fresh, resealed, rejected: null }
 }
 
-function draftMatchesAnswer(draft: ClarifyDraftValue | undefined, answer: ClarifyAnswer): boolean {
+function draftMatchesAnswer(
+  draft: ClarifyDraftValue | undefined,
+  answer: ClarifyDraftValue,
+): boolean {
   if (draft === undefined) return false
   const a = [...(draft.selectedOptionIndices ?? [])].sort((x, y) => x - y)
   const b = [...(answer.selectedOptionIndices ?? [])].sort((x, y) => x - y)
@@ -134,6 +138,81 @@ function draftMatchesAnswer(draft: ClarifyDraftValue | undefined, answer: Clarif
     (draft.customText ?? '') === (answer.customText ?? '') &&
     clarifyDecisionsEqual(draft.decision, answer.decision)
   )
+}
+
+/** RFC-750: whose a stored draft is. An attribution's time is left out: a draft's version is its own row's. */
+export type ClarifyDraftEditor = Pick<ClarifyAnswerAttribution, 'userId' | 'role'>
+
+/** RFC-750: what is stored for a question; a refused save hands it back. */
+export type ClarifyStoredAnswer =
+  | { readonly state: 'submitted'; readonly answer: ClarifyDraftValue }
+  | {
+      readonly state: 'draft'
+      readonly answer: ClarifyDraftValue
+      readonly updatedAt: number
+      readonly editor: ClarifyDraftEditor | null
+    }
+  | { readonly state: 'none' }
+
+type ClarifyDraftDecision =
+  /** The answer becomes the saving user's. */
+  | { readonly kind: 'write' }
+  /** The answer is the stored one: its version moves on, whose it is does not change, nobody is told. */
+  | { readonly kind: 'renew'; readonly editor: ClarifyDraftEditor }
+  | { readonly kind: 'refuse'; readonly stored: ClarifyStoredAnswer }
+
+/** The part of an answer its user made: a submitted one also carries its question id and the option labels. */
+function draftValueOf(answer: ClarifyDraftValue): ClarifyDraftValue {
+  return {
+    selectedOptionIndices: answer.selectedOptionIndices ?? [],
+    customText: answer.customText ?? '',
+    ...(answer.confirmedBasis === undefined ? {} : { confirmedBasis: answer.confirmedBasis }),
+    ...(answer.decision === undefined ? {} : { decision: answer.decision }),
+  }
+}
+
+/** The page's own measure of "the same answer" (`answersEqual`): unlike a submit's, it counts the confirmation. */
+function isSameDraft(a: ClarifyDraftValue, b: ClarifyDraftValue): boolean {
+  return draftMatchesAnswer(a, b) && a.confirmedBasis === b.confirmedBasis
+}
+
+/**
+ * RFC-750 design §2.2: may this save replace what is stored for its question? `ifUpdatedAt` is the version the answer
+ * was typed on (`null`: there was no draft; absent: the last write wins). The first rule that fits decides.
+ */
+export function decideClarifyDraftWrite(input: {
+  readonly ifUpdatedAt: number | null | undefined
+  readonly submitted: ClarifyDraftValue | undefined
+  readonly draft:
+    | {
+        readonly value: ClarifyDraftValue
+        readonly updatedAt: number
+        readonly editor: ClarifyDraftEditor | null
+      }
+    | undefined
+  readonly value: ClarifyDraftValue
+}): ClarifyDraftDecision {
+  const { ifUpdatedAt, submitted, draft, value } = input
+  if (ifUpdatedAt === undefined) return { kind: 'write' }
+  if (submitted !== undefined)
+    return { kind: 'refuse', stored: { state: 'submitted', answer: draftValueOf(submitted) } }
+  if ((draft?.updatedAt ?? null) !== ifUpdatedAt)
+    return {
+      kind: 'refuse',
+      stored:
+        draft === undefined
+          ? { state: 'none' }
+          : {
+              state: 'draft',
+              answer: draftValueOf(draft.value),
+              updatedAt: draft.updatedAt,
+              editor: draft.editor,
+            },
+    }
+  // The same answer is written all the same: only a newer version turns away an older save that is still on its way.
+  if (draft !== undefined && draft.editor !== null && isSameDraft(draft.value, value))
+    return { kind: 'renew', editor: draft.editor }
+  return { kind: 'write' }
 }
 
 export function freezeAnswerAttributions(args: {
@@ -150,7 +229,12 @@ export function freezeAnswerAttributions(args: {
     out[answer.questionId] =
       draftAttr !== undefined && draftMatchesAnswer(draft, answer)
         ? draftAttr
-        : { userId: args.submitter.userId, role: args.submitter.role, updatedAt: args.now }
+        : {
+            userId: args.submitter.userId,
+            role: args.submitter.role,
+            // RFC-750: the page compares this time with draft versions; it is never older than the draft it replaces.
+            updatedAt: Math.max(args.now, draftAttr?.updatedAt ?? args.now),
+          }
   }
   return out
 }

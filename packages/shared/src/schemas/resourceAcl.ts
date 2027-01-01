@@ -263,10 +263,11 @@ export const ClarifyAnswerAttributionsSchema = z.record(z.string(), ClarifyAnswe
 export type ClarifyAnswerAttributions = z.infer<typeof ClarifyAnswerAttributionsSchema>
 
 /**
- * PUT /api/clarify/:nodeRunId/draft body — one question per call
- * (per-question last-write-wins, D14). The value mirrors the ClarifyAnswer
- * user-state shape (option indices + custom text); labels are refilled
- * server-side at submit like the answers path.
+ * PUT /api/clarify/:nodeRunId/draft body — one question per call. The last
+ * write of a question wins (D14), unless it says with `ifUpdatedAt` what it was
+ * made on (RFC-750). The value mirrors the ClarifyAnswer user-state shape
+ * (option indices + custom text); labels are refilled server-side at submit
+ * like the answers path.
  */
 export const ClarifyDraftSaveBodySchema = z.object({
   confirmedBasis: z.string().check(utf16MaxLength(128)).optional(),
@@ -275,6 +276,11 @@ export const ClarifyDraftSaveBodySchema = z.object({
   questionId: z.string().min(1),
   selectedOptionIndices: z.array(z.number().int().nonnegative()).max(64).default([]),
   customText: z.string().check(utf16MaxLength(65536)).default(''),
+  /**
+   * RFC-750: write only if the stored draft of this question still has this `updatedAt`; null: only if none is stored.
+   * Omitted: last write wins (RFC-099 D14).
+   */
+  ifUpdatedAt: z.number().int().nonnegative().nullable().optional(),
 })
 export type ClarifyDraftSaveBody = z.infer<typeof ClarifyDraftSaveBodySchema>
 
@@ -286,6 +292,30 @@ export const ClarifyDraftValueSchema = z.object({
   customText: z.string().default(''),
 })
 export type ClarifyDraftValue = z.infer<typeof ClarifyDraftValueSchema>
+
+/** RFC-750: the `details` of a refused conditional draft save, which is what is stored now. */
+export const ClarifyDraftRefusalSchema = z.discriminatedUnion('state', [
+  z.object({
+    resource: z.literal('clarify-draft'),
+    questionId: z.string(),
+    state: z.literal('draft'),
+    answer: ClarifyDraftValueSchema,
+    updatedAt: z.number().int().nonnegative(),
+    editor: z.object({ userId: z.string(), role: TaskActorRoleSchema }).nullable(),
+  }),
+  z.object({
+    resource: z.literal('clarify-draft'),
+    questionId: z.string(),
+    state: z.literal('none'),
+  }),
+  z.object({
+    resource: z.literal('clarify-draft'),
+    questionId: z.string(),
+    state: z.literal('submitted'),
+    answer: ClarifyDraftValueSchema,
+  }),
+])
+export type ClarifyDraftRefusal = z.infer<typeof ClarifyDraftRefusalSchema>
 
 /** 422 payload listing references the editor may not use (D15 save-time check). */
 export const AclMissingRefSchema = z.object({

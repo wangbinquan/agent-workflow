@@ -396,9 +396,26 @@ function rowToDetail(
     // RFC-099 (D7/D8) — UI-only attribution + live draft state. These fields
     // are NEVER read by buildPromptContext above (prompt isolation).
     submittedByRole: (row.submittedByRole ?? null) as ClarifyRound['submittedByRole'],
-    answerAttributions: projection.answerAttributions,
+    answerAttributions: withDraftVersions(projection),
     draftAnswers: projection.draftAnswers,
   }
+}
+
+/**
+ * RFC-750 design §2.3: a draft goes out with the time of its own row, its version. The attribution's time was read by
+ * another statement; a save in between would hand the older answer out as the newer version.
+ */
+function withDraftVersions({
+  answerAttributions,
+  draftUpdatedAt,
+}: Awaited<ReturnType<typeof readClarifyAnswerProjection>>): ClarifyRound['answerAttributions'] {
+  if (answerAttributions === null || draftUpdatedAt === undefined) return answerAttributions
+  return Object.fromEntries(
+    Object.entries(answerAttributions).map(([questionId, attribution]) => {
+      const updatedAt = draftUpdatedAt.get(questionId)
+      return [questionId, updatedAt === undefined ? attribution : { ...attribution, updatedAt }]
+    }),
+  )
 }
 
 async function loadTaskStatusesByTaskId(

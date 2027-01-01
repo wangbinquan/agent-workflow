@@ -36,3 +36,13 @@ export async function readStoredClarifyRoundRows(db: FixtureHandle, taskId: stri
     .from(clarifyRounds)
     .where(fixturePredicate(clarifyRounds, 'clarify_rounds', { taskId }))
 }
+
+/** RFC-750: a draft's version is its own row's `updated_at`; `readClarifyRoundFixtures` hands out the answers alone. */
+export async function readStoredClarifyDraftRows(db: FixtureHandle, roundId: string) {
+  const { clarifyAnswerDrafts } = tablesOf(db)
+  return db
+    .select()
+    .from(clarifyAnswerDrafts)
+    .where(fixturePredicate(clarifyAnswerDrafts, 'clarify_answer_drafts', { roundId }))
+    .orderBy(clarifyAnswerDrafts.ordinal)
+}

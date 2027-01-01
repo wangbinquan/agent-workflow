@@ -4,7 +4,7 @@
 // (the answer write port's `saveDraft`, from the question-key advisory lock on: the write protocol, its clock and its
 // RFC-633 hint stay in infrastructure) — and the draft frame publisher the route composition injects.
 import type { ClarifySealRound } from './clarifySeal'
-import type { ClarifyAnswerWritePort } from './clarifyAnswerWrite'
+import type { ClarifyAnswerWritePort, ClarifyDraftWriteResult } from './clarifyAnswerWrite'
 import type { CollaborationClarifyDraftEventPublisher } from './collaborationRouteOperations'
 
 /** The draft's write input (the answer write port's). */
@@ -17,10 +17,7 @@ export interface ClarifyDraftSession {
   /** The round by id (the whole row; no `LIMIT`). */
   round(roundId: string): PromiseLike<readonly ClarifySealRound[]>
   /** The answer write port's draft write on this transaction (advisory locks, clock, rows, hint). */
-  writeDraft(
-    round: ClarifySealRound,
-    input: ClarifyDraftWrite,
-  ): Promise<{ taskId: string; updatedAt: number }>
+  writeDraft(round: ClarifySealRound, input: ClarifyDraftWrite): Promise<ClarifyDraftWriteResult>
 }
 
 /** Everything the draft save takes: its transaction runner and the draft frame publisher. */

@@ -1,0 +1,1867 @@
+{
+  "about": [
+    "RFC-750: how the server decides about clarify drafts, as sequences of requests. Two servers walk this file: the real endpoints (packages/backend/tests/rfc750-clarify-draft-condition.test.ts) and the stand-in the page tests save to (packages/frontend/tests/rfc750-clarify-draft-server.test.ts).",
+    "A sequence starts with a new round that holds `questions`: open, no draft, nothing submitted. Its steps run in order on that round, and nothing else happens in between.",
+    "`now` is what the server's clock reads during the step, in milliseconds. It can stand still or go back from one step to the next.",
+    "`request.kind` is one of four. `save` and `submit` are HTTP requests of the account `by`, and `response` is their answer. `cancel` (the round is closed without answers) and `reopen` (a task repair opens it again) happen on the server; they have no `response`.",
+    "`save` is PUT /api/clarify/:nodeRunId/draft. Its body is roundId, questionId, the fields of `answer`, and `ifUpdatedAt` exactly when the step has it: without the key the request carries no condition, null says there was no draft.",
+    "`submit` is POST /api/clarify/:nodeRunId/answers with `defer: true` and `answers`: it submits the questions listed. The round is answered once every question has been submitted.",
+    "`response`: `status`; `updatedAt` of a written save; `code` of a refused one, and its `details` in full. No `details` key means the response has none.",
+    "`stored` is what the server holds after the step: the round's `status` and `submittedByRole`; `drafts`, per question the answer and its version; `attributions`, per question whose answer it is; `answers`, the submitted ones in the order they are stored.",
+    "`shown` is what GET /api/clarify/:nodeRunId returns after the step, these fields of it. No `answers` key means the response has none.",
+    "An account stands for its user id wherever one appears. The option texts the server adds to a submitted answer (`selectedOptionLabels`) are not in this file: leave them out when comparing."
+  ],
+  "accounts": { "alice": { "role": "owner" }, "bob": { "role": "user" } },
+  "questions": [
+    {
+      "id": "database",
+      "title": "Which database?",
+      "kind": "single",
+      "options": ["SQLite", "PostgreSQL"]
+    },
+    { "id": "caches", "title": "Which caches?", "kind": "multi", "options": ["Redis", "Memcached"] }
+  ],
+  "sequences": [
+    {
+      "name": "without a condition the last write wins",
+      "steps": [
+        {
+          "title": "the first draft of a question",
+          "now": 1000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [0], "customText": "" }
+          },
+          "response": { "status": 200, "updatedAt": 1000 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [0], "customText": "" },
+                "updatedAt": 1000
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": { "database": { "selectedOptionIndices": [0], "customText": "" } },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "a colleague writes another answer over it",
+          "now": 2000,
+          "request": {
+            "kind": "save",
+            "by": "bob",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [1], "customText": "" }
+          },
+          "response": { "status": 200, "updatedAt": 2000 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [1], "customText": "" },
+                "updatedAt": 2000
+              }
+            },
+            "attributions": { "database": { "userId": "bob", "role": "user", "updatedAt": 2000 } },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": { "database": { "selectedOptionIndices": [1], "customText": "" } },
+            "answerAttributions": {
+              "database": { "userId": "bob", "role": "user", "updatedAt": 2000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "the same answer from another account counts as theirs",
+          "now": 3000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [1], "customText": "" }
+          },
+          "response": { "status": 200, "updatedAt": 3000 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [1], "customText": "" },
+                "updatedAt": 3000
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 3000 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": { "database": { "selectedOptionIndices": [1], "customText": "" } },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 3000 }
+            },
+            "submittedByRole": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a condition is met by the stored version and by no other",
+      "steps": [
+        {
+          "title": "null, and there is no draft",
+          "now": 1000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [0], "customText": "" },
+            "ifUpdatedAt": null
+          },
+          "response": { "status": 200, "updatedAt": 1000 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [0], "customText": "" },
+                "updatedAt": 1000
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": { "database": { "selectedOptionIndices": [0], "customText": "" } },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "null, but there is a draft",
+          "now": 2000,
+          "request": {
+            "kind": "save",
+            "by": "bob",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [1], "customText": "" },
+            "ifUpdatedAt": null
+          },
+          "response": {
+            "status": 409,
+            "code": "resource-operation-stale",
+            "details": {
+              "resource": "clarify-draft",
+              "questionId": "database",
+              "state": "draft",
+              "answer": { "selectedOptionIndices": [0], "customText": "" },
+              "updatedAt": 1000,
+              "editor": { "userId": "alice", "role": "owner" }
+            }
+          },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [0], "customText": "" },
+                "updatedAt": 1000
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": { "database": { "selectedOptionIndices": [0], "customText": "" } },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "the stored version, from another account: the draft becomes theirs",
+          "now": 3000,
+          "request": {
+            "kind": "save",
+            "by": "bob",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [1], "customText": "" },
+            "ifUpdatedAt": 1000
+          },
+          "response": { "status": 200, "updatedAt": 3000 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [1], "customText": "" },
+                "updatedAt": 3000
+              }
+            },
+            "attributions": { "database": { "userId": "bob", "role": "user", "updatedAt": 3000 } },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": { "database": { "selectedOptionIndices": [1], "customText": "" } },
+            "answerAttributions": {
+              "database": { "userId": "bob", "role": "user", "updatedAt": 3000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "an older version: an earlier request that arrives late",
+          "now": 4000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [], "customText": "Neither" },
+            "ifUpdatedAt": 1000
+          },
+          "response": {
+            "status": 409,
+            "code": "resource-operation-stale",
+            "details": {
+              "resource": "clarify-draft",
+              "questionId": "database",
+              "state": "draft",
+              "answer": { "selectedOptionIndices": [1], "customText": "" },
+              "updatedAt": 3000,
+              "editor": { "userId": "bob", "role": "user" }
+            }
+          },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [1], "customText": "" },
+                "updatedAt": 3000
+              }
+            },
+            "attributions": { "database": { "userId": "bob", "role": "user", "updatedAt": 3000 } },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": { "database": { "selectedOptionIndices": [1], "customText": "" } },
+            "answerAttributions": {
+              "database": { "userId": "bob", "role": "user", "updatedAt": 3000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "an older version with the very answer that is stored",
+          "now": 5000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [1], "customText": "" },
+            "ifUpdatedAt": 1000
+          },
+          "response": {
+            "status": 409,
+            "code": "resource-operation-stale",
+            "details": {
+              "resource": "clarify-draft",
+              "questionId": "database",
+              "state": "draft",
+              "answer": { "selectedOptionIndices": [1], "customText": "" },
+              "updatedAt": 3000,
+              "editor": { "userId": "bob", "role": "user" }
+            }
+          },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [1], "customText": "" },
+                "updatedAt": 3000
+              }
+            },
+            "attributions": { "database": { "userId": "bob", "role": "user", "updatedAt": 3000 } },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": { "database": { "selectedOptionIndices": [1], "customText": "" } },
+            "answerAttributions": {
+              "database": { "userId": "bob", "role": "user", "updatedAt": 3000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "the version the refusal returned",
+          "now": 6000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [], "customText": "Neither" },
+            "ifUpdatedAt": 3000
+          },
+          "response": { "status": 200, "updatedAt": 6000 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [], "customText": "Neither" },
+                "updatedAt": 6000
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 6000 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": {
+              "database": { "selectedOptionIndices": [], "customText": "Neither" }
+            },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 6000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "a version for a question that has no draft",
+          "now": 7000,
+          "request": {
+            "kind": "save",
+            "by": "bob",
+            "questionId": "caches",
+            "answer": { "selectedOptionIndices": [0], "customText": "" },
+            "ifUpdatedAt": 1000
+          },
+          "response": {
+            "status": 409,
+            "code": "resource-operation-stale",
+            "details": { "resource": "clarify-draft", "questionId": "caches", "state": "none" }
+          },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [], "customText": "Neither" },
+                "updatedAt": 6000
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 6000 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": {
+              "database": { "selectedOptionIndices": [], "customText": "Neither" }
+            },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 6000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "null for that question",
+          "now": 8000,
+          "request": {
+            "kind": "save",
+            "by": "bob",
+            "questionId": "caches",
+            "answer": { "selectedOptionIndices": [0], "customText": "" },
+            "ifUpdatedAt": null
+          },
+          "response": { "status": 200, "updatedAt": 8000 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [], "customText": "Neither" },
+                "updatedAt": 6000
+              },
+              "caches": {
+                "answer": { "selectedOptionIndices": [0], "customText": "" },
+                "updatedAt": 8000
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 6000 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 8000 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": {
+              "database": { "selectedOptionIndices": [], "customText": "Neither" },
+              "caches": { "selectedOptionIndices": [0], "customText": "" }
+            },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 6000 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 8000 }
+            },
+            "submittedByRole": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "the same answer written again moves its version, not whose it is",
+      "steps": [
+        {
+          "title": "the first draft",
+          "now": 1000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "caches",
+            "answer": { "selectedOptionIndices": [0, 1], "customText": "" },
+            "ifUpdatedAt": null
+          },
+          "response": { "status": 200, "updatedAt": 1000 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "caches": {
+                "answer": { "selectedOptionIndices": [0, 1], "customText": "" },
+                "updatedAt": 1000
+              }
+            },
+            "attributions": { "caches": { "userId": "alice", "role": "owner", "updatedAt": 1000 } },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": { "caches": { "selectedOptionIndices": [0, 1], "customText": "" } },
+            "answerAttributions": {
+              "caches": { "userId": "alice", "role": "owner", "updatedAt": 1000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "a colleague writes the same options in another order",
+          "now": 2000,
+          "request": {
+            "kind": "save",
+            "by": "bob",
+            "questionId": "caches",
+            "answer": { "selectedOptionIndices": [1, 0], "customText": "" },
+            "ifUpdatedAt": 1000
+          },
+          "response": { "status": 200, "updatedAt": 2000 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "caches": {
+                "answer": { "selectedOptionIndices": [1, 0], "customText": "" },
+                "updatedAt": 2000
+              }
+            },
+            "attributions": { "caches": { "userId": "alice", "role": "owner", "updatedAt": 2000 } },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": { "caches": { "selectedOptionIndices": [1, 0], "customText": "" } },
+            "answerAttributions": {
+              "caches": { "userId": "alice", "role": "owner", "updatedAt": 2000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "a request typed on the first version arrives late",
+          "now": 3000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "caches",
+            "answer": { "selectedOptionIndices": [0], "customText": "" },
+            "ifUpdatedAt": 1000
+          },
+          "response": {
+            "status": 409,
+            "code": "resource-operation-stale",
+            "details": {
+              "resource": "clarify-draft",
+              "questionId": "caches",
+              "state": "draft",
+              "answer": { "selectedOptionIndices": [1, 0], "customText": "" },
+              "updatedAt": 2000,
+              "editor": { "userId": "alice", "role": "owner" }
+            }
+          },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "caches": {
+                "answer": { "selectedOptionIndices": [1, 0], "customText": "" },
+                "updatedAt": 2000
+              }
+            },
+            "attributions": { "caches": { "userId": "alice", "role": "owner", "updatedAt": 2000 } },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": { "caches": { "selectedOptionIndices": [1, 0], "customText": "" } },
+            "answerAttributions": {
+              "caches": { "userId": "alice", "role": "owner", "updatedAt": 2000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "only the confirmation is new: another answer",
+          "now": 4000,
+          "request": {
+            "kind": "save",
+            "by": "bob",
+            "questionId": "caches",
+            "answer": {
+              "selectedOptionIndices": [0, 1],
+              "customText": "",
+              "confirmedBasis": "seen"
+            },
+            "ifUpdatedAt": 2000
+          },
+          "response": { "status": 200, "updatedAt": 4000 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "caches": {
+                "answer": {
+                  "selectedOptionIndices": [0, 1],
+                  "customText": "",
+                  "confirmedBasis": "seen"
+                },
+                "updatedAt": 4000
+              }
+            },
+            "attributions": { "caches": { "userId": "bob", "role": "user", "updatedAt": 4000 } },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": {
+              "caches": {
+                "selectedOptionIndices": [0, 1],
+                "customText": "",
+                "confirmedBasis": "seen"
+              }
+            },
+            "answerAttributions": {
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 4000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "only a note is new: another answer",
+          "now": 5000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "caches",
+            "answer": {
+              "selectedOptionIndices": [0, 1],
+              "customText": "",
+              "confirmedBasis": "seen",
+              "decision": { "rationale": "Both are in use" }
+            },
+            "ifUpdatedAt": 4000
+          },
+          "response": { "status": 200, "updatedAt": 5000 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "caches": {
+                "answer": {
+                  "selectedOptionIndices": [0, 1],
+                  "customText": "",
+                  "confirmedBasis": "seen",
+                  "decision": { "rationale": "Both are in use" }
+                },
+                "updatedAt": 5000
+              }
+            },
+            "attributions": { "caches": { "userId": "alice", "role": "owner", "updatedAt": 5000 } },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": {
+              "caches": {
+                "selectedOptionIndices": [0, 1],
+                "customText": "",
+                "confirmedBasis": "seen",
+                "decision": { "rationale": "Both are in use" }
+              }
+            },
+            "answerAttributions": {
+              "caches": { "userId": "alice", "role": "owner", "updatedAt": 5000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "all of it the same: still the first account's",
+          "now": 6000,
+          "request": {
+            "kind": "save",
+            "by": "bob",
+            "questionId": "caches",
+            "answer": {
+              "selectedOptionIndices": [0, 1],
+              "customText": "",
+              "confirmedBasis": "seen",
+              "decision": { "rationale": "Both are in use" }
+            },
+            "ifUpdatedAt": 5000
+          },
+          "response": { "status": 200, "updatedAt": 6000 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "caches": {
+                "answer": {
+                  "selectedOptionIndices": [0, 1],
+                  "customText": "",
+                  "confirmedBasis": "seen",
+                  "decision": { "rationale": "Both are in use" }
+                },
+                "updatedAt": 6000
+              }
+            },
+            "attributions": { "caches": { "userId": "alice", "role": "owner", "updatedAt": 6000 } },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": {
+              "caches": {
+                "selectedOptionIndices": [0, 1],
+                "customText": "",
+                "confirmedBasis": "seen",
+                "decision": { "rationale": "Both are in use" }
+              }
+            },
+            "answerAttributions": {
+              "caches": { "userId": "alice", "role": "owner", "updatedAt": 6000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "all of it the same, without a condition: the second account's",
+          "now": 7000,
+          "request": {
+            "kind": "save",
+            "by": "bob",
+            "questionId": "caches",
+            "answer": {
+              "selectedOptionIndices": [0, 1],
+              "customText": "",
+              "confirmedBasis": "seen",
+              "decision": { "rationale": "Both are in use" }
+            }
+          },
+          "response": { "status": 200, "updatedAt": 7000 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "caches": {
+                "answer": {
+                  "selectedOptionIndices": [0, 1],
+                  "customText": "",
+                  "confirmedBasis": "seen",
+                  "decision": { "rationale": "Both are in use" }
+                },
+                "updatedAt": 7000
+              }
+            },
+            "attributions": { "caches": { "userId": "bob", "role": "user", "updatedAt": 7000 } },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": {
+              "caches": {
+                "selectedOptionIndices": [0, 1],
+                "customText": "",
+                "confirmedBasis": "seen",
+                "decision": { "rationale": "Both are in use" }
+              }
+            },
+            "answerAttributions": {
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 7000 }
+            },
+            "submittedByRole": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a submitted question takes no conditional save, the others still do",
+      "steps": [
+        {
+          "title": "a draft of the first question",
+          "now": 1000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [0], "customText": "" },
+            "ifUpdatedAt": null
+          },
+          "response": { "status": 200, "updatedAt": 1000 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [0], "customText": "" },
+                "updatedAt": 1000
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": { "database": { "selectedOptionIndices": [0], "customText": "" } },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "a draft of the second question",
+          "now": 2000,
+          "request": {
+            "kind": "save",
+            "by": "bob",
+            "questionId": "caches",
+            "answer": { "selectedOptionIndices": [0], "customText": "" },
+            "ifUpdatedAt": null
+          },
+          "response": { "status": 200, "updatedAt": 2000 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [0], "customText": "" },
+                "updatedAt": 1000
+              },
+              "caches": {
+                "answer": { "selectedOptionIndices": [0], "customText": "" },
+                "updatedAt": 2000
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 2000 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": {
+              "database": { "selectedOptionIndices": [0], "customText": "" },
+              "caches": { "selectedOptionIndices": [0], "customText": "" }
+            },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 2000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "the first question is submitted with another answer; the drafts stay",
+          "now": 3000,
+          "request": {
+            "kind": "submit",
+            "by": "bob",
+            "answers": [
+              { "questionId": "database", "selectedOptionIndices": [1], "customText": "" }
+            ]
+          },
+          "response": { "status": 200 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [0], "customText": "" },
+                "updatedAt": 1000
+              },
+              "caches": {
+                "answer": { "selectedOptionIndices": [0], "customText": "" },
+                "updatedAt": 2000
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 2000 }
+            },
+            "answers": [
+              { "questionId": "database", "selectedOptionIndices": [1], "customText": "" }
+            ]
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "answers": [
+              { "questionId": "database", "selectedOptionIndices": [1], "customText": "" }
+            ],
+            "draftAnswers": {
+              "database": { "selectedOptionIndices": [0], "customText": "" },
+              "caches": { "selectedOptionIndices": [0], "customText": "" }
+            },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 2000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "its draft's version no longer lets a save through",
+          "now": 4000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [], "customText": "Neither" },
+            "ifUpdatedAt": 1000
+          },
+          "response": {
+            "status": 409,
+            "code": "resource-operation-stale",
+            "details": {
+              "resource": "clarify-draft",
+              "questionId": "database",
+              "state": "submitted",
+              "answer": { "selectedOptionIndices": [1], "customText": "" }
+            }
+          },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [0], "customText": "" },
+                "updatedAt": 1000
+              },
+              "caches": {
+                "answer": { "selectedOptionIndices": [0], "customText": "" },
+                "updatedAt": 2000
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 2000 }
+            },
+            "answers": [
+              { "questionId": "database", "selectedOptionIndices": [1], "customText": "" }
+            ]
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "answers": [
+              { "questionId": "database", "selectedOptionIndices": [1], "customText": "" }
+            ],
+            "draftAnswers": {
+              "database": { "selectedOptionIndices": [0], "customText": "" },
+              "caches": { "selectedOptionIndices": [0], "customText": "" }
+            },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 2000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "nor does null",
+          "now": 5000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [], "customText": "Neither" },
+            "ifUpdatedAt": null
+          },
+          "response": {
+            "status": 409,
+            "code": "resource-operation-stale",
+            "details": {
+              "resource": "clarify-draft",
+              "questionId": "database",
+              "state": "submitted",
+              "answer": { "selectedOptionIndices": [1], "customText": "" }
+            }
+          },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [0], "customText": "" },
+                "updatedAt": 1000
+              },
+              "caches": {
+                "answer": { "selectedOptionIndices": [0], "customText": "" },
+                "updatedAt": 2000
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 2000 }
+            },
+            "answers": [
+              { "questionId": "database", "selectedOptionIndices": [1], "customText": "" }
+            ]
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "answers": [
+              { "questionId": "database", "selectedOptionIndices": [1], "customText": "" }
+            ],
+            "draftAnswers": {
+              "database": { "selectedOptionIndices": [0], "customText": "" },
+              "caches": { "selectedOptionIndices": [0], "customText": "" }
+            },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 2000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "without a condition its draft is written",
+          "now": 6000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [], "customText": "Neither" }
+          },
+          "response": { "status": 200, "updatedAt": 6000 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [], "customText": "Neither" },
+                "updatedAt": 6000
+              },
+              "caches": {
+                "answer": { "selectedOptionIndices": [0], "customText": "" },
+                "updatedAt": 2000
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 6000 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 2000 }
+            },
+            "answers": [
+              { "questionId": "database", "selectedOptionIndices": [1], "customText": "" }
+            ]
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "answers": [
+              { "questionId": "database", "selectedOptionIndices": [1], "customText": "" }
+            ],
+            "draftAnswers": {
+              "database": { "selectedOptionIndices": [], "customText": "Neither" },
+              "caches": { "selectedOptionIndices": [0], "customText": "" }
+            },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 6000 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 2000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "the question that was not submitted takes a save on its version",
+          "now": 7000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "caches",
+            "answer": { "selectedOptionIndices": [0, 1], "customText": "" },
+            "ifUpdatedAt": 2000
+          },
+          "response": { "status": 200, "updatedAt": 7000 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [], "customText": "Neither" },
+                "updatedAt": 6000
+              },
+              "caches": {
+                "answer": { "selectedOptionIndices": [0, 1], "customText": "" },
+                "updatedAt": 7000
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 6000 },
+              "caches": { "userId": "alice", "role": "owner", "updatedAt": 7000 }
+            },
+            "answers": [
+              { "questionId": "database", "selectedOptionIndices": [1], "customText": "" }
+            ]
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "answers": [
+              { "questionId": "database", "selectedOptionIndices": [1], "customText": "" }
+            ],
+            "draftAnswers": {
+              "database": { "selectedOptionIndices": [], "customText": "Neither" },
+              "caches": { "selectedOptionIndices": [0, 1], "customText": "" }
+            },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 6000 },
+              "caches": { "userId": "alice", "role": "owner", "updatedAt": 7000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "the last question is submitted: drafts go, an answer that was somebody's draft stays theirs",
+          "now": 8000,
+          "request": {
+            "kind": "submit",
+            "by": "bob",
+            "answers": [
+              { "questionId": "caches", "selectedOptionIndices": [0, 1], "customText": "" }
+            ]
+          },
+          "response": { "status": 200 },
+          "stored": {
+            "status": "answered",
+            "submittedByRole": "user",
+            "drafts": {},
+            "attributions": {
+              "database": { "userId": "bob", "role": "user", "updatedAt": 8000 },
+              "caches": { "userId": "alice", "role": "owner", "updatedAt": 7000 }
+            },
+            "answers": [
+              { "questionId": "database", "selectedOptionIndices": [1], "customText": "" },
+              { "questionId": "caches", "selectedOptionIndices": [0, 1], "customText": "" }
+            ]
+          },
+          "shown": {
+            "status": "answered",
+            "answers": [
+              { "questionId": "database", "selectedOptionIndices": [1], "customText": "" },
+              { "questionId": "caches", "selectedOptionIndices": [0, 1], "customText": "" }
+            ],
+            "draftAnswers": null,
+            "answerAttributions": {
+              "database": { "userId": "bob", "role": "user", "updatedAt": 8000 },
+              "caches": { "userId": "alice", "role": "owner", "updatedAt": 7000 }
+            },
+            "submittedByRole": "user"
+          }
+        }
+      ]
+    },
+    {
+      "name": "an answered round takes no draft; reopened, it has none, though it still says whose the answers were",
+      "steps": [
+        {
+          "title": "a draft",
+          "now": 1000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [0], "customText": "" },
+            "ifUpdatedAt": null
+          },
+          "response": { "status": 200, "updatedAt": 1000 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [0], "customText": "" },
+                "updatedAt": 1000
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": { "database": { "selectedOptionIndices": [0], "customText": "" } },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "the whole round is submitted",
+          "now": 2000,
+          "request": {
+            "kind": "submit",
+            "by": "bob",
+            "answers": [
+              { "questionId": "database", "selectedOptionIndices": [0], "customText": "" },
+              { "questionId": "caches", "selectedOptionIndices": [0], "customText": "" }
+            ]
+          },
+          "response": { "status": 200 },
+          "stored": {
+            "status": "answered",
+            "submittedByRole": "user",
+            "drafts": {},
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 2000 }
+            },
+            "answers": [
+              { "questionId": "database", "selectedOptionIndices": [0], "customText": "" },
+              { "questionId": "caches", "selectedOptionIndices": [0], "customText": "" }
+            ]
+          },
+          "shown": {
+            "status": "answered",
+            "answers": [
+              { "questionId": "database", "selectedOptionIndices": [0], "customText": "" },
+              { "questionId": "caches", "selectedOptionIndices": [0], "customText": "" }
+            ],
+            "draftAnswers": null,
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 2000 }
+            },
+            "submittedByRole": "user"
+          }
+        },
+        {
+          "title": "a save on the closed round",
+          "now": 3000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [1], "customText": "" },
+            "ifUpdatedAt": 1000
+          },
+          "response": { "status": 409, "code": "clarify-round-not-awaiting" },
+          "stored": {
+            "status": "answered",
+            "submittedByRole": "user",
+            "drafts": {},
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 2000 }
+            },
+            "answers": [
+              { "questionId": "database", "selectedOptionIndices": [0], "customText": "" },
+              { "questionId": "caches", "selectedOptionIndices": [0], "customText": "" }
+            ]
+          },
+          "shown": {
+            "status": "answered",
+            "answers": [
+              { "questionId": "database", "selectedOptionIndices": [0], "customText": "" },
+              { "questionId": "caches", "selectedOptionIndices": [0], "customText": "" }
+            ],
+            "draftAnswers": null,
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 2000 }
+            },
+            "submittedByRole": "user"
+          }
+        },
+        {
+          "title": "the round is reopened",
+          "now": 4000,
+          "request": { "kind": "reopen" },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": "user",
+            "drafts": {},
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 2000 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": null,
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 2000 }
+            },
+            "submittedByRole": "user"
+          }
+        },
+        {
+          "title": "the version of the draft that went with the submit",
+          "now": 5000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [1], "customText": "" },
+            "ifUpdatedAt": 1000
+          },
+          "response": {
+            "status": 409,
+            "code": "resource-operation-stale",
+            "details": { "resource": "clarify-draft", "questionId": "database", "state": "none" }
+          },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": "user",
+            "drafts": {},
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 2000 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": null,
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 2000 }
+            },
+            "submittedByRole": "user"
+          }
+        },
+        {
+          "title": "null",
+          "now": 6000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [1], "customText": "" },
+            "ifUpdatedAt": null
+          },
+          "response": { "status": 200, "updatedAt": 6000 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": "user",
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [1], "customText": "" },
+                "updatedAt": 6000
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 6000 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 2000 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": { "database": { "selectedOptionIndices": [1], "customText": "" } },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 6000 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 2000 }
+            },
+            "submittedByRole": "user"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a clock that stands still or is set back",
+      "steps": [
+        {
+          "title": "a draft",
+          "now": 5000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [0], "customText": "" },
+            "ifUpdatedAt": null
+          },
+          "response": { "status": 200, "updatedAt": 5000 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [0], "customText": "" },
+                "updatedAt": 5000
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 5000 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": { "database": { "selectedOptionIndices": [0], "customText": "" } },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 5000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "another answer in the same millisecond",
+          "now": 5000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [1], "customText": "" },
+            "ifUpdatedAt": 5000
+          },
+          "response": { "status": 200, "updatedAt": 5001 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [1], "customText": "" },
+                "updatedAt": 5001
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 5001 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": { "database": { "selectedOptionIndices": [1], "customText": "" } },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 5001 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "the same answer in the same millisecond",
+          "now": 5000,
+          "request": {
+            "kind": "save",
+            "by": "bob",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [1], "customText": "" },
+            "ifUpdatedAt": 5001
+          },
+          "response": { "status": 200, "updatedAt": 5002 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [1], "customText": "" },
+                "updatedAt": 5002
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 5002 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": { "database": { "selectedOptionIndices": [1], "customText": "" } },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 5002 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "the clock was set back",
+          "now": 1000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [], "customText": "Neither" },
+            "ifUpdatedAt": 5002
+          },
+          "response": { "status": 200, "updatedAt": 5003 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [], "customText": "Neither" },
+                "updatedAt": 5003
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 5003 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": {
+              "database": { "selectedOptionIndices": [], "customText": "Neither" }
+            },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 5003 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "a first draft takes the clock as it is",
+          "now": 1000,
+          "request": {
+            "kind": "save",
+            "by": "bob",
+            "questionId": "caches",
+            "answer": { "selectedOptionIndices": [0], "customText": "" },
+            "ifUpdatedAt": null
+          },
+          "response": { "status": 200, "updatedAt": 1000 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [], "customText": "Neither" },
+                "updatedAt": 5003
+              },
+              "caches": {
+                "answer": { "selectedOptionIndices": [0], "customText": "" },
+                "updatedAt": 1000
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 5003 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 1000 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": {
+              "database": { "selectedOptionIndices": [], "customText": "Neither" },
+              "caches": { "selectedOptionIndices": [0], "customText": "" }
+            },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 5003 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 1000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "the round is submitted with another answer: its time is no older than the draft's",
+          "now": 1000,
+          "request": {
+            "kind": "submit",
+            "by": "bob",
+            "answers": [
+              { "questionId": "database", "selectedOptionIndices": [0], "customText": "" },
+              { "questionId": "caches", "selectedOptionIndices": [0], "customText": "" }
+            ]
+          },
+          "response": { "status": 200 },
+          "stored": {
+            "status": "answered",
+            "submittedByRole": "user",
+            "drafts": {},
+            "attributions": {
+              "database": { "userId": "bob", "role": "user", "updatedAt": 5003 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 1000 }
+            },
+            "answers": [
+              { "questionId": "database", "selectedOptionIndices": [0], "customText": "" },
+              { "questionId": "caches", "selectedOptionIndices": [0], "customText": "" }
+            ]
+          },
+          "shown": {
+            "status": "answered",
+            "answers": [
+              { "questionId": "database", "selectedOptionIndices": [0], "customText": "" },
+              { "questionId": "caches", "selectedOptionIndices": [0], "customText": "" }
+            ],
+            "draftAnswers": null,
+            "answerAttributions": {
+              "database": { "userId": "bob", "role": "user", "updatedAt": 5003 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 1000 }
+            },
+            "submittedByRole": "user"
+          }
+        },
+        {
+          "title": "the round is reopened",
+          "now": 1000,
+          "request": { "kind": "reopen" },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": "user",
+            "drafts": {},
+            "attributions": {
+              "database": { "userId": "bob", "role": "user", "updatedAt": 5003 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 1000 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": null,
+            "answerAttributions": {
+              "database": { "userId": "bob", "role": "user", "updatedAt": 5003 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 1000 }
+            },
+            "submittedByRole": "user"
+          }
+        },
+        {
+          "title": "the time it now shows is no draft's version",
+          "now": 1000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [1], "customText": "" },
+            "ifUpdatedAt": 5003
+          },
+          "response": {
+            "status": 409,
+            "code": "resource-operation-stale",
+            "details": { "resource": "clarify-draft", "questionId": "database", "state": "none" }
+          },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": "user",
+            "drafts": {},
+            "attributions": {
+              "database": { "userId": "bob", "role": "user", "updatedAt": 5003 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 1000 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": null,
+            "answerAttributions": {
+              "database": { "userId": "bob", "role": "user", "updatedAt": 5003 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 1000 }
+            },
+            "submittedByRole": "user"
+          }
+        },
+        {
+          "title": "with the draft gone, versions start from the clock again",
+          "now": 1000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [1], "customText": "" },
+            "ifUpdatedAt": null
+          },
+          "response": { "status": 200, "updatedAt": 1000 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": "user",
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [1], "customText": "" },
+                "updatedAt": 1000
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 1000 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": { "database": { "selectedOptionIndices": [1], "customText": "" } },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 },
+              "caches": { "userId": "bob", "role": "user", "updatedAt": 1000 }
+            },
+            "submittedByRole": "user"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a canceled round that is reopened still has its drafts and their versions",
+      "steps": [
+        {
+          "title": "a draft",
+          "now": 1000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [0], "customText": "" },
+            "ifUpdatedAt": null
+          },
+          "response": { "status": 200, "updatedAt": 1000 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [0], "customText": "" },
+                "updatedAt": 1000
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": { "database": { "selectedOptionIndices": [0], "customText": "" } },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "the round is canceled",
+          "now": 2000,
+          "request": { "kind": "cancel" },
+          "stored": {
+            "status": "canceled",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [0], "customText": "" },
+                "updatedAt": 1000
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "canceled",
+            "draftAnswers": { "database": { "selectedOptionIndices": [0], "customText": "" } },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "a save on the canceled round",
+          "now": 3000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [1], "customText": "" },
+            "ifUpdatedAt": 1000
+          },
+          "response": { "status": 409, "code": "clarify-round-not-awaiting" },
+          "stored": {
+            "status": "canceled",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [0], "customText": "" },
+                "updatedAt": 1000
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "canceled",
+            "draftAnswers": { "database": { "selectedOptionIndices": [0], "customText": "" } },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "the round is reopened",
+          "now": 4000,
+          "request": { "kind": "reopen" },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [0], "customText": "" },
+                "updatedAt": 1000
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": { "database": { "selectedOptionIndices": [0], "customText": "" } },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "null, but the draft is still there",
+          "now": 5000,
+          "request": {
+            "kind": "save",
+            "by": "bob",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [1], "customText": "" },
+            "ifUpdatedAt": null
+          },
+          "response": {
+            "status": 409,
+            "code": "resource-operation-stale",
+            "details": {
+              "resource": "clarify-draft",
+              "questionId": "database",
+              "state": "draft",
+              "answer": { "selectedOptionIndices": [0], "customText": "" },
+              "updatedAt": 1000,
+              "editor": { "userId": "alice", "role": "owner" }
+            }
+          },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [0], "customText": "" },
+                "updatedAt": 1000
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": { "database": { "selectedOptionIndices": [0], "customText": "" } },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 1000 }
+            },
+            "submittedByRole": null
+          }
+        },
+        {
+          "title": "its version is still good",
+          "now": 6000,
+          "request": {
+            "kind": "save",
+            "by": "alice",
+            "questionId": "database",
+            "answer": { "selectedOptionIndices": [1], "customText": "" },
+            "ifUpdatedAt": 1000
+          },
+          "response": { "status": 200, "updatedAt": 6000 },
+          "stored": {
+            "status": "awaiting_human",
+            "submittedByRole": null,
+            "drafts": {
+              "database": {
+                "answer": { "selectedOptionIndices": [1], "customText": "" },
+                "updatedAt": 6000
+              }
+            },
+            "attributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 6000 }
+            },
+            "answers": []
+          },
+          "shown": {
+            "status": "awaiting_human",
+            "draftAnswers": { "database": { "selectedOptionIndices": [1], "customText": "" } },
+            "answerAttributions": {
+              "database": { "userId": "alice", "role": "owner", "updatedAt": 6000 }
+            },
+            "submittedByRole": null
+          }
+        }
+      ]
+    }
+  ]
+}

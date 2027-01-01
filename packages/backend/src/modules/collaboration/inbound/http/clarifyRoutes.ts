@@ -410,10 +410,11 @@ export function mountClarifyRoutes(app: Hono, operations: CollaborationRouteOper
     },
   )
 
-  // RFC-099 (D8/D14) — collaborative answer draft, one question per call,
-  // per-question last-write-wins. Members only; the editor's identity + role
-  // are recorded per question and broadcast to other open forms via the
-  // task channel ('clarify.draft.updated').
+  // RFC-099 (D8/D14) — collaborative answer draft, one question per call.
+  // Members only; the editor's identity + role are recorded per question and
+  // broadcast to other open forms via the task channel ('clarify.draft.updated').
+  // RFC-750: with `ifUpdatedAt` only the draft the answer was typed on is replaced,
+  // otherwise 409 with what is stored; without it the last write wins, per question.
   registerRoute(
     app,
     {
@@ -451,6 +452,7 @@ export function mountClarifyRoutes(app: Hono, operations: CollaborationRouteOper
           ...(parsed.data.confirmedBasis ? { confirmedBasis: parsed.data.confirmedBasis } : {}),
         },
         editor: { userId: actor.user.id, displayName: actor.user.displayName, role },
+        ...(parsed.data.ifUpdatedAt === undefined ? {} : { ifUpdatedAt: parsed.data.ifUpdatedAt }),
       })
       return c.json({ ok: true, ...result })
     },
