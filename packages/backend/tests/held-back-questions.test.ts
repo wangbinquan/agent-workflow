@@ -16,6 +16,10 @@
 // - The page sends everything that is staged at once. One question for an agent that still had to run for an earlier one, and
 //   the whole batch was refused, what was for the others too. Nothing was at work, though: a question that a person has written
 //   holds the task until it is sent, and so that run could not come either.
+// - Nor could it come once it had failed while the task waited for the next answer. When that was the only one to send, it was
+//   still refused after the repair of the others, each time.
+// - It was sent on, and never started: of a round that the agent had asked before, one question was still without an answer. The
+//   task failed with “scheduler stalled”, though nothing had.
 import { describe, expect, test } from 'bun:test'
 
 import { MERGE_AGENT_NAME } from '@/modules/source-control/domain/mergeConflictResolution'
@@ -222,8 +226,6 @@ describeEachProvider('questions that were held back', (provider) => {
         await f.shows({ task: 'awaiting_human', ran: 'asker first first last neighbour' })
         expect(await f.statuses('asker')).toEqual(['done', 'pending'])
 
-        // By itself it cannot go, and there is nothing else to send.
-        expect(await rejectionOf(f.dispatch(later))).toMatchObject(IN_FLIGHT)
         expect(await f.dispatch(...(await f.unsent()))).toMatchObject({
           reruns: [{ targetNodeId: 'neighbour' }],
           deferred: [{ entryId: later, homeNodeId: 'asker' }],
@@ -289,6 +291,186 @@ describeEachProvider('questions that were held back', (provider) => {
         TURNS_LIMIT,
       )
     },
+  )
+
+  // The run for the first answer has failed, and nobody does it again: the task waits for the second answer. A person gave that
+  // on the board, and could not send it, because of the very run. The task said nothing of that failure, nor the page what to
+  // do about it. An answer on the page of the question had always been taken.
+  const ALL_AROUND = {
+    'no wrapper': {},
+    'a git wrapper': { git: { box: ['asker'] } },
+    'a loop': { loop: { box: { nodes: ['asker'], max: 3, until: 'asker', is: '*' } } },
+  } as const satisfies Record<string, Partial<Plan>>
+  const askedTwice = async (
+    around: keyof typeof ALL_AROUND,
+    { asker, beside = {} }: { asker: readonly Step[]; beside?: Record<string, readonly Step[]> },
+  ) => {
+    const others = Object.keys(beside)
+    const f = await scene(
+      {
+        agents: {
+          asker: { req: 'in' },
+          ...Object.fromEntries(others.map((nodeId) => [nodeId, { req: 'in' }])),
+        },
+        asks: ['asker'],
+        ...ALL_AROUND[around],
+      },
+      { asker: [ASK, ask(ASKED_TOO), { crash: true }, ...asker], ...beside },
+    )
+    // Asked once more before the first answer: the person had something else for the agent.
+    await f.dispatch(await f.addQuestion('asker', OWN))
+    await f.goOn()
+    await f.answerOnTheBoard(ASKED)
+    return f
+  }
+  describe.each(Object.keys(ALL_AROUND) as (keyof typeof ALL_AROUND)[])(
+    'the agent has asked twice, and its run for the first answer fails, with %s around it',
+    (around) => {
+      const sendsTheSecond = async (asker: readonly Step[]) => {
+        const f = await askedTwice(around, { asker })
+        await f.dispatch(...(await f.unsent(ASKED)))
+        await f.goOn()
+        await f.shows({ task: 'awaiting_human', turns: 'asker asker asker' })
+        expect(await f.statuses('asker')).toEqual(['done', 'done', 'failed'])
+
+        await f.answerOnTheBoard(ASKED_TOO)
+        const second = await f.unsent(ASKED_TOO)
+        expect(await f.dispatch(...second)).toMatchObject({
+          reruns: [],
+          deferred: [{ entryId: second[0], homeNodeId: 'asker' }],
+        })
+        await f.goOn()
+        return f
+      }
+      const first = `req=x | ${OWN} | ${ASKED}`
+
+      test(
+        'the second answer is taken; the agent runs for the first one again, and then hears the second',
+        async () => {
+          const f = await sendsTheSecond([DONE, DONE])
+          await f.shows({
+            asker: ['req=x', `req=x | ${OWN}`, first, first, `req=x | ${ASKED_TOO}`],
+          })
+        },
+        TURNS_LIMIT,
+      )
+
+      test(
+        'and when that fails again, the task says so, and both are heard once it goes on',
+        async () => {
+          const f = await sendsTheSecond([{ crash: true }, DONE, DONE])
+          await f.shows({ task: 'failed', turns: 'asker asker asker asker' })
+          expect((await f.task()).errorSummary).toContain('exited with code 1')
+          await f.goOn(true)
+          await f.shows({
+            asker: ['req=x', `req=x | ${OWN}`, first, first, first, `req=x | ${ASKED_TOO}`],
+          })
+        },
+        TURNS_LIMIT,
+      )
+    },
+  )
+
+  // An agent asks two things at once, and a person answers one of them, or none yet. The round stays open, maybe for long.
+  describe.each(Object.keys(ALL_AROUND) as (keyof typeof ALL_AROUND)[])(
+    'a part of what the agent has asked first stays without an answer, with %s around it',
+    (around) => {
+      const MORE = 'Which table?'
+      const askedInParts = async (asker: readonly Step[]) => {
+        const f = await scene(
+          { agents: { asker: { req: 'in' } }, asks: ['asker'], ...ALL_AROUND[around] },
+          { asker: [ask(ASKED, MORE), ask(ASKED_TOO), ...asker] },
+        )
+        await f.dispatch(await f.addQuestion('asker', OWN))
+        await f.goOn()
+        return f
+      }
+
+      test(
+        'of two kinds sent at once, the one that is held back is heard after the other',
+        async () => {
+          const f = await askedInParts([DONE, DONE])
+          await f.answerOnTheBoard(ASKED_TOO)
+          await f.addQuestion('asker', OWN_TOO)
+          expect((await f.sendStaged()).deferred).toHaveLength(1)
+          await f.goOn()
+          await f.shows({
+            asker: [
+              'req=x',
+              `req=x | ${OWN}`,
+              `req=x | ${OWN} | ${ASKED_TOO}`,
+              `req=x | ${OWN_TOO}`,
+            ],
+          })
+        },
+        TURNS_LIMIT,
+      )
+
+      test.each(['on the board', 'on the page of the question'])(
+        'the run for that part fails; what is answered next, %s, is heard after it',
+        async (where) => {
+          const f = await askedInParts([{ crash: true }, DONE, DONE])
+          await f.answerOnTheBoard(ASKED)
+          await f.dispatch(...(await f.unsent(ASKED)))
+          await f.goOn()
+          await f.shows({ task: 'awaiting_human', turns: 'asker asker asker' })
+
+          if (where === 'on the board') {
+            await f.answerOnTheBoard(ASKED_TOO)
+            await f.dispatch(...(await f.unsent(ASKED_TOO)))
+          } else await f.answer('continue', ASKED_TOO)
+          await f.goOn()
+          // A wrapper is taken up again once nothing in it waits for a person any more.
+          const isInAWrapper = around !== 'no wrapper'
+          if (isInAWrapper) {
+            await f.shows({ task: 'awaiting_human', turns: 'asker asker asker' })
+            await f.answerOnTheBoard(MORE)
+            await f.dispatch(...(await f.unsent(MORE)))
+            await f.goOn()
+          }
+          const first = `req=x | ${OWN} | ${ASKED}`
+          const last = `req=x | ${ASKED_TOO}${isInAWrapper ? ` | ${MORE}` : ''}`
+          await f.shows({ asker: ['req=x', `req=x | ${OWN}`, first, first, last] })
+        },
+        TURNS_LIMIT,
+      )
+    },
+  )
+
+  // The wrapper stays open for the answer that is not sent yet.
+  test.each(['a git wrapper', 'a loop'] as const)(
+    'a person gives the second answer while another agent is at work, with %s around the one that has failed: it is taken afterwards',
+    async (around) => {
+      const f = await askedTwice(around, {
+        asker: [DONE, DONE],
+        beside: { other: [DONE, { ...DONE, waitFile: ACTED }] },
+      })
+      await f.addQuestion('other', OWN_TOO)
+      await f.sendStaged()
+      const second = await f.duringTurn(f.turns().length + 2, async () => {
+        while ((await f.newest('box')).status !== 'awaiting_human') await Bun.sleep(5)
+        expect((await f.newest('asker')).status).toBe('failed')
+        await f.answerOnTheBoard(ASKED_TOO)
+        const unsent = await f.unsent(ASKED_TOO)
+        expect(await rejectionOf(f.dispatch(...unsent))).toMatchObject({
+          ...IN_FLIGHT,
+          details: { nodeId: 'asker', runStatus: 'failed' },
+        })
+        return unsent
+      })
+      await f.shows({ task: 'awaiting_human', other: ['req=x', `req=x | ${OWN_TOO}`] })
+
+      expect(await f.dispatch(...second)).toMatchObject({
+        reruns: [],
+        deferred: [{ entryId: second[0], homeNodeId: 'asker' }],
+      })
+      await f.goOn()
+      const first = `req=x | ${OWN} | ${ASKED}`
+      await f.shows({
+        asker: ['req=x', `req=x | ${OWN}`, first, first, `req=x | ${ASKED_TOO}`],
+      })
+    },
+    TURNS_LIMIT,
   )
 
   // first → neighbour, and first → asker. The neighbour's run ends the pause of whoever drives the task, which then sends on

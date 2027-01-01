@@ -621,11 +621,13 @@ describeEachProvider('RFC-359 rfc133-dispatch-queued-deadlock database behavior'
           expect(await marks(db, id)).toEqual({ isSent: false, isHeldBack: true })
       })
 
-      test('with nothing else to send it is refused, and names the first of them', async () => {
+      test('with nothing else to send it is refused while the task is driven, and names the first of them', async () => {
         const db = harness.db
         const taskId = `t_${ulid()}`
         const { forAsker, forDown, rerun } = await staged(db, taskId)
-        expect(await rejectionOf(sendQuestions(db, taskId, [forDown, forAsker]))).toMatchObject({
+        expect(
+          await rejectionOf(sendQuestions(db, taskId, [forDown, forAsker], () => true)),
+        ).toMatchObject({
           ...IN_FLIGHT,
           details: { nodeId: ASKER, runId: rerun, runStatus: 'pending' },
         })

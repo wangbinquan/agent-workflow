@@ -434,11 +434,9 @@ export async function runScope(
     if (inFlight.size === 0) {
       if (handoffRequested) return { kind: 'handoff' }
       if (f === undefined) throw new Error('task DAG frontier was not derived')
-      // Quiescent — nothing running and nothing newly ready. The priority
-      // decision (awaiting_human > awaiting_review > firstFailure > exhausted
-      // > done > stalled) lives in the pure decideScopeOutcome (RFC-095,
-      // dispatchFrontier.ts) so it is table-testable; the stalled branch now
-      // names the blocked nodes (audit S-12) instead of a bare message.
+      // Quiescent — nothing running and nothing newly ready. What is said then, and
+      // what goes first when several things hold, lives in the pure
+      // decideScopeOutcome (RFC-095, frontierRules.ts) so it is table-testable.
       const outcome = decideScopeOutcome(
         f,
         failedInRecovery(f.unmerged, args.recovered?.unmerged) ??

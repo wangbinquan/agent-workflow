@@ -491,15 +491,14 @@ export function failedInRecovery(
 /**
  * The quiescent-scope decision runScope makes once nothing is in flight and
  * nothing is newly ready, extracted from the inline if-chain so the priority
- * order is table-testable (rfc095-scope-outcome.test.ts). Priority is
- * byte-equivalent to the pre-RFC-095 block:
+ * order is table-testable (rfc095-scope-outcome.test.ts):
  *
  *   awaitingHuman > awaitingReview > firstFailureDetail > exhausted
- *   > allSettled→ok > stalled
+ *   > allSettled→ok > a merge that failed before > queued > stalled
  *
- * The only increment: the stalled summary now carries the Frontier.blocked
- * diagnostics (audit S-12 — "scheduler stalled" used to name no node at all);
- * the message stays 'no ready nodes in scope' for machine-facing stability.
+ * The stalled summary carries the Frontier.blocked diagnostics (audit S-12 —
+ * "scheduler stalled" used to name no node at all); the message stays
+ * 'no ready nodes in scope' for machine-facing stability.
  *
  * A merge that has failed is told from the rest since 2026-12-31. Having the task go on does not try it again, whether it failed
  * in this drive or before: the node has to do its work once more. It was called stalled when it had failed before. A wrapper

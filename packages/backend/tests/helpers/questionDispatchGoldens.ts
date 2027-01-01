@@ -6,8 +6,9 @@
 // scheduler tick (`createTaskDagCollaborationOperations(...).autoDispatchDeferredQuestions`) and the runtime mechanics'
 // borrow resolution (`createCollaborationRuntimeMechanics(...).resolveBorrowForNode`). Recorded at HEAD fdde7a191 (before
 // the dispatch moved to application) into `tests/fixtures/rfc689-question-dispatch-goldens.json` and replayed on the moved
-// code. One change since: on 2026-12-27 the last question of Q01 got a scene of its own, Q01b. The two scenes were
-// recorded again on the same code; every other scene kept its recording.
+// code. Changes of the scenes since: on 2026-12-27 the last question of Q01 got one of its own, Q01b. The two were
+// recorded again on the same code; every other scene kept its recording. On 2026-12-31 a service came to drive the task of
+// Q01b, and Q01c is the same without one.
 //
 // Per call it keeps the outcome (the response's hash, or the error's class, code, category, message and details), every
 // side event in order — the question write lock B (request, enter, exit), task-execution's participant factories and
@@ -1148,11 +1149,8 @@ scenario('Q01 the decision refusals (every world seeded first; no call writes)',
   await call(h, 'a never-run frontier shard', () => decide(db, wgShard, [zEntry]))
 })
 
-// In a scene of its own: the runs are read without an order, and the numbers of their ids in the refusal follow it.
-// Behind the other worlds of Q01, PostgreSQL once gave the rows of this one in another order (2026-12-27).
-scenario('Q01b an open rerun on the target before the transaction', async (h) => {
-  const db = h.db
-  // A dispatched self entry still owes its pending rerun on the designer.
+/** A question for the designer, which still owes a pending rerun to a self entry that was dispatched before. */
+async function seedBusy(db: PersistenceDb): Promise<readonly [taskId: string, entryId: string]> {
   const busy = await seedTask(db)
   await seedRun(db, busy, DESIGNER, { hasOutput: true })
   const prior = await seedRound(db, busy, { kind: 'self', asking: DESIGNER })
@@ -1163,10 +1161,37 @@ scenario('Q01b an open rerun on the target before the transaction', async (h) =>
   )
   await seedRun(db, busy, DESIGNER, { status: 'pending', rerunCause: 'clarify-answer' })
   const busyRound = await seedRound(db, busy, { kind: 'cross' })
-  const busyEntry = await seedEntry(db, busy, designerEntry(busyRound.origin, 'q1'))
+  return [busy, await seedEntry(db, busy, designerEntry(busyRound.origin, 'q1'))]
+}
+
+// In a scene of its own: the runs are read without an order, and the numbers of their ids in the refusal follow it.
+// Behind the other worlds of Q01, PostgreSQL once gave the rows of this one in another order (2026-12-27).
+scenario('Q01b an open rerun on the target before the transaction', async (h) => {
+  const db = h.db
+  const [busy, busyEntry] = await seedBusy(db)
+  // A service drives the task: the rerun comes, and the question can be sent after it.
+  const { taskExecutionOwners } = tablesOf(db)
+  const now = nextTime()
+  await insertOne(db, taskExecutionOwners, {
+    taskId: busy,
+    ownerId: 'owner-1',
+    daemonGeneration: 'gen-1',
+    epoch: 1,
+    state: 'claimed',
+    leaseUntil: now + 60_000,
+    revision: 1,
+    lastHeartbeatAt: now,
+    updatedAt: now,
+  })
   await call(h, 'an open rerun on the target before the transaction', () =>
     decide(db, busy, [busyEntry]),
   )
+})
+
+scenario('Q01c an open rerun on the target, and no service drives the task', async (h) => {
+  const db = h.db
+  const [busy, busyEntry] = await seedBusy(db)
+  await call(h, 'the question is taken, and waits', () => decide(db, busy, [busyEntry]))
 })
 
 scenario(

@@ -118,6 +118,8 @@ in-tx 复检与异步预检共用同一 oracle。逐态核对新谓词:
 正在跑的、在等人的、不同类的、目标节点就是 frontier 的，照旧阻塞。预检与 in-tx 复检仍是同一个判断（`findOpenDispatchTarget` 的 `queuedCauseByTarget`；`isStillToReadItsAnswers`）。
 有两种情形走不到这一步，都见 RFC-162 design 同日的补记：两个节点隔着一个还开着的包装器，派发先被拒绝；前面的节点所在的包装器这一轮已经跑完，它不拦后面的节点，后面的节点当场就有自己的重跑。
 
+**2026-12-31 补（缺陷修复）**：判为“阻塞”的，人下发时答 409 只在有服务推进这个任务时成立，那时等得来。没有的时候（任务停着等人），挡着的那次重跑自己不会了结：收下、全部扣下，任务随之往下走，那次重跑做完再自动补发（`planBatch` 读 `isTaskDriven`；RFC-120 §18.5）。轮流发言的工作组除外：几个成员共用一个节点，没有服务在推进时也照旧答 409。
+
 quick 路径(`hasOpenDispatchedEntryOnHome`)同理:它是 mint 守卫,home 即将被 mint quick
 continuation;新谓词下「home 挂 queued entry 但无 open run」放行后,quick continuation 成为
 home 的第一个 open rerun,spawn 注入时平铺队列一并 bind 该 queued entry(RFC-131 T2/T3

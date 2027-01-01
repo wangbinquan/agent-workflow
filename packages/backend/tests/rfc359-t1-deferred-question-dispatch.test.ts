@@ -170,7 +170,7 @@ describeEachProvider('RFC-359 T1 —— 延迟提问自动派发（P0-7）', (ha
 
   // designer → asker，other 在旁边。没有人在干活，可某个节点的上一次运行还没有了结（2026-12-30，RFC-751 的门）：
   // - 它的改动还没进任务目录：服务停在合并之前，或者合并正等人处理。再起一次运行会顶掉那一次，它的改动就没了。
-  // - 它自己又提了一个问题。那次驱动里新起的运行要等到有了回答才开始，而它占着位置，回答就发不出去。
+  // - 它自己又提了一个问题：先带着那个回答往下做。给别的问题另起一次运行，它占着位置，回答就发不出去。
   describe('上一次运行还没有了结', () => {
     /** 三个节点各有一条扣下的问题；返回按节点取“发出去没有”的函数。 */
     const seedHeldBack = async (db: typeof harness.db, taskId: string) => {
@@ -300,171 +300,348 @@ describeEachProvider('RFC-359 T1 —— 延迟提问自动派发（P0-7）', (ha
         expect(await entryById(db, id)).toMatchObject({ dispatchedAt: expect.any(Number) })
     })
 
-    // 提问节点正在做，答案排着队；人把同一轮的两个问题分别交给了两个节点，那两份也排着。一轮只能交给一个节点，那两份发不出
-    // 去。以前整队都退出来，别的问题也要人再点一次，页面上没有哪里说为什么（2026-12-31）。这一轮自己不拆开：提问节点带着答案
-    // 先往下做，交出去的两份还没有人发；答的是“停止反问”时，就没有什么再拦着任务结束了。
-    test('一轮的两个问题交给了两个节点：这一轮整个交还给人，队里别的照发', async () => {
-      const db = harness.db
-      const taskId = freshTaskId()
-      await seedThree(db, taskId)
-      const { taskQuestions } = tablesOf(db)
-      const { origin } = await seedRound(db, taskId, 'self', [mkQ('q1'), mkQ('q2')])
-      // 它被人重试过，这一次刚做完。
-      await seedRun(db, taskId, DESIGNER, { status: 'done', hasOutput: true })
-      const queued = async (questionId: string, nodeId: string) => {
-        const isOwn = nodeId === DESIGNER
-        const id = await insertEntry(db, taskId, {
-          originNodeRunId: origin,
-          questionId,
-          roleKind: isOwn ? 'self' : 'designer',
-          sourceKind: 'self',
-          defaultTargetNodeId: nodeId,
-          stagedAt: Date.now(),
-        })
-        await db
-          .update(taskQuestions)
-          .set({ autoDispatchDeferredAt: Date.now() })
-          .where(eq(taskQuestions.id, id))
-        return id
+    // 人把一轮的几个问题交给别的节点，那几份和提问节点自己的回答一起排着队。要么都发，要么都留给人：拆开的话，提问节点带着回答
+    // 先往下做，交出去的还没有人发；答的是“停止反问”时，就没有什么再拦着任务结束，那几份谁也听不到（RFC-163 AC-3）。
+    describe('一轮的几份不拆开', () => {
+      const LATE = 'late'
+      /** 排在 `OTHER` 后面，还从没执行过：给它的单独发不出去。 */
+      const hasLate = async (db: typeof harness.db, taskId: string) => {
+        const before = liveDef()
+        const fromOther = {
+          id: 'e_late',
+          source: { nodeId: OTHER, portName: 'out' },
+          target: { nodeId: LATE, portName: 'in' },
+        }
+        await patchTaskFixture(
+          db,
+          { id: taskId },
+          {
+            workflowSnapshot: JSON.stringify({
+              ...before,
+              nodes: [...before.nodes, { id: LATE, kind: 'agent-single' }],
+              edges: [...before.edges, fromOther],
+            }),
+          },
+        )
       }
-      const round = [
-        await queued('q1', DESIGNER),
-        await queued('q2', DESIGNER),
-        await queued('q1', ASKER),
-        await queued('q2', OTHER),
-      ]
-      const beside = await insertEntry(db, taskId, {
-        originNodeRunId: `manual-${taskId}`,
-        questionId: 'own',
-        roleKind: 'designer',
-        defaultTargetNodeId: OTHER,
-        stagedAt: Date.now(),
-      })
-      await db
-        .update(taskQuestions)
-        .set({ sourceKind: 'manual', autoDispatchDeferredAt: Date.now() })
-        .where(eq(taskQuestions.id, beside))
-      await createTaskDagCollaborationOperations(
-        db,
-        taskExecutionParticipants,
-      ).autoDispatchDeferredQuestions(taskId, new Set())
-      expect(await entryById(db, beside)).toMatchObject({ dispatchedBy: '__system__' })
-      for (const id of round)
-        expect(await entryById(db, id)).toMatchObject({
-          dispatchedAt: null,
-          stagedAt: expect.any(Number),
-          autoDispatchDeferredAt: null,
-        })
-    })
-
-    // 只退出被拒的那张卡，另一个问题的回答就先走了；把队里的回答都退出来，别的提问节点就白等人来点。
-    test('一轮的两个问题只有一个交给了从没执行过的节点：另一个问题的回答也留给人，别的轮次照发', async () => {
-      const db = harness.db
-      const taskId = freshTaskId()
-      await seedThree(db, taskId)
-      await patchTaskFixture(
-        db,
-        { id: taskId },
-        {
-          workflowSnapshot: JSON.stringify({
-            ...liveDef(),
-            nodes: [...liveDef().nodes, { id: 'late', kind: 'agent-single' }],
-          }),
-        },
-      )
-      const { taskQuestions } = tablesOf(db)
-      const own = await seedRound(db, taskId, 'self', [mkQ('q1'), mkQ('q2')])
-      const another = await seedRound(db, taskId, 'cross', [mkQ('q3')])
-      for (const nodeId of [DESIGNER, ASKER])
-        await seedRun(db, taskId, nodeId, { status: 'done', hasOutput: true })
+      /** 排着队的一行。没有 `origin` 的是人自己写的问题，不属于哪一轮。先给过别的节点、又改派的，原来那个记在 `firstGivenTo`。 */
       const queued = async (
-        { origin }: { readonly origin: string },
-        questionId: string,
-        roleKind: 'self' | 'questioner' | 'designer',
-        nodeId: string,
-      ) => {
-        const id = await insertEntry(db, taskId, {
-          originNodeRunId: origin,
+        db: typeof harness.db,
+        taskId: string,
+        {
+          origin,
           questionId,
           roleKind,
-          sourceKind: origin === another.origin ? 'cross' : 'self',
-          defaultTargetNodeId: nodeId,
+          sourceKind,
+          nodeId,
+          firstGivenTo,
+        }: {
+          origin?: string
+          questionId: string
+          roleKind: 'self' | 'questioner' | 'designer'
+          sourceKind?: 'self' | 'cross'
+          nodeId: string
+          firstGivenTo?: string
+        },
+      ) => {
+        const id = await insertEntry(db, taskId, {
+          originNodeRunId: origin ?? `manual-${taskId}`,
+          questionId,
+          roleKind,
+          sourceKind: sourceKind ?? 'self',
+          defaultTargetNodeId: firstGivenTo ?? nodeId,
           stagedAt: Date.now(),
         })
+        const { taskQuestions } = tablesOf(db)
         await db
           .update(taskQuestions)
-          .set({ autoDispatchDeferredAt: Date.now() })
+          .set({
+            autoDispatchDeferredAt: Date.now(),
+            ...(origin === undefined ? { sourceKind: 'manual' as const } : {}),
+            ...(firstGivenTo === undefined ? {} : { overrideTargetNodeId: nodeId }),
+          })
           .where(eq(taskQuestions.id, id))
         return id
       }
-      const round = [
-        await queued(own, 'q1', 'self', DESIGNER),
-        await queued(own, 'q2', 'self', DESIGNER),
-        await queued(own, 'q1', 'designer', 'late'),
-      ]
-      const beside = await queued(another, 'q3', 'questioner', ASKER)
-      await createTaskDagCollaborationOperations(
-        db,
-        taskExecutionParticipants,
-      ).autoDispatchDeferredQuestions(taskId, new Set())
-      expect(await entryById(db, beside)).toMatchObject({ dispatchedBy: '__system__' })
-      for (const id of round)
-        expect(await entryById(db, id)).toMatchObject({
-          dispatchedAt: null,
-          stagedAt: expect.any(Number),
-          autoDispatchDeferredAt: null,
-        })
-    })
+      const sendsByItself = async (db: typeof harness.db, taskId: string) =>
+        await createTaskDagCollaborationOperations(
+          db,
+          taskExecutionParticipants,
+        ).autoDispatchDeferredQuestions(taskId, new Set())
+      const SENT = { dispatchedBy: '__system__' }
+      const STILL_QUEUED = { dispatchedAt: null, autoDispatchDeferredAt: expect.any(Number) }
+      const LEFT_TO_A_PERSON = {
+        dispatchedAt: null,
+        stagedAt: expect.any(Number),
+        autoDispatchDeferredAt: null,
+      }
+      const are = async (db: typeof harness.db, ids: readonly string[], state: object) => {
+        for (const id of ids) expect(await entryById(db, id)).toMatchObject(state)
+      }
 
-    // 提问节点的改动还没有合并，它自己的那份先等着；交出去的那份发不出去。只退后一份，前一份过后就自己先走了。
-    test('发不出去的那份退出队列时，同一轮里还在等的那份也一起退', async () => {
-      const db = harness.db
-      const taskId = freshTaskId()
-      await seedThree(db, taskId)
-      await patchTaskFixture(
-        db,
-        { id: taskId },
-        {
-          workflowSnapshot: JSON.stringify({
-            ...liveDef(),
-            nodes: [...liveDef().nodes, { id: 'late', kind: 'agent-single' }],
+      // 以前整队都退出来，别的问题也要人再点一次，页面上没有哪里说为什么（2026-12-31）。
+      test('一轮的两个问题交给了两个节点：这一轮整个交还给人，队里别的照发', async () => {
+        const db = harness.db
+        const taskId = freshTaskId()
+        await seedThree(db, taskId)
+        const { origin } = await seedRound(db, taskId, 'self', [mkQ('q1'), mkQ('q2')])
+        // 它被人重试过，这一次刚做完。
+        await seedRun(db, taskId, DESIGNER, { status: 'done', hasOutput: true })
+        const round = [
+          await queued(db, taskId, {
+            origin,
+            questionId: 'q1',
+            roleKind: 'self',
+            nodeId: DESIGNER,
           }),
+          await queued(db, taskId, {
+            origin,
+            questionId: 'q2',
+            roleKind: 'self',
+            nodeId: DESIGNER,
+          }),
+          await queued(db, taskId, {
+            origin,
+            questionId: 'q1',
+            roleKind: 'designer',
+            nodeId: ASKER,
+          }),
+          await queued(db, taskId, {
+            origin,
+            questionId: 'q2',
+            roleKind: 'designer',
+            nodeId: OTHER,
+          }),
+        ]
+        const beside = await queued(db, taskId, {
+          questionId: 'own',
+          roleKind: 'designer',
+          nodeId: OTHER,
+        })
+        await sendsByItself(db, taskId)
+        await are(db, [beside], SENT)
+        await are(db, round, LEFT_TO_A_PERSON)
+      })
+
+      // 只退出被拒的那张卡，另一个问题的回答就先走了；把队里的回答都退出来，别的提问节点就白等人来点。
+      test('一轮的两个问题只有一个交给了从没执行过的节点：另一个问题的回答也留给人，别的轮次照发', async () => {
+        const db = harness.db
+        const taskId = freshTaskId()
+        await seedThree(db, taskId)
+        await hasLate(db, taskId)
+        const { origin } = await seedRound(db, taskId, 'self', [mkQ('q1'), mkQ('q2')])
+        const another = await seedRound(db, taskId, 'cross', [mkQ('q3')])
+        for (const nodeId of [DESIGNER, ASKER])
+          await seedRun(db, taskId, nodeId, { status: 'done', hasOutput: true })
+        const round = [
+          await queued(db, taskId, {
+            origin,
+            questionId: 'q1',
+            roleKind: 'self',
+            nodeId: DESIGNER,
+          }),
+          await queued(db, taskId, {
+            origin,
+            questionId: 'q2',
+            roleKind: 'self',
+            nodeId: DESIGNER,
+          }),
+          await queued(db, taskId, {
+            origin,
+            questionId: 'q1',
+            roleKind: 'designer',
+            nodeId: LATE,
+          }),
+        ]
+        const beside = await queued(db, taskId, {
+          origin: another.origin,
+          questionId: 'q3',
+          roleKind: 'questioner',
+          sourceKind: 'cross',
+          nodeId: ASKER,
+        })
+        await sendsByItself(db, taskId)
+        await are(db, [beside], SENT)
+        await are(db, round, LEFT_TO_A_PERSON)
+      })
+
+      // 提问节点的改动还没有合并，它自己的那份先等着；交出去的那份发不出去。只退后一份，前一份过后就自己先走了。
+      test('发不出去的那份退出队列时，同一轮里还在等的那份也一起退', async () => {
+        const db = harness.db
+        const taskId = freshTaskId()
+        await seedThree(db, taskId)
+        await hasLate(db, taskId)
+        const { origin } = await seedRound(db, taskId, 'self', [mkQ('q1')])
+        const again = await seedRun(db, taskId, DESIGNER, { status: 'done', hasOutput: true })
+        await patchNodeRunFixture(db, { id: again }, { mergeState: 'pending-merge' })
+        const round = [
+          await queued(db, taskId, {
+            origin,
+            questionId: 'q1',
+            roleKind: 'self',
+            nodeId: DESIGNER,
+          }),
+          await queued(db, taskId, {
+            origin,
+            questionId: 'q1',
+            roleKind: 'designer',
+            nodeId: LATE,
+          }),
+        ]
+        await sendsByItself(db, taskId)
+        await are(db, round, LEFT_TO_A_PERSON)
+      })
+
+      // 交出去的两份都先等着，就没有哪一份被拒。以前提问节点带着自己的回答先走了，人后来才发现这一轮要先统一成一个节点
+      // （2026-12-31）。旁边的各归各：发得出去的当场发，要等的照旧排着。
+      test.each([
+        ['两份都排着', true],
+        ['有一份不在队里，是经接口点名下发的', false],
+      ])(
+        '一轮的两个问题交给了两个节点，这两个都还有事没完，%s：这一轮先整个留给人，旁边的各归各',
+        async (_, areBothQueued) => {
+          const db = harness.db
+          const taskId = freshTaskId()
+          const run = await seedThree(db, taskId)
+          const { origin } = await seedRound(db, taskId, 'self', [mkQ('q1'), mkQ('q2')])
+          const another = await seedRound(db, taskId, 'cross', [mkQ('q3')])
+          await seedRun(db, taskId, DESIGNER, { status: 'done', hasOutput: true })
+          for (const nodeId of [ASKER, OTHER])
+            await patchNodeRunFixture(db, { id: run.get(nodeId)! }, { mergeState: 'pending-merge' })
+          const round = [
+            await queued(db, taskId, {
+              origin,
+              questionId: 'q1',
+              roleKind: 'self',
+              nodeId: DESIGNER,
+            }),
+            await queued(db, taskId, {
+              origin,
+              questionId: 'q2',
+              roleKind: 'self',
+              nodeId: DESIGNER,
+            }),
+            await queued(db, taskId, {
+              origin,
+              questionId: 'q1',
+              roleKind: 'designer',
+              nodeId: ASKER,
+            }),
+          ]
+          if (areBothQueued)
+            round.push(
+              await queued(db, taskId, {
+                origin,
+                questionId: 'q2',
+                roleKind: 'designer',
+                nodeId: OTHER,
+                firstGivenTo: ASKER,
+              }),
+            )
+          else
+            await insertEntry(db, taskId, {
+              originNodeRunId: origin,
+              questionId: 'q2',
+              roleKind: 'designer',
+              sourceKind: 'self',
+              defaultTargetNodeId: OTHER,
+            })
+          const goes = await queued(db, taskId, {
+            questionId: 'own',
+            roleKind: 'designer',
+            nodeId: DESIGNER,
+          })
+          const waits = await queued(db, taskId, {
+            origin: another.origin,
+            questionId: 'q3',
+            roleKind: 'designer',
+            sourceKind: 'cross',
+            nodeId: OTHER,
+          })
+          await sendsByItself(db, taskId)
+          await are(db, round, LEFT_TO_A_PERSON)
+          await are(db, [goes], SENT)
+          await are(db, [waits], STILL_QUEUED)
         },
       )
-      const { origin } = await seedRound(db, taskId, 'self', [mkQ('q1')])
-      await seedRun(db, taskId, DESIGNER, { status: 'done', hasOutput: true })
-      const { nodeRuns, taskQuestions } = tablesOf(db)
-      const again = (await db.select().from(nodeRuns).where(eq(nodeRuns.taskId, taskId)))
-        .filter(({ nodeId }) => nodeId === DESIGNER)
-        .sort((a, b) => a.seq - b.seq)
-        .at(-1)!
-      await patchNodeRunFixture(db, { id: again.id }, { mergeState: 'pending-merge' })
-      const ids: string[] = []
-      for (const nodeId of [DESIGNER, 'late']) {
-        const id = await insertEntry(db, taskId, {
-          originNodeRunId: origin,
-          questionId: 'q1',
-          roleKind: nodeId === DESIGNER ? 'self' : 'designer',
-          sourceKind: 'self',
-          defaultTargetNodeId: nodeId,
-          stagedAt: Date.now(),
+
+      // 一轮退出队列之后，只因为排在它后面才等着的就不用再等。不重新算，这一轮里能发的那份先走，要等的下一趟才发现发不出去。
+      test('前面的那一轮退回给人，排在它后面才等着的重新算：也发不出去，它那一轮同样整个留给人', async () => {
+        const db = harness.db
+        const taskId = freshTaskId()
+        const run = await seedThree(db, taskId)
+        await hasLate(db, taskId)
+        const { origin } = await seedRound(db, taskId, 'self', [mkQ('q1'), mkQ('q2')])
+        const another = await seedRound(db, taskId, 'cross', [mkQ('q3')])
+        for (const nodeId of [DESIGNER, ASKER])
+          await seedRun(db, taskId, nodeId, { status: 'done', hasOutput: true })
+        await patchNodeRunFixture(db, { id: run.get(OTHER)! }, { mergeState: 'pending-merge' })
+        const inFront = [
+          await queued(db, taskId, {
+            origin,
+            questionId: 'q1',
+            roleKind: 'self',
+            nodeId: DESIGNER,
+          }),
+          await queued(db, taskId, {
+            origin,
+            questionId: 'q2',
+            roleKind: 'self',
+            nodeId: DESIGNER,
+          }),
+          await queued(db, taskId, {
+            origin,
+            questionId: 'q1',
+            roleKind: 'designer',
+            nodeId: ASKER,
+          }),
+          await queued(db, taskId, {
+            origin,
+            questionId: 'q2',
+            roleKind: 'designer',
+            nodeId: OTHER,
+          }),
+        ]
+        const ofAnother = { origin: another.origin, questionId: 'q3', sourceKind: 'cross' } as const
+        const behind = [
+          await queued(db, taskId, { ...ofAnother, roleKind: 'questioner', nodeId: ASKER }),
+          await queued(db, taskId, { ...ofAnother, roleKind: 'designer', nodeId: LATE }),
+        ]
+        await sendsByItself(db, taskId)
+        await are(db, [...inFront, ...behind], LEFT_TO_A_PERSON)
+      })
+
+      test('前面的那一轮是被拒才退回给人的，排在它后面才等着的同样重新算：当趟就发出去', async () => {
+        const db = harness.db
+        const taskId = freshTaskId()
+        await seedThree(db, taskId)
+        await hasLate(db, taskId)
+        const { origin } = await seedRound(db, taskId, 'self', [mkQ('q1')])
+        const again = await seedRun(db, taskId, DESIGNER, { status: 'done', hasOutput: true })
+        await patchNodeRunFixture(db, { id: again }, { mergeState: 'pending-merge' })
+        const inFront = [
+          await queued(db, taskId, {
+            origin,
+            questionId: 'q1',
+            roleKind: 'self',
+            nodeId: DESIGNER,
+          }),
+          await queued(db, taskId, {
+            origin,
+            questionId: 'q1',
+            roleKind: 'designer',
+            nodeId: LATE,
+          }),
+        ]
+        const behind = await queued(db, taskId, {
+          questionId: 'own',
+          roleKind: 'designer',
+          nodeId: ASKER,
         })
-        await db
-          .update(taskQuestions)
-          .set({ autoDispatchDeferredAt: Date.now() })
-          .where(eq(taskQuestions.id, id))
-        ids.push(id)
-      }
-      await createTaskDagCollaborationOperations(
-        db,
-        taskExecutionParticipants,
-      ).autoDispatchDeferredQuestions(taskId, new Set())
-      for (const id of ids)
-        expect(await entryById(db, id)).toMatchObject({
-          dispatchedAt: null,
-          stagedAt: expect.any(Number),
-          autoDispatchDeferredAt: null,
-        })
+        await sendsByItself(db, taskId)
+        await are(db, inFront, LEFT_TO_A_PERSON)
+        await are(db, [behind], SENT)
+      })
     })
 
     // 队里有一条发不出去，别的就跟着等：那个节点还欠着一次运行，做完了再一起发。可它被同步拿掉了（或者进了分片，那里的节点不读
@@ -745,18 +922,19 @@ describeEachProvider('RFC-359 T1 —— 延迟提问自动派发（P0-7）', (ha
       },
     )
 
-    /** 之前发给它的一条问题，这一次运行就是为它起的，还没有做完。 */
+    /** 之前发给它的一条问题，这一次运行就是为它起的，还没有做完；`null`：那条还排着，等它的下一次运行带上。 */
     const seedOwed = async (
       db: typeof harness.db,
       taskId: string,
       nodeId: string,
-      triggerRunId: string,
+      triggerRunId: string | null,
     ) => {
       const { taskQuestions } = tablesOf(db)
       const earlier = await insertEntry(db, taskId, {
         originNodeRunId: `manual-${taskId}`,
         questionId: `earlier-${nodeId}`,
-        roleKind: 'designer',
+        // 同一类的两条，它下一次运行会一起带上。
+        roleKind: triggerRunId === null ? 'self' : 'designer',
         defaultTargetNodeId: nodeId,
       })
       await db
@@ -764,31 +942,71 @@ describeEachProvider('RFC-359 T1 —— 延迟提问自动派发（P0-7）', (ha
         .set({ dispatchedAt: 1, dispatchedBy: 'u1', triggerRunId })
         .where(eq(taskQuestions.id, earlier))
     }
-    test('没有服务在推进，可是它还欠着之前那条问题的一次运行：照旧不收', async () => {
-      const db = harness.db
-      const seeded = await seedQuestion(db, { status: 'pending', mergeState: 'isolating' })
+    // 它还欠着之前那条问题的一次运行。没有服务在推进的时候，那一次谁也不会去做：它失败了，或者被打断了，或者排在这样一个节点
+    // 后面，而任务在等人。2026-12-31 以前照旧不收，页面上每点一次“全部下发”都被拒（`docs/audit-backlog.md`；真的跑见
+    // `held-back-questions.test.ts`）。收下，任务才接着做。
+    const OWED = ['pending', 'failed', 'interrupted', 'canceled'] as const
+    const seedOwing = async (
+      db: typeof harness.db,
+      status: (typeof OWED)[number],
+      owner: 'claimed' | 'released',
+    ) => {
+      const seeded = await seedQuestion(db, { status, mergeState: 'isolating', owner })
       await seedOwed(db, seeded.taskId, OTHER, seeded.runId)
-      expect(await rejectionOf(send(seeded))).toMatchObject({
-        code: 'task-question-node-dispatch-in-flight',
-        details: { nodeId: OTHER, runId: seeded.runId },
-      })
-    })
-
-    test('没有服务在推进，两个节点里一个还在做，另一个欠着之前那条问题的一次运行：也不收，两条都留着', async () => {
-      const db = harness.db
-      const { taskId, id } = await seedQuestion(db, { status: 'running', mergeState: 'isolating' })
-      const owed = await seedRun(db, taskId, DESIGNER, { status: 'pending' })
-      await seedOwed(db, taskId, DESIGNER, owed)
-      const forDesigner = await seedManual(db, taskId, DESIGNER)
-      expect(await rejectionOf(sendQuestions(db, taskId, [forDesigner, id]))).toMatchObject({
-        code: 'task-question-node-dispatch-in-flight',
-        details: { nodeId: DESIGNER, runId: owed },
-      })
-      for (const question of [forDesigner, id])
-        expect(await entryById(db, question)).toMatchObject({
+      return seeded
+    }
+    test.each(OWED)(
+      '它还欠着之前那条问题的一次运行（%s），有服务在推进：先不收',
+      async (status) => {
+        const db = harness.db
+        const seeded = await seedOwing(db, status, 'claimed')
+        expect(await rejectionOf(send(seeded))).toMatchObject({
+          code: 'task-question-node-dispatch-in-flight',
+          details: { nodeId: OTHER, runId: seeded.runId, runStatus: status },
+        })
+        expect(await entryById(db, seeded.id)).toMatchObject({
           dispatchedAt: null,
           autoDispatchDeferredAt: null,
         })
+      },
+    )
+
+    const waitsInTheQueue = async (
+      db: typeof harness.db,
+      { taskId, ids }: { readonly taskId: string; readonly ids: readonly string[] },
+    ) => {
+      const { reruns, dispatchedEntryIds, deferred } = await sendQuestions(db, taskId, ids)
+      expect({ reruns, dispatchedEntryIds }).toEqual({ reruns: [], dispatchedEntryIds: [] })
+      expect(deferred.map(({ entryId }) => entryId).sort()).toEqual([...ids].sort())
+      for (const id of ids)
+        expect(await entryById(db, id)).toMatchObject({
+          dispatchedAt: null,
+          autoDispatchDeferredAt: expect.any(Number),
+        })
+    }
+    test.each(OWED)('同上（%s），没有服务在推进：收下，排着', async (status) => {
+      const db = harness.db
+      const { taskId, id } = await seedOwing(db, status, 'released')
+      await waitsInTheQueue(db, { taskId, ids: [id] })
+    })
+
+    test('之前发给它的那条还排着，是另一类，它自己没有要做的运行；没有服务在推进：也收下', async () => {
+      const db = harness.db
+      const { taskId, id } = await seedQuestion(db, { status: 'done', mergeState: 'merged' })
+      await seedOwed(db, taskId, OTHER, null)
+      await waitsInTheQueue(db, { taskId, ids: [id] })
+    })
+
+    test('没有服务在推进，两个节点里一个还在做，另一个欠着之前那条问题的一次运行：两条都收下', async () => {
+      const db = harness.db
+      const { taskId, id } = await seedQuestion(db, { status: 'running', mergeState: 'isolating' })
+      await seedOwed(
+        db,
+        taskId,
+        DESIGNER,
+        await seedRun(db, taskId, DESIGNER, { status: 'failed' }),
+      )
+      await waitsInTheQueue(db, { taskId, ids: [await seedManual(db, taskId, DESIGNER), id] })
     })
 
     test('没有服务在推进，发给它的有两类：两类都收下，一条不落', async () => {

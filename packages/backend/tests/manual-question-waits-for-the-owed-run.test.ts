@@ -52,6 +52,7 @@ import {
   newId,
   obligations,
   say,
+  sendQuestions,
   taskTurns,
   TURNS_LIMIT,
   WRITER_THEN_ASKER,
@@ -59,6 +60,7 @@ import {
   type TurnsTask,
 } from './helpers/questionTurns'
 import { mkQ, seedRound } from './helpers/questionDispatchFixture'
+import { rejectionOf } from './helpers/rejectionOf'
 
 /** writer → a loop around the asker, which ends once the asker says `stop` → after. */
 const LOOP = (agents: Readonly<Record<string, string>>): WorkflowDefinition => {
@@ -145,10 +147,10 @@ function realTurns(provider: ProviderHarness) {
       const question = await f.addQuestion('asker', 'Cap the retries at three')
       await f.answer()
       expect(await f.statuses('asker')).toEqual(['done', 'pending'])
-      // Nobody can dispatch it now, which is why a stop here led nowhere.
-      await expect(f.dispatch(question).catch((error: unknown) => error)).resolves.toMatchObject(
-        IN_FLIGHT,
-      )
+      // As soon as the task goes on nobody can dispatch it, which is why a stop here led nowhere.
+      expect(
+        await rejectionOf(sendQuestions(f.db, f.taskId, [question], () => true)),
+      ).toMatchObject(IN_FLIGHT)
 
       await f.goOn()
       expect(await f.statuses('asker')).toEqual(['done', 'done'])
@@ -225,9 +227,7 @@ function realTurns(provider: ProviderHarness) {
       expect(await f.task()).toMatchObject({ status: 'failed', failedNodeId: 'asker' })
       expect((await f.task()).errorSummary).toBeTruthy()
       expect(await obligations(f.db, f.taskId)).toEqual(['prepared'])
-      await expect(f.dispatch(question).catch((error: unknown) => error)).resolves.toMatchObject(
-        IN_FLIGHT,
-      )
+      expect(await rejectionOf(f.dispatch(question))).toMatchObject({ code: 'task-stopped' })
 
       await f.goOn()
       expect((await f.statuses('asker')).at(-1)).toBe('done')

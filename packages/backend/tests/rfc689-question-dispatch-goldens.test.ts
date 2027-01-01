@@ -21,6 +21,9 @@
 //
 // Q01 and Q05b once more that day: the refusals for a node that has never run, and for a round that was given to several nodes,
 // name in their details what they are about. Without the details the old recordings fit on both engines.
+//
+// Q01b again, and Q01c new (2026-12-31): a person's dispatch of which nothing can go is refused only while a service drives the
+// task, and so it reads that. Checked on both engines: without this question the old recording of Q01b fits.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

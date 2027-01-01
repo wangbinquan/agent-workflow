@@ -458,7 +458,7 @@ export async function dispatchDeferredTaskQuestions(
   opts?: {
     /** Codex impl-gate round-2 P2 — when the dispatch fails with a ConflictError whose code
      *  this predicate accepts, clear the markers of THIS attempt's selected ids INSIDE the same
-     *  lock-B holding (then rethrow). Clearing after the lock is released races a queued user
+     *  lock-B holding (then rethrow, if nothing is left in the queue). Clearing after the lock is released races a queued user
      *  dispatch that stamps FRESH markers — a task-wide post-hoc clear would wipe those too.
      *  When the refusal names the entries that cannot be sent (`details.entryIds`), only their rounds leave
      *  the queue, and the rest goes. */
@@ -473,46 +473,92 @@ export async function dispatchDeferredTaskQuestions(
   return await permits.getTaskQuestionWriteSem(taskId).run(async () => {
     const deferred = await dependencies.reads.deferredEntryIds(taskId)
     if (deferred.length === 0) return EMPTY_RESULT
-    const all = deferred.map((d) => d.id)
     // A node's row says `done` as soon as its agent has ended; its change is merged into the task's folder after that. A
     // new run would take the place of that one: the merge would be refused, and whoever needs the folder would wait for
     // good. Nothing else sends questions while the task runs.
-    const heldBack = await dependencies.reads.requestedEntries(taskId, all)
-    const targets = new Set(heldBack.flatMap((entry) => effectiveTarget(entry) ?? []))
-    if ([...targets].some((nodeId) => opts?.atWork?.has(nodeId))) return EMPTY_RESULT
-    const notThrough = await nodesNotThroughYet(dependencies, taskId, targets)
-    const later = heldBack.filter((entry) => notThrough.has(effectiveTarget(entry) ?? ''))
-    // Each refusal takes at least one of them out of the queue.
-    for (let ids = all.filter((id) => !later.some((entry) => entry.id === id)); ids.length > 0; ) {
+    let queue = await dependencies.reads.requestedEntries(
+      taskId,
+      deferred.map(({ id }) => id),
+    )
+    if (queue.some((entry) => opts?.atWork?.has(effectiveTarget(entry) ?? ''))) return EMPTY_RESULT
+    const mayHandBack = (code: string): boolean => opts?.clearMarkersOn?.(code) === true
+    const handBack = async (
+      isHandedBack: (entry: TaskQuestionRow) => boolean,
+      why: ConflictError | string,
+    ): Promise<void> => {
+      const handedBack = queue.filter(isHandedBack).map(({ id }) => id)
+      await dependencies.store.clearDeferredMarkers(handedBack, Date.now())
+      queue = queue.filter((entry) => !isHandedBack(entry))
+      if (queue.length === 0 && typeof why !== 'string') throw why
+      log.warn('deferred task questions that cannot be sent are left to a person', {
+        taskId,
+        reason: typeof why === 'string' ? why : why.code,
+        entryCount: handedBack.length,
+      })
+    }
+    // A round is not split (RFC-163 AC-3). Else the agent that has asked would go on before those that its questions were
+    // given to as well. And when it was told to stop asking, nothing would keep the task until a person has sent them theirs.
+    const isOfOneOf =
+      (rounds: { has(origin: string): boolean }) =>
+      (entry: TaskQuestionRow): boolean =>
+        rounds.has(entry.originNodeRunId)
+
+    // Each time at least one of them leaves the queue. It may have been what another one waited for.
+    for (; queue.length > 0; ) {
+      const notThrough = await nodesNotThroughYet(
+        dependencies,
+        taskId,
+        new Set(queue.flatMap((entry) => effectiveTarget(entry) ?? [])),
+      )
+      const later = queue.filter((entry) => notThrough.has(effectiveTarget(entry) ?? ''))
+      // What waits is refused only once it is sent. For a round that was given to several nodes that is certain now.
+      if (
+        later.some(
+          ({ roleKind, sourceKind }) => roleKind === 'designer' && sourceKind !== 'manual',
+        ) &&
+        mayHandBack(TASK_QUESTION_CONFLICT.roundMultiTarget)
+      ) {
+        const isOfASplitRound = isOfOneOf(
+          roundsForSeveralNodes(await dependencies.reads.openDesignerEntries(taskId)),
+        )
+        if (queue.some(isOfASplitRound)) {
+          await handBack(isOfASplitRound, TASK_QUESTION_CONFLICT.roundMultiTarget)
+          continue
+        }
+      }
+      const ids = queue.filter((entry) => !later.includes(entry)).map(({ id }) => id)
+      if (ids.length === 0) break
       try {
         return await dispatchTaskQuestionsLocked(dependencies, taskId, ids, actor)
       } catch (err) {
-        if (!(err instanceof ConflictError) || opts?.clearMarkersOn?.(err.code) !== true) throw err
+        if (!(err instanceof ConflictError) || !mayHandBack(err.code)) throw err
         const refused = (err.details as { readonly entryIds?: readonly string[] } | undefined)
           ?.entryIds
-        // A round is not split (RFC-163 AC-3). Else the agent that has asked would go on before those that its questions were
-        // given to as well. And when it was told to stop asking, nothing would keep the task until a person has sent them theirs.
         const rounds = new Set(
-          heldBack.flatMap(({ id, originNodeRunId }) =>
+          queue.flatMap(({ id, originNodeRunId }) =>
             ids.includes(id) && refused?.includes(id) === true ? [originNodeRunId] : [],
           ),
         )
-        const handedBack =
-          rounds.size === 0
-            ? ids
-            : heldBack.filter((entry) => rounds.has(entry.originNodeRunId)).map(({ id }) => id)
-        await dependencies.store.clearDeferredMarkers(handedBack, Date.now())
-        ids = ids.filter((id) => !handedBack.includes(id))
-        if (ids.length === 0) throw err
-        log.warn('deferred task questions that cannot be sent are left to a person', {
-          taskId,
-          reason: err.code,
-          entryCount: handedBack.length,
-        })
+        await handBack(rounds.size === 0 ? ({ id }) => ids.includes(id) : isOfOneOf(rounds), err)
       }
     }
     return EMPTY_RESULT
   })
+}
+
+/** The rounds of which the questions were given to more than one node. A round goes to one (RFC-128 §5.2.13): none of its questions can be
+ *  sent before a person has given them all to the same node. By the run of the gate that the round waits at; `open`: what is not sent yet. */
+function roundsForSeveralNodes(
+  open: readonly TaskQuestionRow[],
+): ReadonlyMap<string, readonly TaskQuestionRow[]> {
+  const rounds = new Map<string, TaskQuestionRow[]>()
+  for (const entry of open)
+    rounds.set(entry.originNodeRunId, [...(rounds.get(entry.originNodeRunId) ?? []), entry])
+  return new Map(
+    [...rounds].filter(
+      ([, entries]) => new Set(entries.flatMap((entry) => effectiveTarget(entry) ?? [])).size > 1,
+    ),
+  )
 }
 
 /** Takes out of the queue whatever is still in it: it stays in 待下发, for a person to send. Returns how many that were. */
@@ -586,8 +632,8 @@ export async function dispatchTaskQuestionsLeftBehind(
 }
 
 /** The nodes whose question waits although nobody is at work on them, since their last run is not through yet:
- *  - It has asked something itself. The agent goes on with that answer first. Until then a run for another question could not
- *    start in the drive that had made it, and while it stood there the answer could not be sent.
+ *  - It has asked something itself. The agent goes on with that answer first. A run for another question would stand in its
+ *    way: the answer could not be sent before that one had ended.
  *  - Its change is not in the folder. The service stopped before the merge, or that waits for a person, or it broke off, and
  *    the task fails for it. A new run would take the place of that one, and the change would be lost without a word.
  *  Who is behind such a node waits with it, and hears its question when it runs behind that one. The others are sent on: the
@@ -943,9 +989,10 @@ const NOTHING_TO_SEND: Omit<FrontierPlan, 'comeLater'> = {
  *   has run: that one goes on from its own run, and not before the other is through. The page sends everything that is
  *   staged, and a question which a person has written holds the task until it is sent. While the batch was refused for one of
  *   its nodes, nothing could be sent, and nothing was at work that would have changed that. With nothing left that can go,
- *   the batch is refused: whoever sent it can send it once the node is through. Unless no service drives the task: one has
- *   started anew while it waited for a person, and what its nodes were at work on rests until it goes on. This batch lets
- *   it, and all of it waits.
+ *   the batch is refused: whoever sent it can send it once the node is through. Unless no service drives the task: then no
+ *   node gets through before the task goes on. The run for the earlier question has failed, or a service that started anew
+ *   has cut it short, and the task still waits for a person because the agent had asked once more. This batch lets the task
+ *   go on, and all of it waits. (It was refused time and again until 2026-12-31, and the page did not say what else to do.)
  */
 type WhenHeldUp = 'refuse' | 'wait' | 'split'
 
@@ -960,15 +1007,10 @@ async function planBatch(
   const waiting: HeldBack[] = []
   let left = requested
   let refusal: ConflictError | undefined
-  let areAllAtWork = true
   for (;;) {
     const batch = selectDispatchBatch(left)
     if (batch.byTarget.size === 0) {
-      if (
-        refusal !== undefined &&
-        (!areAllAtWork || (await dependencies.reads.isTaskDriven(taskId)))
-      )
-        throw refusal
+      if (refusal !== undefined && (await dependencies.reads.isTaskDriven(taskId))) throw refusal
       return { ...NOTHING_TO_SEND, deferredEntries: waiting }
     }
     const planned = await planDispatchFrontier(dependencies, taskId, snapshot, batch, isWorkgroup)
@@ -987,7 +1029,6 @@ async function planBatch(
       blocker,
     )
     if (whenHeldUp === 'refuse' && !holdsUpNobody) throw refusal
-    areAllAtWork &&= blocker.isAtWork === true
     const why =
       blocker.isAtWork === true
         ? `node '${blocker.nodeId}' is at work; dispatch this one after that run finishes.`
@@ -1148,24 +1189,14 @@ async function dispatchTaskQuestionsLocked(
     requested.filter((e) => e.roleKind === 'designer').map((e) => e.originNodeRunId),
   )
   const allOpen = touchedDesignerOrigins.size === 0 ? [] : await reads.openDesignerEntries(taskId)
-  const openByOrigin = new Map<string, TaskQuestionRow[]>()
-  for (const e of allOpen) {
-    if (!touchedDesignerOrigins.has(e.originNodeRunId)) continue
-    const list = openByOrigin.get(e.originNodeRunId) ?? []
-    list.push(e)
-    openByOrigin.set(e.originNodeRunId, list)
-  }
-  for (const [roundOrigin, roundEntries] of openByOrigin) {
-    const targets = new Set(
-      roundEntries.map(effectiveTarget).filter((t): t is string => t !== null),
+  for (const [roundOrigin, roundEntries] of roundsForSeveralNodes(allOpen)) {
+    if (!touchedDesignerOrigins.has(roundOrigin)) continue
+    const targets = new Set(roundEntries.flatMap((entry) => effectiveTarget(entry) ?? []))
+    throw new ConflictError(
+      TASK_QUESTION_CONFLICT.roundMultiTarget,
+      `round ${roundOrigin} has open designer questions for multiple handler nodes (${[...targets].join(', ')}); a cross-clarify round is consumed as a unit in v1 — reassign its designer questions to a single handler before dispatching.`,
+      { entryIds: roundEntries.map(({ id }) => id) },
     )
-    if (targets.size > 1) {
-      throw new ConflictError(
-        TASK_QUESTION_CONFLICT.roundMultiTarget,
-        `round ${roundOrigin} has open designer questions for multiple handler nodes (${[...targets].join(', ')}); a cross-clarify round is consumed as a unit in v1 — reassign its designer questions to a single handler before dispatching.`,
-        { entryIds: roundEntries.map(({ id }) => id) },
-      )
-    }
   }
 
   // The page sends everything that is staged at once. An engine that sends nothing on by itself gets it all or nothing.

@@ -1347,7 +1347,7 @@ describe('RFC-689 ④ the transaction shape and lock B', () => {
         swap(
           swap(
             useCase,
-            '        await dependencies.store.clearDeferredMarkers(handedBack, Date.now())\n',
+            '      await dependencies.store.clearDeferredMarkers(handedBack, Date.now())\n',
             '',
           ),
           '  const permits = dependencies.permits\n  return await permits.getTaskQuestionWriteSem(taskId).run(async () => {',
