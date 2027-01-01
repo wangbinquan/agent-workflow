@@ -73,6 +73,8 @@ export interface IsolationMechanicsPorts {
     scope(): Promise<IsolationScope>
     restore(request: IsolationRestoreRequest): Promise<IsoHandle>
   }
+  /** The runs that have asked and have not been told yet: they are `done`, their work is not. */
+  runsWaitingForAnswers(): Promise<ReadonlySet<string>>
   /** The merge agent; its ports are built only when a conflict is resolved. */
   readonly conflicts: MergeConflictResolver
   /** Complete a human-resolved conflict in the handle's own scope (the kernel holds the write lock). */

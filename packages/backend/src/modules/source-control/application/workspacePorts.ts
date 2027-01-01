@@ -26,6 +26,7 @@ export function requireIsolationWorkspaceScope(value: IsolationWorkspaceScope): 
     'blobHashes',
     'snapshot',
     'merge',
+    'catchUp',
     'undoShard',
     'discard',
     'resolveConflict',

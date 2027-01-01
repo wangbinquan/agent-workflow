@@ -22,6 +22,10 @@ export class MemoryIsolationStore {
   readonly merged: IsolationWorkspace[] = []
   readonly discarded: IsolationWorkspace[] = []
   readonly undoOutcomes: Array<{ workspaceRef: string; result: boolean }> = []
+  /** The folders that do not stand any more. */
+  readonly unreadable = new Set<string>()
+  /** The repositories that do not catch up, by their mount, with the reason. */
+  readonly staysBehind = new Map<string, string>()
   before: (call: IsolationCall) => void | Promise<void> = () => {}
   progress = 2
   conflicts: IsolationConflict[] = []
@@ -91,11 +95,20 @@ class MemoryIsolationScope implements IsolationWorkspaceScope {
   }
   async restore(input: Parameters<IsolationWorkspaceScope['restore']>[0]) {
     await this.#enter('restore', input)
-    return this.#workspace(input)
+    const workspace = this.#workspace(input)
+    return {
+      ...workspace,
+      // As in a real one: a repository has no base when none was written down for it.
+      repositories: workspace.repositories.map((repo) => ({
+        ...repo,
+        baseSnapshot: input.baseSnapshots[repo.mount] ?? '',
+      })),
+    }
   }
   async head(reference: string) {
     await this.#enter('head', reference)
-    return { stdout: `head@${reference}\n`, stderr: 'native diagnostic retained', exitCode: 0 }
+    const exitCode = this.#store.unreadable.has(reference) ? 128 : 0
+    return { stdout: `head@${reference}\n`, stderr: 'native diagnostic retained', exitCode }
   }
   async submodulePresence(reference: string) {
     await this.#enter('submodulePresence', reference)
@@ -138,6 +151,29 @@ class MemoryIsolationScope implements IsolationWorkspaceScope {
       clean: this.#store.conflicts.length === 0,
       conflicts: this.#store.conflicts,
       workspace,
+    }
+  }
+  async catchUp(
+    workspace: IsolationWorkspace,
+    log?: Parameters<IsolationWorkspaceScope['catchUp']>[1],
+    signal?: AbortSignal,
+  ) {
+    await this.#enter('catchUp', workspace, log, signal)
+    const { staysBehind } = this.#store
+    return {
+      workspace: {
+        ...workspace,
+        repositories: workspace.repositories.map((repo) =>
+          staysBehind.has(repo.mount)
+            ? repo
+            : {
+                ...repo,
+                baseSnapshot: `now@${repo.canonicalRef}`,
+                taskBaseHead: `head@${repo.canonicalRef}`,
+              },
+        ),
+      },
+      left: [...staysBehind].map(([mount, reason]) => ({ mount, reason })),
     }
   }
   async undoShard(input: Parameters<IsolationWorkspaceScope['undoShard']>[0]) {

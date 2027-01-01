@@ -32,6 +32,7 @@ const ISOLATION_SCOPE = [
   'blobHashes',
   'snapshot',
   'merge',
+  'catchUp',
   'undoShard',
   'discard',
   'resolveConflict',
@@ -59,7 +60,7 @@ const without = (names: readonly string[], missing: string) =>
   methods(names.filter((name) => name !== missing))
 
 describe('RFC-511 ④ 端口完整性核对', () => {
-  test('隔离工作区：作用域的 14 个方法与工厂的 bind', () => {
+  test('隔离工作区：作用域的 15 个方法与工厂的 bind', () => {
     // RFC-570: the two receiver checks take the port types, like the factory checks; the stand-ins are cast.
     expect(() => requireIsolationWorkspaceScope(methods(ISOLATION_SCOPE) as never)).not.toThrow()
     for (const missing of ISOLATION_SCOPE)

@@ -1249,7 +1249,7 @@ clarify 节点新增可选字段 `sessionMode: 'isolated' | 'inline'`（默认 `
 - scheduler 在 clarify 触发的 agent 重跑（`clarify_iteration > 0 && retry_index === 0`）路径上调 `decideResumeSessionId({ sessionMode, sourceSessionId })`：
   - `sessionMode === 'isolated'` 或 sourceSessionId 缺失 → 走 isolated（无 `--session`），missing 时写 warning 事件 `inline-clarify-fallback-to-isolated: missing-session-id`。
   - 否则 inline 路径生效；runner spawn 后扫 stderr 检测 `session not found` 类提示 → 写 warning `inline-clarify-fallback-to-isolated: session-not-found` 并让现有 retry 路径以 isolated 复位。
-- inline 路径**跳过**反问回滚的 `worktree.restoreSnapshot(preSnapshot)`：opencode session 的 tool-call 记忆里包含它对 worktree 状态的认知，rollback 会让 agent 视角与文件系统脱钩。RFC-023 协议禁止 agent 在反问回合里写文件，所以 rollback 通常本就是 no-op。
+- inline 路径**跳过**反问回滚的 `worktree.restoreSnapshot(preSnapshot)`：opencode session 的 tool-call 记忆里包含它对 worktree 状态的认知，rollback 会让 agent 视角与文件系统脱钩。RFC-023 协议禁止 agent 在反问回合里写文件，所以 rollback 通常本就是 no-op。RFC-130 起 agent 在自己的隔离树里执行：inline 接着用提问那一轮的隔离树，提问之前写下的文件都在，别的节点在这期间合并进来的改动也带进去；isolated 用新的一份（RFC-130 D19 及其补记）。
 - review reject / iterate / 技术 retry / wrapper-loop 跨 iter 路径**一律**不走 inline（这些是"重新开始"语义），保留 RFC-023 默认行为。
 - agent-multi shard 各自独立 sessionId，inline 沿 shard 链路续接（fan-out 父节点本身不调 opencode）。
 

@@ -130,6 +130,13 @@ const ALLOWANCES: readonly Allowance[] = [
   },
   {
     rule: 'posix-path-prefix',
+    file: 'modules/source-control/infrastructure/local/nodeIsolationCatchUp.ts',
+    match: '`${submodule.path}/`',
+    count: 1,
+    why: 'both sides are submodule paths as git lists them (`diff-tree -z` and the keys of `subBases`), never host paths; git speaks `/` on every platform (RFC-130 D19)',
+  },
+  {
+    rule: 'posix-path-prefix',
     file: 'modules/development-automation/application/uploadPlan.ts',
     match: '`${target}/`',
     count: 1,

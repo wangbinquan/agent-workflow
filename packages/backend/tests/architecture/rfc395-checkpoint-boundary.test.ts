@@ -69,6 +69,7 @@ test('isolation, replay and wrapper mechanics do not inspect scalar/map columns 
     // ledger left composition/ for engine/kernel/ and engine/wrapper/; what remains in wrapperMechanics.ts is binding.
     'engine/kernel/mergeRecovery.ts',
     'engine/kernel/wrapperIsolation.ts',
+    'engine/kernel/isolationTakeover.ts',
     'engine/wrapper/wrapperWorkspace.ts',
     'engine/wrapper/wrapperRunLedger.ts',
     'composition/isolationMechanicsBinding.ts',

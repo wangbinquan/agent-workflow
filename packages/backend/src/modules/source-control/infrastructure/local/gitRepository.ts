@@ -2619,6 +2619,10 @@ export async function createIsolatedWorktree(opts: CreateIsolatedWorktreeOptions
  * Callers must attach pool alternates FIRST (a moved gitlink's target commit
  * usually lives only in the pool). `currentTree` null ⟹ treat every gitlink as
  * changed.
+ *
+ * With `only`, the other submodules of the root level are not looked at: in the
+ * folder of an agent that is still at work, one of them may stand where the
+ * agent has put it.
  */
 export async function alignWorktreeGitlinks(
   worktreePath: string,
@@ -2628,6 +2632,7 @@ export async function alignWorktreeGitlinks(
     submoduleMode?: 'auto' | 'always' | 'never'
     submoduleJobs?: number
     resolveSubmoduleParams: CreateWorktreeOptions['resolveSubmoduleParams']
+    only?: ReadonlySet<string>
     log?: Logger
   },
 ): Promise<boolean> {
@@ -2635,6 +2640,7 @@ export async function alignWorktreeGitlinks(
   return checkoutMergedGitlinks(worktreePath, tree, effective, opts.log, '', {
     rootPath: worktreePath,
     currentTree,
+    ...(opts.only === undefined ? {} : { only: opts.only }),
   })
 }
 
@@ -3112,6 +3118,8 @@ async function checkoutMergedGitlinks(
      * the old silent skip; a moved/added one must materialize or fail loud.
      */
     currentTree: string | null
+    /** The submodules of this level to look at; every one of them when it is left out. */
+    only?: ReadonlySet<string>
   },
 ): Promise<boolean> {
   if (effective.mode === 'never') return false
@@ -3141,6 +3149,7 @@ async function checkoutMergedGitlinks(
     const name = entry.slice(tab + 1)
     const parts = meta.trim().split(/\s+/)
     if (parts[1] !== 'commit') continue
+    if (ctx?.only?.has(name) === false) continue
     const sha = parts[2]
     if (sha === undefined) continue
     const relPath = prefix === '' ? name : `${prefix}/${name}`
@@ -3356,7 +3365,7 @@ async function checkoutMergedGitlinks(
  * detection: a renamed file is its old name deleted and its new name added, and whoever makes a worktree equal `to` has
  * to remove the old one.
  */
-async function gitDiffNames(
+export async function gitDiffNames(
   worktreePath: string,
   from: string,
   to: string,

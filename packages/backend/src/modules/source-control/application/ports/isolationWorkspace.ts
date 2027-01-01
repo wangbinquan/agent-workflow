@@ -130,6 +130,20 @@ export interface IsolationWorkspaceScope {
     readonly conflicts: IsolationConflict[]
     readonly workspace: IsolationWorkspace
   }>
+  /**
+   * RFC-130 D19: a run goes on in the workspace of an earlier one. What the task has merged since is brought into it, and
+   * its bases move along: all or nothing per repository. `left` names those that stay as they are, for the merge at the
+   * end to settle. The caller holds the write lock of the task. As with `chooseGeneration`, a hosted workspace may wait
+   * for the process of an earlier service, until `signal` stops it.
+   */
+  catchUp(
+    workspace: IsolationWorkspace,
+    log?: Logger,
+    signal?: AbortSignal,
+  ): Effect<{
+    readonly workspace: IsolationWorkspace
+    readonly left: readonly { readonly mount: string; readonly reason: string }[]
+  }>
   undoShard(input: {
     readonly workspaceRef: WorkspaceRef
     readonly priorNodeCommit: string | undefined

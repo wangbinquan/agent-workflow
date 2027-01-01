@@ -68,6 +68,10 @@ export async function goesOnByHand(service: RestartService): Promise<void> {
 }
 
 export interface HostedRestartScene extends RestartDeploymentScene {
+  /** The agent says which session it works in. */
+  inSession(index: number, sessionId: string): void
+  /** The session that an agent was told to go on in, if it was told one. */
+  sessionOf(index: number): string | undefined
   /** What the platform was asked to end. */
   readonly cancelled: readonly string[]
   /** The platform ends an execution on its own account; without a reason, those it was asked to end and has not yet. */
@@ -248,6 +252,12 @@ function fakePlatform(root: string) {
   }
   return {
     api,
+    inSession: (index: number, sessionId: string) =>
+      publish(index, 'session', () => ({ sessionId })),
+    sessionOf(index: number) {
+      const { request } = executions[index]!
+      return request.kind === 'agent' ? request.resumeSessionId : undefined
+    },
     cancelled,
     end(index?: number, reason = 'cancelled') {
       if (index === undefined) endCancelled()
@@ -343,6 +353,8 @@ export const hostedDeployment: RestartDeployment<HostedRestartScene> = {
         hostedWorkspaceReference(taskId, `/work${directory.slice(root.length)}`),
       heldScript: 'true',
       work: remote.work,
+      inSession: remote.inSession,
+      sessionOf: remote.sessionOf,
       cancelled: remote.cancelled,
       end: remote.end,
       holdEnds: remote.holdEnds,

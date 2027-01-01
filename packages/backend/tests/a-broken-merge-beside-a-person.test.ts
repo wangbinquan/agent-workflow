@@ -115,18 +115,25 @@ describeEachProvider('a merge that breaks off beside a person', (provider) => {
   describe('who is waited for', () => {
     const scene = wrapperScenes(provider)
 
+    // Until 2026-12-31 the file was in the task as soon as that went on, although the agent had not ended yet
+    // (`agent-goes-on-in-its-folder.test.ts`).
     test.each(['before', 'after'])(
-      'an agent writes a file and asks %s that: the file is there and the question is answered once the task goes on',
+      'an agent writes a file and asks %s that: once the task goes on it is answered, and goes on with its file',
       async (when) => {
-        const asks: Step = { ...ASK, writeFiles: { 'early.txt': '1\n' } }
+        const sessionId = 'ses_asker'
+        const asks: Step = { ...ASK, sessionId, writeFiles: { 'early.txt': '1\n' } }
         const f = await scene(
           {
             agents: { one: { req: 'in' }, asker: { req: 'in' }, last: { word: 'asker' } },
             asks: ['asker'],
+            resumes: ['asker'],
           },
           {
             one,
-            asker: [when === 'before' ? asks : { ...asks, waitFile: ACTED }, say('told')],
+            asker: [
+              when === 'before' ? asks : { ...asks, waitFile: ACTED },
+              { ...LOOKS, sessionId },
+            ],
             last: [DONE],
           },
           { unstarted: true },
@@ -137,13 +144,14 @@ describeEachProvider('a merge that breaks off beside a person', (provider) => {
         expect(await f.cleanUp()).toMatchObject({ removed: 0 })
 
         await f.goOn()
-        await f.shows({ task: 'awaiting_human', ran: 'asker one', files: 'early' })
+        await f.shows({ task: 'awaiting_human', ran: 'asker one', files: '' })
         await f.answer('continue')
         await f.goOn()
-        // That merge is still missing: nothing but a retry of its node does it once more.
-        await f.shows({ task: 'failed', asker: ['req=x', `req=x | ${ASKED}`], files: 'early' })
+        // That merge is still missing: nothing but a retry of its node does it once more. In its session the agent is told
+        // the answer only.
+        await f.shows({ task: 'failed', asker: ['req=x', `req= | ${ASKED}`], files: 'early' })
         await f.retry('one', 'alone')
-        await f.shows({ last: ['word=told'], files: 'early x' })
+        await f.shows({ last: ['word=early'], files: 'early x' })
       },
       TURNS_LIMIT,
     )

@@ -43,6 +43,7 @@ const SCOPE_METHODS = [
   'blobHashes',
   'snapshot',
   'merge',
+  'catchUp',
   'undoShard',
   'discard',
   'resolveConflict',
@@ -83,12 +84,15 @@ function fakeState() {
       executionContext: undefined as unknown,
       isolationWorkspaces: { bind: async () => scope },
       persistence,
+      taskDagCollaboration: {
+        loadRunsWaitingForAnswers: async (taskId: string) => new Set([`asker of ${taskId}`]),
+      },
     },
   }
   return { raw, restored, state: raw as unknown as TaskMechanicsState }
 }
 
-test('the isolation ports read the execution state on use and build a fresh kernel and cleanup binding per read', () => {
+test('the isolation ports read the execution state on use and build a fresh kernel and cleanup binding per read', async () => {
   const { raw, state } = fakeState()
   const ports = createIsolationMechanicsPorts(state)
   expect(ports.taskId).toBe('task-1')
@@ -105,6 +109,7 @@ test('the isolation ports read the execution state on use and build a fresh kern
   expect(ports.persistence.nodeExecution).toBe(raw.opts.persistence.nodeExecution as never)
   expect(ports.persistence.mergeStates).toBe(raw.opts.persistence.mergeStates as never)
   expect(ports.persistence.artifactPaths).toBe(raw.opts.persistence.artifactPaths as never)
+  expect(await ports.runsWaitingForAnswers()).toEqual(new Set(['asker of task-2']))
   const first = ports.binding
   expect(ports.binding).not.toBe(first)
   expect(first.mergeStates).toBe(raw.opts.persistence.mergeStates as never)
@@ -211,7 +216,7 @@ function handleFor(id: string, repos: IsoHandle['repos'] = []): IsoHandle {
 }
 
 function recoveryPorts(
-  rows: { pinned: unknown[]; interrupted: unknown[]; parked?: unknown[] },
+  rows: { pinned: unknown[]; interrupted: unknown[]; parked?: unknown[]; waiting?: string[] },
   resolved: (handle: IsoHandle) => boolean = () => true,
   /** The merge of this run breaks off, and the folder stays locked from then on. */
   breaksOff?: string,
@@ -305,6 +310,10 @@ function recoveryPorts(
         calls.push('restore:' + String(request.dbNodeRunId))
         return handleFor(String(request.dbNodeRunId))
       },
+    },
+    runsWaitingForAnswers: async () => {
+      if (rows.interrupted.length === 0) throw new Error('there is no run to ask about')
+      return new Set(rows.waiting ?? [])
     },
     conflicts: { resolveMergeConflicts: async () => ({ allResolved: true, detail: '' }) },
     completeHumanConflict: async (handle: IsoHandle) => {
@@ -407,6 +416,36 @@ test('pinned rows replay before interrupted ones; each is restored by its physic
     forcedContainerPaths: [],
   })
   expect(restored[1]).toMatchObject({ key: 'key-interrupted', baseSnapshots: { '': 'base-i' } })
+})
+
+// Until 2026-12-31 the half-finished work of an agent that had asked was merged when anything else ran before the answer.
+test('a run that has asked and waits for its answer keeps its folder as it is; the others are finished', async () => {
+  const interrupted = ['asker', 'other'].map((id) => ({
+    id,
+    nodeId: id,
+    iteration: 0,
+    isoWorktreePath: `/iso/${id}`,
+    mergeState: 'isolating',
+    checkpoints: [{ mountPath: '', isolationBase: 'base' }],
+  }))
+  const recovered = async (rows: Parameters<typeof recoveryPorts>[0]) => {
+    const { ports, calls, events } = recoveryPorts(rows)
+    const frame = { containerRunId: null, iteration: 0 }
+    const { landed, unmerged } = await completeFrameMerges(ports, frame, logger())
+    return { landed: [...landed], unmerged: [...unmerged], calls: calls.slice(3), events }
+  }
+  expect(await recovered({ pinned: [], interrupted, waiting: ['asker'] })).toEqual({
+    landed: ['other'],
+    unmerged: [],
+    calls: ['scope', 'restore:other', 'snapshot:other', 'merge:other', 'discard:other'],
+    events: ['other:mark-pending-merge', 'other:mark-merged:replay'],
+  })
+  expect(await recovered({ pinned: [], interrupted, waiting: ['asker', 'other'] })).toEqual({
+    landed: [],
+    unmerged: [],
+    calls: [],
+    events: [],
+  })
 })
 
 test('once one of them breaks off, the others are left as they are; what a person has resolved is still merged', async () => {

@@ -54,6 +54,18 @@ export interface ExecutionIsolationWorkspace {
     log?: Logger,
     resolveSubConflict?: (conflict: MergeBackConflict) => Promise<{ resolved: boolean }>,
   ): Promise<MergeBackResult>
+  /**
+   * RFC-130 D19: brings what the task has merged since into the folder that a run takes over from an earlier one. `left`:
+   * the repositories that stay as they are, with their old base.
+   */
+  catchUpIsolatedWorkspace(
+    handle: IsoHandle,
+    log?: Logger,
+    signal?: AbortSignal,
+  ): Promise<{
+    readonly handle: IsoHandle
+    readonly left: readonly { readonly mount: string; readonly reason: string }[]
+  }>
   repoRelForcedPaths(paths: readonly string[], mountPath: string): string[]
 }
 /** How merging a run's isolated work back into its canonical worktree ended. */

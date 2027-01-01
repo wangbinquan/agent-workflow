@@ -32,6 +32,7 @@ import {
 import { workspaceRecord } from '../infrastructure/isolationWorkspaceView'
 import { bindIsolationCleanup } from '../infrastructure/executionKernelBinding'
 import { isolatedRunBinding, nodeRunLedger } from './executionMechanismBindings'
+import { takeOverNodeIso } from '../engine/kernel/isolationTakeover'
 import { completeInterruptedMerge } from '../engine/kernel/mergeRecovery'
 import { createIsolationMechanicsPorts } from './isolationMechanicsBinding'
 import { bindMergeConflictPorts } from './mergeConflictResolution'
@@ -205,8 +206,8 @@ export function createAgentNodeExecutionPorts(state: TaskMechanicsState): AgentN
         agentRunHistory.priorDoneGenerationsForRun(persistence(), ...args),
       lineageCausesNewestFirst: (...args) =>
         agentRunHistory.lineageCausesNewestFirst(persistence(), ...args),
-      readPriorAgentSessionId: (...args) =>
-        agentRunHistory.readPriorAgentSessionId(persistence(), ...args),
+      readPriorAgentSession: (...args) =>
+        agentRunHistory.readPriorAgentSession(persistence(), ...args),
       freshestPriorRunWithOutput: (...args) =>
         agentRunHistory.freshestPriorRunWithOutput(persistence(), ...args),
       composePriorOutputBlock: (...args) =>
@@ -234,6 +235,8 @@ export function createAgentNodeExecutionPorts(state: TaskMechanicsState): AgentN
           isoKeyRunId,
           log: log ?? state.log,
         }),
+      takeOverNodeIso: (run) =>
+        takeOverNodeIso(createIsolationMechanicsPorts(state), run, state.log),
       persistIsoBase: (nodeRunId, handle) =>
         persistIsoBase(isolatedRunBinding(state), nodeRunId, handle),
       mergeBackAndSettle: (input) =>

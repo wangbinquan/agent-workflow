@@ -202,17 +202,21 @@ describe('a wrapper run that the wrapper takes up again', () => {
   })
 
   // And whether any other node has done something that lies in its folder only: an agent that has asked, or one whose merge
-  // waits for a person.
+  // waits for a person. An agent that has been answered and has not begun yet goes on in the folder of the run before.
   test.each([
     [true, ['git:interrupted isolating', 'a:done merged']],
     [true, ['a:done isolating']],
+    [true, ['a:done isolating', 'a:pending answered', 'b:failed']],
     [true, ['a:done conflict-human', 'git:failed']],
     [true, ['a:done pending-merge']],
     [false, ['a:done isolating', 'a:failed isolating']],
+    [false, ['a:done isolating', 'a:failed isolating answered']],
+    [false, ['a:done isolating', 'a:pending answered', 'a:done answered merged']],
+    [false, ['a:done isolating', 'a:pending retried']],
     [false, ['a:done merged', 'b:done merge-failed', 'c:done abandoned', 'd:awaiting_review']],
     [false, ['fan:failed', 'part:done@fan isolating']],
     // A member of a group has asked, and nobody can have that group go on.
-    [false, ['__wg_member__:done isolating']],
+    [false, ['__wg_member__:done isolating', '__wg_member__:pending answered']],
   ])('%j, the other nodes included, for %j', (expected, texts) => {
     const roleOf = (nodeId: string) =>
       nodeId.startsWith('__')

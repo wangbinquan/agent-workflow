@@ -491,7 +491,7 @@ export function wrapperScenes(provider: ProviderHarness) {
       readonly agents?: Readonly<Record<string, Parameters<typeof seedAgent>[3]>>
       /** More columns of the task; as a function of the agents' ids when they name one. */
       readonly columns?: Columns | ((agents: AgentIds) => Promise<Columns>)
-    } & Pick<TurnsTask, 'mounts' | 'repository' | 'unstarted'> = {},
+    } & Pick<TurnsTask, 'mounts' | 'repository' | 'unstarted' | 'retries'> = {},
   ) {
     let agents: AgentIds = {}
     const { agents: aboutAgents, columns = {}, ...task } = more

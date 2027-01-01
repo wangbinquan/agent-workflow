@@ -151,14 +151,19 @@ const NESTED = {
   ...LOOPED,
   git: { box: ['coder'], big: ['desk'] },
 } as const satisfies Plan
-/** loop{coder → check} → git{asker}, which has changed a file before it asks. */
+/** loop{coder → check} → git{maker → asker}: the wrapper with the question has a change of its own. */
 const LOOP_IN_FRONT = {
-  agents: { coder: { req: 'in' }, check: { code: 'coder' }, asker: { found: 'rounds' } },
+  agents: {
+    coder: { req: 'in' },
+    check: { code: 'coder' },
+    maker: { found: 'rounds' },
+    asker: { made: 'maker' },
+  },
   loop: { rounds: { nodes: ['coder', 'check'], max: 3, until: 'check' } },
-  git: { desk: ['asker'] },
+  git: { desk: ['maker', 'asker'] },
   asks: ['asker'],
 } as const satisfies Plan
-const ASKS_AFTER_A_CHANGE: Step = { ...ASK, writeFiles: { 'd.txt': '1\n' } }
+const ASKS_AFTER_A_CHANGE: Step = { ...ASK, writeFiles: { 'early.txt': '1\n' } }
 
 const AS_IF_NEVER_KILLED = {
   turns: 'coder asker fixer asker coder asker fixer',
@@ -424,6 +429,7 @@ describeEachProvider('RFC-751 the service is killed', (provider) => {
       const f = await sent(LOOP_IN_FRONT, {
         coder: [adds('a'), adds('b'), adds('c')],
         check: [say('again'), DONE, DONE],
+        maker: [adds('d'), adds('e')],
         asker: [ASKS_AFTER_A_CHANGE, LOOKS],
       })
       await withServices(provider, f, async (task) => {
@@ -437,14 +443,15 @@ describeEachProvider('RFC-751 the service is killed', (provider) => {
         )
         await task.lives()
         await task.shows({
-          turns: 'coder check coder check asker coder check asker',
+          turns: 'coder check coder check maker asker coder check maker asker',
           rounds: ['done wrapper-init: ready', 'done wrapper-goes-on: ready'],
-          desk: ['done wrapper-init: d'],
-          files: 'a b c d',
+          desk: ['done wrapper-init: d e'],
+          files: 'a b c d e',
         })
         // In which rounds the check spoke, counted from 1.
         expect((await task.all('check')).map((run) => run.iteration + 1)).toEqual([1, 2, 2])
-        expect(await task.said('asker')).toEqual(['a b c d'])
+        // What it had written before it asked was never in the folder of the wrapper: it has not ended, and starts anew here.
+        expect(await task.said('asker')).toEqual(['a b c d e'])
       })
     },
     LIVES_LIMIT,

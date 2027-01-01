@@ -44,6 +44,7 @@ export function createIsolationWorkspacePort(
     },
     snapshotIsolatedWorkspace,
     mergeIsolatedWorkspace,
+    catchUpIsolatedWorkspace,
     repoRelForcedPaths,
   }
 }
@@ -161,6 +162,17 @@ export async function mergeIsolatedWorkspace(
   } finally {
     retainTopology(handle, record)
   }
+}
+
+export async function catchUpIsolatedWorkspace(
+  handle: IsoHandle,
+  log?: Logger,
+  signal?: AbortSignal,
+): ReturnType<ExecutionIsolationWorkspace['catchUpIsolatedWorkspace']> {
+  const record = workspaceRecord(handle)
+  passTopology(handle, record)
+  const { workspace, left } = await record.scope.catchUp(record.workspace, log, signal)
+  return { handle: workspaceView(record.scope, workspace), left }
 }
 
 /** This is the admitted act; the Task cleanup shell owns admission and receipts. */

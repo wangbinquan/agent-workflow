@@ -13,7 +13,7 @@ import {
   readNodeRunFixtures,
 } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -49,6 +49,7 @@ import {
   createIsoUnderLock,
   persistIsoBase,
 } from '@/modules/task-execution/engine/kernel/isolation'
+import { takeOverNodeIso } from '@/modules/task-execution/engine/kernel/isolationTakeover'
 import { mergeBackAndSettle } from '@/modules/task-execution/engine/kernel/merge'
 import { discardNodeIso } from '@/modules/task-execution/engine/kernel/isolationCleanup'
 import {
@@ -195,6 +196,7 @@ async function fixture(db: PersistenceDb, mounts = ['']) {
     persistence,
     executionContext: context,
     isolationWorkspaces: factory,
+    taskDagCollaboration: { loadRunsWaitingForAnswers: async () => new Set<string>() },
     nodeRunRuntime: new Proxy(composeNodeRunRuntimePersistence(db), {
       get(target, key) {
         if (key === 'withSelection')
@@ -1228,6 +1230,215 @@ describeEachProvider('RFC-370 complete isolation scope in real Task mechanics', 
     },
     TIMEOUT,
   )
+
+  // RFC-130 D19: the plan of 2026-07 had it, the code had not until 2026-12-31. An agent that went on in its session was
+  // given a new folder, in which nothing was of what it had written before it asked.
+  describe('a run that goes on in the session of an earlier one', () => {
+    const asked = (
+      f: Awaited<ReturnType<typeof fixture>>,
+      more: Partial<NodeRunFixtureSpec> = {},
+    ) =>
+      f.row('asker', {
+        status: 'done',
+        mergeState: 'isolating',
+        isoWorktreePath: 'memory:workspace:first-2',
+        checkpoints: [
+          { mountPath: 'app', isolationBase: 'old-app' },
+          { mountPath: 'lib', isolationBase: 'old-lib' },
+        ],
+        ...more,
+      })
+    const takeOver = (
+      f: Awaited<ReturnType<typeof fixture>>,
+      nodeRunId: string,
+      earlierRunId: string,
+    ) =>
+      takeOverNodeIso(
+        createIsolationMechanicsPorts(f.state),
+        { nodeRunId, earlierRunId },
+        f.state.log,
+      )
+    const basesOf = async (f: Awaited<ReturnType<typeof fixture>>, id: string) =>
+      Object.fromEntries(
+        (await f.read(id)).checkpoints.map(({ mountPath, isolationBase }) => [
+          mountPath,
+          isolationBase,
+        ]),
+      )
+
+    test(
+      'takes over its folder: the same path and key, and the state of the task as it is now for a base',
+      async () => {
+        const f = await fixture(harness.db, ['app', 'lib'])
+        try {
+          await runWithTaskExecutionContext(f.context, async () => {
+            const first = await asked(f)
+            const next = await f.row('asker')
+            let whileItCatchesUp: unknown[] = []
+            f.store.before = async (call) => {
+              if (call.method !== 'catchUp') return
+              let isFree = false
+              const turn = f.state.writeSem.run(async () => {
+                isFree = true
+              })
+              await Bun.sleep(0) // sleep-ok: a write lock that is free is taken at once
+              whileItCatchesUp = [
+                isFree ? 'somebody may merge' : 'nobody may merge',
+                (await f.ledger()).map(({ kind, attempts }) => `${kind} ${attempts[0]!.state}`),
+              ]
+              void turn
+            }
+            const handle = (await takeOver(f, next, first))!
+            expect(whileItCatchesUp).toEqual(['nobody may merge', ['isolation-create acting']])
+            expect(handle).toMatchObject({
+              nodeRunId: 'first-2',
+              dbNodeRunId: next,
+              containerPath: 'memory:workspace:first-2',
+            })
+            await persistIsoBase(isolatedRunBinding(f.state), next, handle)
+            expect(await f.read(next)).toMatchObject({
+              mergeState: 'isolating',
+              isoWorktreePath: 'memory:workspace:first-2',
+            })
+            expect(await basesOf(f, next)).toEqual({
+              app: `now@memory:canonical:${f.taskId}:app`,
+              lib: `now@memory:canonical:${f.taskId}:lib`,
+            })
+            expect(await basesOf(f, first)).toEqual({ app: 'old-app', lib: 'old-lib' })
+            expect((await f.ledger()).map(({ kind, state }) => `${kind} ${state}`)).toEqual([
+              'isolation-create succeeded',
+            ])
+            expect(f.store.calls.map(({ method }) => method)).not.toContain('create')
+            expect(f.warnings).toEqual([])
+          })
+        } finally {
+          f.reset()
+        }
+      },
+      TIMEOUT,
+    )
+
+    test(
+      'its own folder comes first, when the service stopped before the agent began',
+      async () => {
+        const f = await fixture(harness.db, ['app', 'lib'])
+        try {
+          await runWithTaskExecutionContext(f.context, async () => {
+            const first = await asked(f)
+            const next = await asked(f, {
+              status: 'pending',
+              isoWorktreePath: 'memory:workspace:own',
+              checkpoints: [
+                { mountPath: 'app', isolationBase: 'own-app' },
+                { mountPath: 'lib', isolationBase: 'own-lib' },
+              ],
+            })
+            expect(await takeOver(f, next, first)).toMatchObject({ nodeRunId: 'own' })
+            expect(f.store.calls.find(({ method }) => method === 'restore')!.args[0]).toMatchObject(
+              {
+                key: 'own',
+                dbNodeRunId: next,
+                baseSnapshots: { app: 'own-app', lib: 'own-lib' },
+              },
+            )
+          })
+        } finally {
+          f.reset()
+        }
+      },
+      TIMEOUT,
+    )
+
+    test(
+      'a repository that cannot take in what is new stays on its old base, which is written down',
+      async () => {
+        const f = await fixture(harness.db, ['app', 'lib'])
+        try {
+          await runWithTaskExecutionContext(f.context, async () => {
+            const [first, next] = [await asked(f), await f.row('asker')]
+            f.store.staysBehind.set('lib', 'both have changed same.txt')
+            const handle = (await takeOver(f, next, first))!
+            await persistIsoBase(isolatedRunBinding(f.state), next, handle)
+            expect(await basesOf(f, next)).toEqual({
+              app: `now@memory:canonical:${f.taskId}:app`,
+              lib: 'old-lib',
+            })
+            expect(f.warnings).toEqual([
+              {
+                message:
+                  'a session goes on without what others have merged since; its merge settles it',
+                fields: {
+                  nodeRunId: next,
+                  earlierRunId: first,
+                  mount: 'lib',
+                  reason: 'both have changed same.txt',
+                },
+              },
+            ])
+            expect((await f.ledger())[0]!.state).toBe('succeeded')
+          })
+        } finally {
+          f.reset()
+        }
+      },
+      TIMEOUT,
+    )
+
+    test(
+      'there is none to take over: it is gone, it has been merged, or the run had none',
+      async () => {
+        const f = await fixture(harness.db, ['app', 'lib'])
+        try {
+          await runWithTaskExecutionContext(f.context, async () => {
+            const next = await f.row('asker')
+            for (const more of [
+              { mergeState: 'merged' as const },
+              { mergeState: null, isoWorktreePath: null, checkpoints: [] },
+            ])
+              expect(await takeOver(f, next, await asked(f, more))).toBeNull()
+            expect(f.warnings).toEqual([])
+
+            const withoutItsBase = { checkpoints: [{ mountPath: 'app', isolationBase: 'old-app' }] }
+            expect(await takeOver(f, next, await asked(f, withoutItsBase))).toBeNull()
+            f.store.unreadable.add('memory:workspace:first-2:lib')
+            expect(await takeOver(f, next, await asked(f))).toBeNull()
+            expect(f.warnings.map(({ message, fields }) => [message, fields!.folder])).toEqual(
+              Array(2).fill([
+                'the folder of the earlier run is gone; the session goes on in a new one',
+                'memory:workspace:first-2:lib',
+              ]),
+            )
+            expect(await f.ledger()).toEqual([])
+          })
+        } finally {
+          f.reset()
+        }
+      },
+      TIMEOUT,
+    )
+
+    test(
+      'nobody knows how the catching up has ended: the run fails, and it is not repeated unasked',
+      async () => {
+        const f = await fixture(harness.db, ['app', 'lib'])
+        try {
+          await runWithTaskExecutionContext(f.context, async () => {
+            const [first, next] = [await asked(f), await f.row('asker')]
+            f.store.before = (call) => {
+              if (call.method === 'catchUp') throw new Error('no answer')
+            }
+            await expect(takeOver(f, next, first)).rejects.toThrow('no answer')
+            expect(
+              (await f.ledger()).map(({ kind, attempts }) => `${kind} ${attempts[0]!.state}`),
+            ).toEqual(['isolation-create recovery-required'])
+          })
+        } finally {
+          f.reset()
+        }
+      },
+      TIMEOUT,
+    )
+  })
 
   // RFC-370 (2026-10-17 hosted acceptance): a handoff — like a daemon crash —
   // can stop a merge-back after the run went `done` but before its final

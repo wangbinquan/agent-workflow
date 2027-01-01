@@ -112,8 +112,9 @@ describe('RFC-098 WP-10 — gate-2 (isClarifyRerun) × cause truth table', () =>
 describe('RFC-098 WP-10 — TaskExecution gate wiring', () => {
   test('gate-2 reads the dispatched row cause (NOT the retryIndex proxy)', () => {
     expect(NODE_MECHANICS_SRC).toContain(
-      // RFC-405: the agent body reaches the services rule through its explicit `rules` port.
-      'const isClarifyRerun = rules.isClarifyRerunCause(currentRunRow?.rerunCause)',
+      // RFC-405: the agent body reaches the services rule through its explicit `rules` port. RFC-130 D19: the first row
+      // is read before the window as well, for the folder that its session goes on in; both ask this one function.
+      'const isClarifyRerun = rules.isClarifyRerunCause(run?.rerunCause)',
     )
     // The old proxy expression must be gone from nodeMechanics.ts entirely —
     // comments included (a comment re-teaching the proxy is how it comes back).

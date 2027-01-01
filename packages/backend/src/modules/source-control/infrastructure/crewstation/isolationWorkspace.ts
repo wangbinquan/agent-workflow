@@ -1,4 +1,8 @@
-import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
+import {
+  WorkspaceCommandFailedError,
+  WorkspaceCommandStoppedError,
+  type WorkspaceHelper,
+} from '@/platform/crewstation/workspaceProtocol'
 import type {
   IsolationWorkspace,
   IsolationWorkspaceFactory,
@@ -21,6 +25,21 @@ import {
   MergeAgentWithoutVerdictError,
   WorkspaceOpeningStoppedError,
 } from '../../domain/isolationErrors'
+import {
+  HostedTaskImageUpgradeFailedError,
+  HostedTaskImageUpgradePendingError,
+  HostedTaskImageUpgradeTimeoutError,
+} from './workspaceImageUpgrade'
+
+/** The command is over, or the image of the task never knew it. After any other failure it may still be writing. */
+const isOver = (error: unknown): error is Error =>
+  [
+    WorkspaceCommandFailedError,
+    WorkspaceCommandStoppedError,
+    HostedTaskImageUpgradePendingError,
+    HostedTaskImageUpgradeFailedError,
+    HostedTaskImageUpgradeTimeoutError,
+  ].some((kind) => error instanceof kind)
 
 /** Only adapter-owned physical descriptions cross the helper boundary. */
 export function mapHostedWorkspacePaths<T>(
@@ -140,6 +159,25 @@ export function createHostedIsolationWorkspaces(
             // failure answer is published while its writer may still be alive.
             const outcome = await resolveSubConflict(step.pending.conflict)
             answers.push([step.pending.key, outcome.resolved])
+          }
+        },
+        async catchUp(workspace, _log, signal) {
+          const asItStands = (reason: string) => ({
+            workspace,
+            left: workspace.repositories.map(({ mount }) => ({ mount, reason })),
+          })
+          // The process an earlier service has started for this run goes on there: nothing changes under its hands.
+          if ((await executions.openScene(taskId, workspace.dbNodeRunId)) !== null)
+            return { workspace: { ...workspace, adoptedExecution: true }, left: [] }
+          // For any other process that still works there, nobody waits any more.
+          if (!(await executions.clear(taskId, workspace.workspaceRef, signal)))
+            return asItStands('the process of an earlier service still works there')
+          try {
+            return await call('catchUp', [workspace])
+          } catch (error) {
+            // The run goes on without what is new, under its old bases, and the merge at the end settles it.
+            if (isOver(error)) return asItStands(error.message)
+            throw error
           }
         },
         undoShard: ({ log: _log, ...request }) => call('undoShard', [request]),

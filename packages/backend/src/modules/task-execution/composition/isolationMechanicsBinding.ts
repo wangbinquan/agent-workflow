@@ -56,6 +56,8 @@ export function createIsolationMechanicsPorts(state: TaskMechanicsState): Isolat
           ...(submodules === undefined ? {} : { submodules: restoredSubmodules(submodules) }),
         }),
     },
+    runsWaitingForAnswers: () =>
+      state.opts.taskDagCollaboration.loadRunsWaitingForAnswers(state.taskId),
     conflicts: {
       resolveMergeConflicts: (input) => resolveMergeConflicts(bindMergeConflictPorts(state), input),
     },

@@ -42,6 +42,7 @@ import {
   handsOut,
   inTask,
   mergeAgent,
+  outcomes,
   outputs,
   question,
   removeWorkspace,
@@ -420,6 +421,9 @@ describeEachProvider('RFC-370 a workgroup goes on after a restart', (harness) =>
           await next.resumeByHand()
           expect(await f.settled()).toBe('awaiting_human')
           expect(await cards(f)).toEqual(['notes: awaiting_human'])
+          // Until 2026-12-31 the service took the turn for one whose merge was cut short, looked for its folder in vain and
+          // wrote down that the merge had failed.
+          expect((await outcomes(f))[MEMBER]).toEqual(['done isolating'])
           expect(f.work.count()).toBe(2)
         })
       }, 60_000)

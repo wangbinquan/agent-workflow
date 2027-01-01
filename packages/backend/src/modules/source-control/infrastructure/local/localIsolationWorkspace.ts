@@ -21,6 +21,7 @@ import {
   undoPriorShardDeltaInIso,
   type SubmoduleMergeResolutions,
 } from '@/modules/source-control/infrastructure/local/nodeIsolation'
+import { catchUpNodeIso } from './nodeIsolationCatchUp'
 import type { NativeIsoHandle, NativeMergeBackConflict } from './nativeIsolationHandle'
 import type { RepositoryRef, WorkspaceRef } from '../../domain/workspaceRef'
 import {
@@ -236,6 +237,13 @@ function bindLocalIsolationWorkspace(
       }
     },
     merge: mergeLocalIsolationWorkspace,
+    async catchUp(workspace, log) {
+      const { handle, left } = await catchUpNodeIso(nativeHandle(workspace), log)
+      return {
+        workspace: describeWorkspace(handle),
+        left: left.map(({ mountPath, reason }) => ({ mount: mountPath, reason })),
+      }
+    },
     undoShard: (input) =>
       undoPriorShardDeltaInIso(
         input.workspaceRef,

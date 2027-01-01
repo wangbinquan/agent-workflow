@@ -183,7 +183,7 @@ export interface AgentRunHistoryPort {
   countAgentTextEvents: BoundHistory<typeof agentRunHistory.countAgentTextEvents>
   priorDoneGenerationsForRun: BoundHistory<typeof agentRunHistory.priorDoneGenerationsForRun>
   lineageCausesNewestFirst: BoundHistory<typeof agentRunHistory.lineageCausesNewestFirst>
-  readPriorAgentSessionId: BoundHistory<typeof agentRunHistory.readPriorAgentSessionId>
+  readPriorAgentSession: BoundHistory<typeof agentRunHistory.readPriorAgentSession>
   freshestPriorRunWithOutput: BoundHistory<typeof agentRunHistory.freshestPriorRunWithOutput>
   composePriorOutputBlock: BoundHistory<typeof agentRunHistory.composePriorOutputBlock>
   readStderrText: BoundHistory<typeof agentRunHistory.readStderrText>
@@ -218,6 +218,11 @@ export interface AgentRuntimePort {
 /** RFC-407: the fan-out lines log through their own child logger; the other lanes use the task log. */
 export interface AgentWorkspacePort {
   createIsoUnderLock(isoKeyRunId: string, log?: Logger): Promise<IsoHandle>
+  /** RFC-130 D19: the folder of an earlier run whose session goes on; `null` when that folder is gone. */
+  takeOverNodeIso(run: {
+    readonly nodeRunId: string
+    readonly earlierRunId: string
+  }): Promise<IsoHandle | null>
   persistIsoBase(nodeRunId: string, handle: IsoHandle): Promise<void>
   mergeBackAndSettle(input: {
     handle: IsoHandle

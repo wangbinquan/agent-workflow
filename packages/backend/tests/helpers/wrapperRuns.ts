@@ -68,10 +68,11 @@ export function graph(
  * runs in a wrapper that is no loop carry the round that this one is in.
  *
  * What else there is about a run follows after blanks: the state of its merge; `goes-on` for one that goes on from the run
- * before it; `retried` for what a retry has left; `sent-back` by a review; `reads=node:run,…` for the runs that it has
- * read; and what is in its progress: `list=a,b` for the files, `handed-over=7` for the newest run at that moment, and
- * `made=…` for the structure. `stands-aside=7:a,b` and `ends=7:a,b` are what it writes right before it merges what it has,
- * to go on later or because it is done: the newest run at that moment, and the files that count once that has come out.
+ * before it; `retried` for what a retry has left; `answered` for one that is told what a person has answered; `sent-back` by
+ * a review; `reads=node:run,…` for the runs that it has read; and what is in its progress: `list=a,b` for the files,
+ * `handed-over=7` for the newest run at that moment, and `made=…` for the structure. `stands-aside=7:a,b` and `ends=7:a,b`
+ * are what it writes right before it merges what it has, to go on later or because it is done: the newest run at that moment,
+ * and the files that count once that has come out.
  */
 export function runs(...texts: readonly string[]): RunRow[] {
   const filesOf = (text: string) => text.split(',').filter((file) => file !== '')
@@ -113,6 +114,7 @@ export function runs(...texts: readonly string[]): RunRow[] {
         row.rerunCause = WRAPPER_GOES_ON
         bodies.set(id, bodies.get(newest(nodeId)!.id)!)
       } else if (name === 'retried') row.rerunCause = 'retry-node'
+      else if (name === 'answered') row.rerunCause = 'clarify-answer'
       else if (name === 'sent-back') row.supersededByReview = 'rejected'
       else if (name === 'reads')
         row.consumedUpstreamRunsJson = JSON.stringify(

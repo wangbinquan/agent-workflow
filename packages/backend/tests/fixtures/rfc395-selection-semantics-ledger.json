@@ -144,9 +144,9 @@
       "whyFrameless": "旧 done 代际未按 container 分组。"
     },
     {
-      "site": "src/modules/task-execution/application/agentRunHistory.ts#readPriorAgentSessionId:1",
+      "site": "src/modules/task-execution/application/agentRunHistory.ts#readPriorAgentSession:1",
       "path": "src/modules/task-execution/application/agentRunHistory.ts",
-      "symbol": "readPriorAgentSessionId",
+      "symbol": "readPriorAgentSession",
       "ordinal": 1,
       "source": "snapshot.selection.familyHistory( args.taskId, { nodeId: args.agentNodeId, iteration: args.iteration, shardKey: args.shardKey, runIds: rows.map((row) => row.id), }, { topLevelOnly: true, statusIn: ['done'], before: args.before, direction: 'desc' }, )",
       "reference": "G4 #29",

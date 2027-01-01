@@ -118,7 +118,8 @@ function permitViolations(units: readonly SourceUnit[]): string[] {
 test('live corpus: kernel imports stay inward, script owns its execution', () => {
   expect(UNITS.length).toBeGreaterThanOrEqual(2000)
   // RFC-413: + mergeRecovery.ts and wrapperIsolation.ts (pre-drive merge recovery, wrapper iso create / merge-back).
-  expect(UNITS.filter((unit) => unit.path.startsWith(KERNEL))).toHaveLength(9)
+  // RFC-130 D19: + isolationTakeover.ts (a run goes on in the folder of the run whose session it goes on in).
+  expect(UNITS.filter((unit) => unit.path.startsWith(KERNEL))).toHaveLength(10)
   expect(UNITS.filter((unit) => unit.path.startsWith(SCRIPT))).toHaveLength(4)
   expect(boundaryViolations(UNITS)).toEqual([])
   expect(permitViolations(UNITS)).toEqual([])

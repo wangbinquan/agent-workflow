@@ -99,7 +99,7 @@ export async function freshestPriorRunWithOutput(
       iteration: run.iteration,
     })
     // shardKey filtered in memory (drizzle IS NULL handling varies; see
-    // readPriorAgentSessionId). Walk freshest-first (largest seq) and return the
+    // readPriorAgentSession). Walk freshest-first (largest seq) and return the
     // first prior run (any parent — see doc) that captured output.
     const history = await snapshot.selection.familyHistory(
       run.taskId,
@@ -208,15 +208,16 @@ export async function priorDoneGenerationsForRun(
 }
 
 /**
- * RFC-026: look up the opencode session id captured on the agent's PRIOR
- * clarify round. RFC-074 PR-C: the retired `clarifyIteration` counter is
+ * RFC-026: look up the opencode session captured on the agent's PRIOR
+ * clarify round, and the run it belongs to: the agent goes on in the folder of
+ * that run (RFC-130 D19). RFC-074 PR-C: the retired `clarifyIteration` counter is
  * replaced by mint order — the prior generation is simply the freshest top-level
  * `done` row for this node minted BEFORE the current run (earlier mint seq),
  * scoped to the same (taskId, nodeId, iteration, shardKey). That row emitted
  * the `<workflow-clarify>` envelope the user just answered. Returns null when
  * nothing matches (will then degrade to isolated via `decideResumeSessionId`).
  */
-export async function readPriorAgentSessionId(
+export async function readPriorAgentSession(
   persistence: NodeExecutionPersistence,
   args: {
     taskId: string
@@ -225,7 +226,7 @@ export async function readPriorAgentSessionId(
     iteration: number
     before: NodeRunOrderKey
   },
-): Promise<string | null> {
+): Promise<{ readonly runId: string; readonly sessionId: string } | null> {
   return persistence.snapshotRead(async (snapshot) => {
     const rows = await snapshot.list({
       taskId: args.taskId,
@@ -247,7 +248,7 @@ export async function readPriorAgentSessionId(
     const filtered = history.map((ref) => byId.get(ref.id)!)
     for (const r of filtered) {
       if (r.opencodeSessionId !== null && r.opencodeSessionId !== '') {
-        return r.opencodeSessionId
+        return { runId: r.id, sessionId: r.opencodeSessionId }
       }
     }
     return null

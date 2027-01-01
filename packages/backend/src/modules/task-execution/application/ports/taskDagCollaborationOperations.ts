@@ -26,6 +26,8 @@ export interface TaskDagCollaborationOperations {
    */
   autoDispatchDeferredQuestions(taskId: string, atWork: ReadonlySet<string>): Promise<void>
   loadOpenClarifyEvidence(taskId: string): Promise<TaskDagOpenClarifyEvidence>
+  /** The runs that have asked and have not been told yet, whether the answer is missing or only on its way. */
+  loadRunsWaitingForAnswers(taskId: string): Promise<ReadonlySet<string>>
   loadUndispatchedParkTargets(taskId: string): Promise<ReadonlySet<string>>
   loadUnsentQuestions(taskId: string): Promise<readonly TaskDagUnsentQuestion[]>
   /** The nodes that were sent a question or an answer and have not come to the end of a run with it yet. */

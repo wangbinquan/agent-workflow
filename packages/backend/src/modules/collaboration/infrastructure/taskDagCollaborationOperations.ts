@@ -15,7 +15,11 @@ import type {
   TaskDagUnsentQuestion,
 } from '@/modules/task-execution/public/types'
 import { effectiveTarget, entryShard } from '../domain/questionDispatchPlan'
-import { loadOpenClarifyEvidence, loadParkEntries } from './holdingQuestions'
+import {
+  loadOpenClarifyEvidence,
+  loadParkEntries,
+  loadRunsWaitingForAnswers,
+} from './holdingQuestions'
 import { partitionTaskDagParkTargets } from './taskDagCollaborationReads'
 
 /**
@@ -112,6 +116,7 @@ export function createTaskDagCollaborationOperations(
       await dispatchDeferredQuestions({ db, taskExecutionParticipants }, taskId, atWork)
     },
     loadOpenClarifyEvidence: (taskId: string) => loadOpenClarifyEvidence(db, taskId),
+    loadRunsWaitingForAnswers: (taskId: string) => loadRunsWaitingForAnswers(db, taskId),
     loadUndispatchedParkTargets: (taskId: string) =>
       loadUndispatchedParkTargets(db, taskExecutionParticipants, taskId),
     loadUnsentQuestions: (taskId: string) => loadUnsentQuestions(db, taskId),

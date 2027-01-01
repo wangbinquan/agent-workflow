@@ -355,6 +355,8 @@ export async function executeTaskImageWorkspaceOperation(
             input.args[2] as [string, boolean][],
             root,
           )
+        case 'catchUp':
+          return scope.catchUp(...(input.args as Parameters<typeof scope.catchUp>))
         case 'undoShard':
           return scope.undoShard(...(input.args as Parameters<typeof scope.undoShard>))
         case 'discard':

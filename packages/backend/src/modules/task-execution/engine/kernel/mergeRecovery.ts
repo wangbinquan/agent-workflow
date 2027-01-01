@@ -376,6 +376,25 @@ async function completeResolvedConflict(
 }
 
 /**
+ * The runs of a frame whose merge-back stopped before their node tree was pinned. A run that has asked looks the same, but
+ * its merge has never begun: its agent goes on once it is told the answer, and until then its half-finished work stays in
+ * its folder (RFC-130 D19).
+ */
+async function interruptedRuns(
+  ports: IsolationMechanicsPorts,
+  frame: Parameters<IsolationMechanicsPorts['persistence']['nodeExecution']['list']>[0],
+): Promise<readonly NodeExecutionSnapshot[]> {
+  const ended = await ports.persistence.nodeExecution.list({
+    ...frame,
+    mergeState: 'isolating',
+    status: 'done',
+  })
+  if (ended.length === 0) return ended
+  const waiting = await ports.runsWaitingForAnswers()
+  return ended.filter((run) => !waiting.has(run.id))
+}
+
+/**
  * RFC-370 — complete the merge-backs a crash or a lost execution lease
  * interrupted in ONE frame, and those whose conflict a person has resolved,
  * before that frame's frontier is derived, so the frontier only ever sees
@@ -406,11 +425,7 @@ export async function completeFrameMerges(
     ...inFrame,
     mergeState: 'pending-merge',
   })
-  const interrupted = await ports.persistence.nodeExecution.list({
-    ...inFrame,
-    mergeState: 'isolating',
-    status: 'done',
-  })
+  const interrupted = await interruptedRuns(ports, inFrame)
   const parked = await ports.persistence.nodeExecution.list({
     ...inFrame,
     mergeState: 'conflict-human',

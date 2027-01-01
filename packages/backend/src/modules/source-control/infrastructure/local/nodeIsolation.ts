@@ -424,7 +424,7 @@ export async function createNodeIso(opts: {
  * degraded (private module dir, objects fetched into the target worktree at
  * merge-back instead) rather than failing the node.
  */
-async function captureSubmoduleTopology(
+export async function captureSubmoduleTopology(
   isoWorktreePath: string,
   canonWorktreePath: string,
   log?: Logger,
@@ -1205,6 +1205,32 @@ export async function mergeBackNodeIso(
 }
 
 /**
+ * A private folder as it is, and as it would be with the change from one commit to another in it. Nothing is written to it:
+ * undoing the change of a shard and bringing in what others have done both have their own reasons not to go on.
+ */
+export async function changeInFolder(
+  folder: string,
+  change: { readonly from: string; readonly to: string },
+  forcedRepoRelPaths?: string[],
+  log?: Logger,
+): Promise<{
+  readonly folderTree: string
+  readonly mergedTree: string
+  readonly conflicts: readonly string[]
+}> {
+  const now = await snapshotFullState(folder, {
+    log,
+    ...(forcedRepoRelPaths !== undefined ? { forceIncludePaths: forcedRepoRelPaths } : {}),
+  })
+  const { mergedTree, conflicts } = await mergeTreeInMemory(folder, {
+    base: change.from,
+    ours: now,
+    theirs: change.to,
+  })
+  return { folderTree: await treeOf(folder, now), mergedTree, conflicts }
+}
+
+/**
  * RFC-130 §8.3 D9 (T14): before a fan-out shard is RE-RUN to REPLACE a prior merged
  * attempt, undo that prior delta INSIDE THE ISO WORKTREE — so the agent starts from
  * the pre-shard state and its output cleanly REPLACES (not superimposes on) the prior
@@ -1254,15 +1280,12 @@ export async function undoPriorShardDeltaInIso(
     })
     return false
   }
-  const isoCurrent = await snapshotFullState(isoWorktreePath, {
+  const rev = await changeInFolder(
+    isoWorktreePath,
+    { from: priorNodeCommit, to: priorBaseCommit },
+    forcedRepoRelPaths,
     log,
-    ...(forcedRepoRelPaths !== undefined ? { forceIncludePaths: forcedRepoRelPaths } : {}),
-  })
-  const rev = await mergeTreeInMemory(isoWorktreePath, {
-    base: priorNodeCommit,
-    ours: isoCurrent,
-    theirs: priorBaseCommit,
-  })
+  )
   if (rev.conflicts.length > 0) {
     log?.warn('T14 iso-undo: reverse-merge conflicted — superimposition fallback', {
       conflicts: rev.conflicts,
@@ -1284,11 +1307,10 @@ export async function undoPriorShardDeltaInIso(
     })
     return false
   }
-  const canonCurrentTree = await treeOf(isoWorktreePath, isoCurrent)
   await materializeTree(isoWorktreePath, {
     resolveSubmoduleParams,
     mergedTree: rev.mergedTree,
-    canonCurrentTree,
+    canonCurrentTree: rev.folderTree,
     ...(log !== undefined ? { log } : {}),
   })
   return true

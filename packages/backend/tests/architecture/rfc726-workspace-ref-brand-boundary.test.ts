@@ -387,6 +387,7 @@ export const LISTED_LOCATIONS: Readonly<Record<string, readonly string[]>> = {
     'IsolationCanonicalRepository.mount',
     'IsolationConflict.mount',
     'IsolationRepository.mount',
+    'IsolationWorkspaceScope.catchUp=>.left.mount',
     'MaterializedRepo.mountPath',
     'MaterializedSpace.nodePaths',
     'MergeConflictEntry.mountPath',
@@ -444,7 +445,7 @@ found kind lastError lineStats localConfig localRef materializationCommitSha mcp
 mergeResolveNodeId=> mergedTree message missionId modified msg name newSha nodeRunId oldSha open operation operationId
 outputKinds outputWrapperPortNames outputs owner ownerUserId patterns pendingSubResolutions planDigest planJson
 plugins policyDigest poolRefs preferredBranch preparedTree priorBaseCommit priorNodeCommit prompt pushError
-pushStderr pushTarget rawConflictOutput readRevision=> receiptJson recoverKey=> ref refs remote remoteHeadSha
+pushStderr pushTarget rawConflictOutput readRevision=> reason receiptJson recoverKey=> ref refs remote remoteHeadSha
 remoteRef remoteUrl repoBranch repoLabels repoName repoUrl repoUrlRedacted requestedRef resolvedCommit rev revision
 rowId runtime sha sha256 skillId snapshot sourceBranch sourceSha spaceKind stat stderr stdin stdout submoduleBases
 submoduleInitError subtaskId summarySource symbolicHead targetBranch targetSha taskBaseHead taskBaseHeads taskId

@@ -290,7 +290,7 @@ merge-tree 出冲突 conflicts[]：
 - **fresh-session 重试**（`!followup`）：**弃失败隔离树**（`removeWorktree` + 删 pin ref）→ 段①从**当前主树**重新快照分叉新隔离树。**无需回滚主树**（主树没被污染）。RFC-092/098 的「rollback 主树到 pre_snapshot」在新模型下对**已隔离节点**退化为 no-op（主树本就干净）。
 - **隔离树生命周期 = 逻辑节点首次派发 → 最终产出（done→merge-back）/ 放弃**（D17/D19，Codex 设计 gate P2-1 + 第二轮 P1）：一个逻辑节点在其生命周期内的**所有同会话续跑都复用同一隔离树、绝不中途弃/合/重建**：
   - **RFC-042 envelope / RFC-049 port-validation 同会话 follow-up 重试**（`followupDecision.followup`）：续跑同 opencode session，记得刚写文件。
-  - **clarify 内联续跑**（D19，第二轮 P1）：节点写文件后发 `<workflow-clarify>` → 停 `awaiting_human`；答完**内联续跑同 session**（`scheduler.ts:2687-2727` `resumeDecision.inlineMode` / `effectiveResumeSessionId`）。**此时节点尚无最终输出 → 不 merge-back**（merge-back 只在最终产出时，§5.1）；隔离树必须从首次派发一路保留到答完续跑最终产出，中途弃/合会让续跑 session 文件系统与记忆不符。
+  - **clarify 内联续跑**（D19，第二轮 P1）：节点写文件后发 `<workflow-clarify>` → 停 `awaiting_human`；答完**内联续跑同 session**（`scheduler.ts:2687-2727` `resumeDecision.inlineMode` / `effectiveResumeSessionId`）。**此时节点尚无最终输出 → 不 merge-back**（merge-back 只在最终产出时，§5.1）；隔离树必须从首次派发一路保留到答完续跑最终产出，中途弃/合会让续跑 session 文件系统与记忆不符。（v1 没有做到，2026-12-31 补上，见 §16 D19 的补记。）
   - **仅 fresh-session 重试**（`!followup`、非内联）才弃隔离树 + 从当前主树重快照。既有 `if (!followupDecision.followup) { rollback }`（scheduler.ts:2040）语义平移为「仅 fresh-session 弃隔离树」，且**扩展**到 clarify inline 分支同样保留。
   - **merge-back 时机随之明确**：一个逻辑节点**只在它真正产出最终输出那一次**做 merge-back（clarify 中途的 awaiting_human 不 merge）。`iso_worktree_path` 生命周期跨越 clarify 轮，直到 done 才弃。
 - `pre_snapshot` 回滚路径（nodeRollback.ts、task.ts resume）**保留但基本空转**（防御：万一有非隔离写入路径）；`rollbackNodeRunWorktrees`（nodeRollback.ts:76）签名不改。决策 D10：保留回滚代码作纵深防御，不删。
@@ -391,6 +391,12 @@ merge-tree 出冲突 conflicts[]：
 - **D17**（Codex 设计 gate P2-1）**同会话 follow-up 重试保留隔离树**（RFC-042/049 续跑同 opencode session 记得已写文件）；仅 fresh-session 重试弃隔离树重快照。平移既有 `!followup` 分叉。
 - **D18**（Codex 设计 gate 二轮 P1）auto commit&push 把「暂存→本地 commit」收进**单个 writeSem 临界**（不再 add 后释放）、message 生成前置，防兄弟 merge-back 插进「暂存↔提交」缝。
 - **D19**（Codex 设计 gate 二轮 P1）隔离树保留**扩展到 clarify 内联续跑**（`inlineMode`/`effectiveResumeSessionId`）：逻辑节点跨 clarify 轮复用同一隔离树，**只在最终产出那次 merge-back**、done 才弃；awaiting_human 中途不 merge。
+  - **补记（2026-12-31）：v1 没有做到这一条，现已补上**。
+    - **从前**：答完之后由另一条运行接着做，隔离树却按每条运行新建，续接的会话回到一份新目录，提问之前写下的文件不在里面，也进不了主树。反过来，等回答期间只要别的节点执行过，RFC-370 加的恢复就把提问的那条运行当成“合并到一半被打断”，把它的半成品合并进主树。
+    - **现在**：续接原会话的运行（`clarify-answer` 与 `cross-clarify-questioner-rerun`）接着用提问那条运行的隔离树，路径不变，做完才 merge-back（`packages/backend/src/modules/task-execution/engine/kernel/isolationTakeover.ts`）。隔离树不在了、或者里面的改动已经合并过，照旧新建一份；开新会话的重试照 D17 弃树重建。
+    - **恢复不碰还在等回答的运行**：一轮还开着的；回答写好、还没有下发的；下发了、但要等前面的节点先执行的（`loadRunsWaitingForAnswers`）。最后这一类后来怎样：前面的节点执行过之后，它照新的输入重做，新会话、新隔离树，提问之前写下的丢掉；前面那个节点被同步拿走、换掉或者剪断了线的，它凭自己的回答接着做，会话和隔离树都是原来的（RFC-120 §18.4）。
+    - **原文没有说、这次定下的**：等回答期间别的节点合并进主树的改动，接手时带进这份隔离树，base 一起前移（`IsolationWorkspaceScope.catchUp`）。提问的一方往往正是等别人改了东西才接着做，不带进来它就看不到；base 跟着走，最后 merge-back 时算作 agent 改动的才只有它自己写的。逐仓要么全带、要么不动。这几种情形不动，base 也不动，记日志，留给最后的 merge-back（§6）：与 agent 写过的冲突；agent 有一次 git 操作没有做完；同一个 submodule 两边都动过，或者新来的 submodule 提交取不到；新来的文件会盖掉 agent 目录里 git 没有跟踪的东西；带进来之后读回去对不上的（例如别人改了 `.gitignore`）；托管部署上，前一个服务起的进程还在这份目录里、任务镜像升不了级、命令中途断掉的。agent 已经 `git add` 的，带进改动之后变回未暂存。
+    - 隔离模式（`isolated`）不变：新会话、新隔离树，提问之前写下的丢掉。
 - **D20**（Codex 设计 gate 二轮 P2）`createIsolatedWorktree` add 后跑 `syncSubmodules`（git.ts:396-404），隔离树 submodule 与主树一致；否则 agent 读/改 submodule 见空 checkout。
 - **D22**（Codex 设计 gate 三轮 P2）submodule **工作区脏编辑（未在 submodule 内提交）= v1 已知限制**：超级项目 `git add -A` 只记 gitlink、丢脏文件；v1 **检测到即 fail-loud（`submodule-dirty-unsupported`）不静默丢**；递归 submodule 隔离/合并列后续 RFC。
 - **D23**（Codex 设计 gate 三轮 P2）隔离树 **HEAD = 任务原始 base HEAD、累积改动作未提交工作区状态铺上**（而非把快照当已提交 HEAD）→ 保住下游 agent `git diff HEAD` 能看到上游未提交产物（对齐现状共享树语义）。

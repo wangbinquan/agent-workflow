@@ -216,6 +216,90 @@ export async function runAgentSingleNode(
   const isoKeyRunId = nodeRunId
   let isoHandle: IsoHandle
 
+  // RFC-026: resolve sessionMode from the clarify node attached to this
+  // agent (if any).
+  const clarifyNodeForGate = hasClarifyChannel
+    ? findClarifyNodeForAgent(definition, node.id)
+    : undefined
+  const clarifyNodeObjForGate = clarifyNodeForGate
+    ? (rules.findClarifyNode(definition, clarifyNodeForGate) as ClarifyNode | undefined)
+    : undefined
+  // RFC-056 A16: a cross-clarify questioner rerun honors the cross-clarify
+  // node's `sessionModeForQuestioner`. The self-clarify findClarifyNode
+  // lookup above returns undefined for the cross node (it is not a
+  // `clarify` kind), so without this the questioner would silently stay
+  // isolated even when the user picked inline in the editor. Resolve the
+  // cross node via the SAME helper `channelKind` itself uses
+  // (findCrossClarifyNodeForQuestioner) rather than reusing
+  // clarifyNodeForGate: a questioner can wire BOTH a self-clarify and a
+  // cross-clarify `__clarify__` edge, and findClarifyNodeForAgent returns
+  // whichever edge is first — if the self edge wins, clarifyNodeForGate
+  // points at the self clarify node and the cross node's
+  // sessionModeForQuestioner would be silently ignored. (Codex review #3.)
+  const crossQuestionerNodeId =
+    channelKind === 'cross' ? findCrossClarifyNodeForQuestioner(definition, node.id) : undefined
+  const crossQuestionerNode = crossQuestionerNodeId
+    ? (definition.nodes.find(
+        (n) => n.id === crossQuestionerNodeId && n.kind === 'clarify-cross-agent',
+      ) as ClarifyCrossAgentNode | undefined)
+    : undefined
+  const mindmapGate = crossQuestionerNode ?? clarifyNodeObjForGate
+  const sessionMode = crossQuestionerNode
+    ? resolveCrossClarifySessionMode(crossQuestionerNode)
+    : clarifyNodeObjForGate
+      ? resolveClarifySessionMode(clarifyNodeObjForGate)
+      : 'isolated'
+
+  /**
+   * The session a run goes on in, and the run that session belongs to. `inline` only takes effect when the run IS a
+   * clarify-driven rerun.
+   *
+   * RFC-098 WP-10 (audit S-25): "is a clarify-driven rerun" is read off the row itself now — the mint factory records WHY
+   * every row exists (node_runs.rerun_cause, migration 0044) and gate-2 switches on it instead of the old
+   * `clarifyGeneration > 0 && retryIndex === 0` proxy:
+   *   - 'clarify-answer' / 'cross-clarify-questioner-rerun' → TRUE (the same logical round continues after a human
+   *     answered);
+   *   - 'process-retry' → FALSE (design.md §7 forbids inline resume on technical retries — deterministic retry behavior);
+   *   - fresh scheduler mints ('initial' / 'stale-redispatch' / 'revival') → FALSE (no prior session of the same round);
+   *   - NULL (pre-0044 row dispatched across a daemon upgrade) → FALSE (documented boundary degradation — see
+   *     isClarifyRerunCause).
+   * The (consumerKind × cause) truth table is pinned by rfc098-rerun-cause-gates.test.ts.
+   *
+   * RFC-026 fallback reasons recorded via `recordClarifyInlineEvent`:
+   *   - 'missing-session-id'           — decideResumeSessionId, pre-spawn
+   *   - 'session-not-found'            — stderr inspection, post-spawn
+   *   - 'session-resume-unsupported'   — reserved for an explicit behavior/capability probe (not inferred from a version
+   *                                      string)
+   */
+  const resumptionOf = async (run: Awaited<ReturnType<typeof ledger.read>>) => {
+    const isClarifyRerun = rules.isClarifyRerunCause(run?.rerunCause)
+    const earlier =
+      isClarifyRerun && run !== null
+        ? await history.readPriorAgentSession({
+            taskId,
+            agentNodeId: node.id,
+            shardKey: run.shardKey ?? null,
+            iteration: run.iteration,
+            before: run,
+          })
+        : null
+    const decision = rules.decideResumeSessionId({
+      sessionMode: isClarifyRerun ? sessionMode : 'isolated',
+      sourceSessionId: earlier?.sessionId ?? null,
+    })
+    return { ...decision, earlierRunId: decision.inlineMode ? (earlier?.runId ?? null) : null }
+  }
+  const resumption = await resumptionOf(await ledger.read(nodeRunId))
+  // RFC-130 D19: the session remembers what its agent has written, so the first attempt goes on in the folder of that run.
+  // A later attempt that needs another folder has given the session up with it (D17).
+  let earlierRunId = resumption.earlierRunId
+  const folderOfTheSession = async (): Promise<IsoHandle | null> => {
+    if (earlierRunId === null) return null
+    const run = { nodeRunId: isoKeyRunId, earlierRunId }
+    earlierRunId = null
+    return await workspace.takeOverNodeIso(run)
+  }
+
   let lastResult: RunResult | null = null
   let lastError: string | null = null
   // RFC-122 (same-session follow-up fix): the PRIOR attempt's
@@ -486,77 +570,8 @@ export async function runAgentSingleNode(
         : []
       const clarifyGeneration = priorDoneGenerations.length
 
-      // RFC-026: resolve sessionMode from the clarify node attached to this
-      // agent (if any). `inline` only takes effect when the current run IS
-      // a clarify-driven rerun.
-      // RFC-098 WP-10 (audit S-25): "is a clarify-driven rerun" is read off
-      // the row itself now — the mint factory records WHY every row exists
-      // (node_runs.rerun_cause, migration 0044) and gate-2 switches on it
-      // instead of the old `clarifyGeneration > 0 && retryIndex === 0`
-      // proxy:
-      //   - 'clarify-answer' / 'cross-clarify-questioner-rerun' → TRUE
-      //     (the same logical round continues after a human answered);
-      //   - 'process-retry' → FALSE (design.md §7 forbids inline resume on
-      //     technical retries — deterministic retry behavior);
-      //   - fresh scheduler mints ('initial' / 'stale-redispatch' /
-      //     'revival') → FALSE (no prior session of the same round);
-      //   - NULL (pre-0044 row dispatched across a daemon upgrade) → FALSE
-      //     (documented boundary degradation — see isClarifyRerunCause).
-      // The (consumerKind × cause) truth table is pinned by
-      // rfc098-rerun-cause-gates.test.ts.
-      const clarifyNodeForGate = hasClarifyChannel
-        ? findClarifyNodeForAgent(definition, node.id)
-        : undefined
-      const clarifyNodeObjForGate = clarifyNodeForGate
-        ? (rules.findClarifyNode(definition, clarifyNodeForGate) as ClarifyNode | undefined)
-        : undefined
-      // RFC-056 A16: a cross-clarify questioner rerun honors the cross-clarify
-      // node's `sessionModeForQuestioner`. The self-clarify findClarifyNode
-      // lookup above returns undefined for the cross node (it is not a
-      // `clarify` kind), so without this the questioner would silently stay
-      // isolated even when the user picked inline in the editor. Resolve the
-      // cross node via the SAME helper `channelKind` itself uses
-      // (findCrossClarifyNodeForQuestioner) rather than reusing
-      // clarifyNodeForGate: a questioner can wire BOTH a self-clarify and a
-      // cross-clarify `__clarify__` edge, and findClarifyNodeForAgent returns
-      // whichever edge is first — if the self edge wins, clarifyNodeForGate
-      // points at the self clarify node and the cross node's
-      // sessionModeForQuestioner would be silently ignored. (Codex review #3.)
-      const crossQuestionerNodeId =
-        channelKind === 'cross' ? findCrossClarifyNodeForQuestioner(definition, node.id) : undefined
-      const crossQuestionerNode = crossQuestionerNodeId
-        ? (definition.nodes.find(
-            (n) => n.id === crossQuestionerNodeId && n.kind === 'clarify-cross-agent',
-          ) as ClarifyCrossAgentNode | undefined)
-        : undefined
-      const mindmapGate = crossQuestionerNode ?? clarifyNodeObjForGate
-      const sessionMode = crossQuestionerNode
-        ? resolveCrossClarifySessionMode(crossQuestionerNode)
-        : clarifyNodeObjForGate
-          ? resolveClarifySessionMode(clarifyNodeObjForGate)
-          : 'isolated'
-      const isClarifyRerun = rules.isClarifyRerunCause(currentRunRow?.rerunCause)
-      const priorSessionId =
-        isClarifyRerun && currentRunRow
-          ? await history.readPriorAgentSessionId({
-              taskId,
-              agentNodeId: node.id,
-              shardKey: currentShardKey,
-              iteration: currentRunRow.iteration,
-              before: currentRunRow,
-            })
-          : null
-      // RFC-026 fallback reasons recorded via `recordClarifyInlineEvent`
-      // below:
-      //   - 'missing-session-id'           — decideResumeSessionId, pre-spawn
-      //   - 'session-not-found'            — stderr inspection, post-spawn
-      //   - 'session-resume-unsupported'   — reserved for an explicit
-      //                                      behavior/capability probe (not
-      //                                      inferred from a version string)
-      const resumeDecision = rules.decideResumeSessionId({
-        sessionMode: isClarifyRerun ? sessionMode : 'isolated',
-        sourceSessionId: priorSessionId,
-      })
+      const resumeDecision =
+        nodeRunId === isoKeyRunId ? resumption : await resumptionOf(currentRunRow)
       if (resumeDecision.fallbackReason !== undefined) {
         await history.recordClarifyInlineEvent(nodeRunId, {
           level: 'warning',
@@ -1080,7 +1095,8 @@ export async function runAgentSingleNode(
       pools: [ports.agentSem],
       iso: {
         create: async () => {
-          isoHandle = await workspace.createIsoUnderLock(isoKeyRunId)
+          isoHandle =
+            (await folderOfTheSession()) ?? (await workspace.createIsoUnderLock(isoKeyRunId))
           return isoHandle
         },
         // RFC-208: persisting the iso base must happen INSIDE the region whose

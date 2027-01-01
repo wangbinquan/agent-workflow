@@ -1,6 +1,6 @@
 // What holds a node back until a person has acted: it does not count as done, and nothing behind it goes on. The scheduler
 // asks at every step (`taskDagCollaborationOperations.ts`); the board says beforehand what comes of sending a question.
-import { and, eq, inArray, isNotNull, ne, or } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm'
 import type { TaskDagOpenClarifyEvidence } from '@/modules/task-execution/public/types'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -33,6 +33,44 @@ export async function loadOpenClarifyEvidence(
       ),
     ),
   })
+}
+
+/**
+ * The runs that have asked and have not been told yet. The answer may still be missing; it may be written and not sent; or it
+ * is sent and has to wait until another node has run. A run whose questions have all gone to other nodes, and one whose round
+ * was called off, wait for nothing.
+ */
+export async function loadRunsWaitingForAnswers(
+  db: PersistenceDb,
+  taskId: string,
+): Promise<ReadonlySet<string>> {
+  const { taskQuestions, clarifyRounds } = tablesOf(db)
+  const { askingRunIds } = await loadOpenClarifyEvidence(db, taskId)
+  const untold = await db
+    .select({ askingRunId: clarifyRounds.askingNodeRunId })
+    .from(taskQuestions)
+    .innerJoin(
+      clarifyRounds,
+      eq(taskQuestions.originNodeRunId, clarifyRounds.intermediaryNodeRunId),
+    )
+    .where(
+      and(
+        eq(taskQuestions.taskId, taskId),
+        eq(clarifyRounds.status, 'answered'),
+        inArray(taskQuestions.roleKind, ['self', 'questioner']),
+        isNotNull(taskQuestions.sealedAt),
+        isNull(taskQuestions.triggerRunId),
+        ne(taskQuestions.confirmation, 'confirmed'),
+        or(
+          isNull(taskQuestions.overrideTargetNodeId),
+          eq(taskQuestions.overrideTargetNodeId, taskQuestions.defaultTargetNodeId),
+        ),
+      ),
+    )
+  return new Set([
+    ...askingRunIds,
+    ...untold.flatMap(({ askingRunId }) => (askingRunId === null ? [] : [askingRunId])),
+  ])
 }
 
 const parkEntryOf = (taskQuestions: ReturnType<typeof tablesOf>['taskQuestions']) => ({

@@ -317,6 +317,8 @@ export interface TurnsTask {
   readonly repository?: (directory: string) => Promise<void>
   /** The case makes the first drive as well, to act while it is under way. */
   readonly unstarted?: boolean
+  /** How often the service itself repeats a turn that has failed. Unless it is said, not once. */
+  readonly retries?: number
 }
 
 export const say = (out: string): Step => ({ output: { out } })
@@ -401,7 +403,8 @@ export function taskTurns(provider: ProviderHarness) {
     for (const name of Object.keys(script))
       if (name !== MERGE_AGENT_NAME && name !== COMMIT_AGENT_NAME)
         agents[name] = await seedAgent(db, name, ports, more[name])
-    const { columns, generated, mounts, repository, unstarted, ...given } = await task(agents)
+    const { columns, generated, mounts, repository, unstarted, retries, ...given } =
+      await task(agents)
     const repositories = (mounts ?? ['']).map((mountPath) => ({
       mountPath,
       repoPath: join(paths.repo, mountPath),
@@ -456,7 +459,7 @@ export function taskTurns(provider: ProviderHarness) {
       db,
       appHome: root,
       binaryOverride: agentCommand,
-      defaultNodeRetries: 0,
+      defaultNodeRetries: retries ?? 0,
       sessionRestartBudget: 0,
     }
     const drive = async () => {
@@ -490,16 +493,17 @@ export function taskTurns(provider: ProviderHarness) {
         })
       await drive()
     }
-    /** The agents in the order they ran. */
-    const turns = () => {
-      const trace = join(paths.state, 'trace.jsonl')
-      return !existsSync(trace)
+    const trace = () => {
+      const file = join(paths.state, 'trace.jsonl')
+      return !existsSync(file)
         ? []
-        : readFileSync(trace, 'utf8')
+        : readFileSync(file, 'utf8')
             .trim()
             .split('\n')
-            .map((line) => (JSON.parse(line) as { agent: string }).agent)
+            .map((line) => JSON.parse(line) as { agent: string; session: string | null })
     }
+    /** The agents in the order they ran. */
+    const turns = () => trace().map(({ agent }) => agent)
     if (unstarted !== true) await drive()
     return {
       ...personOf(db, taskId),
@@ -556,6 +560,9 @@ export function taskTurns(provider: ProviderHarness) {
             (run) => run.promptText ?? readFileSync(join(root, 'runs', run.promptPath!), 'utf8'),
           ),
       turns,
+      /** Turn by turn, the session that an agent was to go on in; `null` where it began a new one. */
+      sessions: (name: string) =>
+        trace().flatMap(({ agent, session }) => (agent === name ? [session] : [])),
     }
   }
 }
