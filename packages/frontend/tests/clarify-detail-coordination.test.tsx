@@ -172,6 +172,16 @@ const wire = (over: Partial<WireEntry>): WireEntry => ({
   ...over,
 })
 
+/** RFC-750: nothing can be submitted before the page has read what this browser holds. */
+async function clickSubmit(): Promise<void> {
+  const submit = await waitFor(() => {
+    const button = screen.getByTestId<HTMLButtonElement>('clarify-submit-continue')
+    expect(button.disabled).toBe(false)
+    return button
+  })
+  fireEvent.click(submit)
+}
+
 describe('/clarify coordination grey-out (RFC-128 T10)', () => {
   test('a sealed question is read-only + carries a note; an unsealed sibling stays editable', async () => {
     mockApi(twoQuestionSelfRound(), [
@@ -202,7 +212,7 @@ describe('/clarify coordination grey-out (RFC-128 T10)', () => {
     )
     renderRoute()
     await waitFor(() => screen.getByTestId('clarify-locked-note-q1'))
-    fireEvent.click(screen.getByTestId('clarify-submit-continue'))
+    await clickSubmit()
     await waitFor(() => expect(capture.body).toBeDefined())
     // P1-1: the quick channel (defer unset) must NOT send questionIds — the backend gates that
     // combo ('clarify-question-ids-requires-defer'). The locked q1 is just excluded from
@@ -234,12 +244,10 @@ describe('/clarify coordination grey-out (RFC-128 T10)', () => {
       wire({ id: 'e2', questionId: 'q2', sealed: false, phase: 'done' }),
     ])
     renderRoute()
-    await waitFor(() => screen.getByTestId('clarify-submit-continue'))
-    await waitFor(() =>
-      expect((screen.getByTestId('clarify-submit-continue') as HTMLButtonElement).disabled).toBe(
-        true,
-      ),
-    )
+    // Both buttons are disabled at first anyway, so the locks have to be there before they count.
+    await waitFor(() => screen.getByTestId('clarify-locked-note-q1'))
+    await waitFor(() => screen.getByTestId('clarify-locked-note-q2'))
+    expect((screen.getByTestId('clarify-submit-continue') as HTMLButtonElement).disabled).toBe(true)
     expect((screen.getByTestId('clarify-submit-stop') as HTMLButtonElement).disabled).toBe(true)
   })
 
@@ -272,7 +280,7 @@ describe('/clarify coordination grey-out (RFC-128 T10)', () => {
     renderRoute()
     await waitFor(() => screen.getByTestId('clarify-question-q1'))
     expect(screen.queryByTestId('clarify-locked-note-q1')).toBeNull()
-    fireEvent.click(screen.getByTestId('clarify-submit-continue'))
+    await clickSubmit()
     await waitFor(() => expect(capture.body).toBeDefined())
     // No locked questions ⇒ no questionIds cap (byte-for-byte pre-RFC-128) + all answers.
     expect(capture.body!.questionIds).toBeUndefined()

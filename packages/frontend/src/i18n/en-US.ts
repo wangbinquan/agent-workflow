@@ -8874,6 +8874,65 @@ export const enUS: Resources = {
       lockedNote:
         'Already handled in the centralized answer pane — read-only here and excluded from submit.',
     },
+    kept: {
+      serverDiffers:
+        'Q{{n}} "{{title}}": the server now holds a different answer (now shown in the form). This browser still keeps yours:',
+      serverNone:
+        'Q{{n}} "{{title}}": the server holds no answer now (the form is empty). This browser still keeps yours:',
+      earlier:
+        'Q{{n}} "{{title}}": you wrote another answer in this browser earlier; it did not reach the server:',
+      readOnly:
+        'Q{{n}} "{{title}}" has been submitted or closed. This browser still keeps an answer of yours that was not used:',
+      use: 'Use this answer',
+      discard: 'Discard this answer',
+      gotIt: 'Got it',
+      failed: 'That did not go through. Try again.',
+      empty: '(empty)',
+      summary: 'This browser still keeps another answer for {{count}} question(s).',
+      show: 'Show',
+      unusedInRound: 'This round has answers of yours that were not used.',
+      viewOnPage: 'View on the clarify page',
+      readFailed: 'Could not check whether this browser still holds unsynced answers. Try again.',
+      damaged: 'An answer this browser kept for this round is damaged and cannot be sent.',
+    },
+    unsynced: {
+      submitStopped_one:
+        "{{questions}} now has a different answer on the server; this round was not submitted. The form shows the server's answer and yours is next to the question. Choose one, then submit again.",
+      submitStopped_other:
+        "{{questions}} now have different answers on the server; this round was not submitted. The forms show the server's answers and yours are next to the questions. Choose for each, then submit again.",
+      submitChanged_one:
+        '{{questions}} has changed on the server; this round was not submitted. Look at it, then submit again.',
+      submitChanged_other:
+        '{{questions}} have changed on the server; this round was not submitted. Look at them, then submit again.',
+      submitTaken_one:
+        '{{titles}} has already been submitted elsewhere; this round was not submitted. To submit the rest, submit again.',
+      submitTaken_other:
+        '{{titles}} have already been submitted elsewhere; this round was not submitted. To submit the rest, submit again.',
+      submitUnsaved:
+        '{{questions}} could not be saved to the server first; this round was not submitted. Submit again.',
+      followupStopped_one:
+        '{{questions}} now has a different answer on the server; no follow-up was generated. Choose which answer to use, then try again.',
+      followupStopped_other:
+        '{{questions}} now have different answers on the server; no follow-up was generated. Choose which answers to use, then try again.',
+      followupChanged_one:
+        '{{questions}} has changed on the server; no follow-up was generated. Look at it, then try again.',
+      followupChanged_other:
+        '{{questions}} have changed on the server; no follow-up was generated. Look at them, then try again.',
+      followupTaken_one:
+        '{{titles}} has already been submitted elsewhere; no follow-up was generated.',
+      followupTaken_other:
+        '{{titles}} have already been submitted elsewhere; no follow-up was generated.',
+      followupClosed: 'This clarify round is sealed; no follow-up was generated.',
+      title: 'Some answers are not synced to the server yet',
+      body: '{{questions}} could not be saved to the server first. If you submit anyway, the answers in the form are used; if someone else has changed these questions, their answers are replaced.',
+      goBack: 'Go back',
+      submitAnyway: 'Submit anyway',
+      question: 'Q{{n}} "{{title}}"',
+      titleOnly: '"{{title}}"',
+      questionSeparator: ', ',
+      round: '{{round}}: {{questions}}',
+      roundSeparator: '; ',
+    },
     question: {
       single: { customLabel: 'Other (custom)' },
       multi: {
@@ -9584,8 +9643,7 @@ export const enUS: Resources = {
     answerPaneEmpty: 'No pending questions to answer.',
     answerPaneHint:
       'Answer all pending questions here; on submit they enter "To assign", then pick a handler agent on the board and dispatch.',
-    answerPaneResubmitHint:
-      'Already answered — prefilled with the committed answer; resubmitting overwrites it.',
+    answerPaneResubmitHint: 'Already answered — submitting again overwrites that answer.',
     answerPanePartialFailed:
       '{{count}} round failed to submit. Successful rounds have already been saved.',
     answerPaneSubmit: 'Submit answers',

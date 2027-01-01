@@ -156,6 +156,17 @@ function renderDialog(
   for (const r of rounds) {
     qc.setQueryData(['clarify', 'detail', r.intermediaryNodeRunId], r)
   }
+  // RFC-750 §5.2: the round in the cache may be from before the last submission, so the dialog asks for it again before
+  // it lets a question be answered again.
+  vi.mocked(globalThis.fetch).mockImplementation(async (url) => {
+    const asked = rounds.find(({ intermediaryNodeRunId }) =>
+      String(url).endsWith(`/api/clarify/${intermediaryNodeRunId}`),
+    )
+    return new Response(JSON.stringify(asked ?? {}), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })
+  })
   const content = (
     <QueryClientProvider client={qc}>
       <CentralizedAnswerDialog taskId="task-1" open onClose={onClose} />
@@ -215,8 +226,7 @@ test('fresh mindmap round routes to its review flow without sealing saved answer
 
 test('opening a mindmap waits for the mixed ordinary round draft to persist', async () => {
   const saved = deferred<void>()
-  vi.spyOn(clarifyDraftStore, 'getClarifyDraft').mockResolvedValue(null)
-  const write = vi.spyOn(clarifyDraftStore, 'setClarifyDraft').mockReturnValue(saved.promise)
+  const write = stubRows(() => saved.promise)
   const post = vi.spyOn(api, 'post').mockResolvedValue({})
   const put = vi.spyOn(api, 'put').mockResolvedValue(undefined as never)
   const view = renderDialog(
@@ -279,8 +289,7 @@ test('sealed mindmap re-answers retain the existing editable control channel and
 })
 
 test('failed draft persistence keeps the mixed dialog open instead of navigating to the mindmap', async () => {
-  vi.spyOn(clarifyDraftStore, 'getClarifyDraft').mockResolvedValue(null)
-  vi.spyOn(clarifyDraftStore, 'setClarifyDraft').mockRejectedValue(new Error('draft unavailable'))
+  stubRows(() => Promise.reject(new Error('draft unavailable')))
   const put = vi.spyOn(api, 'put').mockResolvedValue(undefined as never)
   renderDialog(
     [entry({ originNodeRunId: 'nr_plain' }), entry({ originNodeRunId: 'nr_map' })],
@@ -316,6 +325,19 @@ function deferred<T>() {
     reject = rej
   })
   return { promise, resolve, reject }
+}
+
+/**
+ * RFC-750: this browser keeps every answer as a row of its own. Here it holds none, and `write`
+ * says how each change of them ends.
+ */
+function stubRows(write: () => Promise<void> = () => Promise.resolve()) {
+  const nothing = { rows: [], damaged: [], draftArray: null }
+  vi.spyOn(clarifyDraftStore, 'readClarifyRows').mockResolvedValue(nothing)
+  return vi.spyOn(clarifyDraftStore, 'changeClarifyRows').mockImplementation(async () => {
+    await write()
+    return { applied: true, gone: [] }
+  })
 }
 
 /**
@@ -737,9 +759,7 @@ describe('CentralizedAnswerDialog — submit 流程', () => {
     const localWrite = deferred<void>()
     const serverWrite = deferred<void>()
     const onClose = vi.fn()
-    const setDraft = vi
-      .spyOn(clarifyDraftStore, 'setClarifyDraft')
-      .mockImplementation(() => localWrite.promise)
+    const change = stubRows(() => localWrite.promise)
     const put = vi.spyOn(api, 'put').mockImplementation(() => serverWrite.promise as never)
 
     renderDialog(
@@ -753,7 +773,7 @@ describe('CentralizedAnswerDialog — submit 流程', () => {
 
     // The immutable local snapshot is queued immediately; server sync stays independently
     // debounced and may still be in flight when the user leaves.
-    await waitFor(() => expect(setDraft).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(change).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(put).toHaveBeenCalledTimes(1), { timeout: 2_000 })
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(onClose).not.toHaveBeenCalled()
@@ -774,8 +794,7 @@ describe('CentralizedAnswerDialog — submit 流程', () => {
 
   // The keyboard cases below end right after an edit. See tests/helpers/clarifyDraftSaves.ts.
   test('a case that ends right after an edit sends nothing into the next one', async () => {
-    vi.spyOn(clarifyDraftStore, 'getClarifyDraft').mockResolvedValue(null)
-    vi.spyOn(clarifyDraftStore, 'setClarifyDraft').mockResolvedValue(undefined)
+    stubRows()
     const put = vi.spyOn(api, 'put').mockResolvedValue(undefined as never)
     renderDialog(
       [entry({ id: 'a', questionId: 'q1', originNodeRunId: 'nr_a' })],
@@ -799,11 +818,12 @@ describe('CentralizedAnswerDialog — submit 流程', () => {
   test('Cancel keeps the dialog open when IDB flush rejects and Retry closes only after persistence', async () => {
     let attempts = 0
     const onClose = vi.fn()
-    vi.spyOn(clarifyDraftStore, 'setClarifyDraft').mockImplementation(async () => {
+    stubRows(async () => {
       attempts += 1
       if (attempts <= 2) throw new Error('indexeddb unavailable')
     })
-    vi.spyOn(api, 'put').mockResolvedValue(undefined as never)
+    // Once the server has the answer, this browser need not keep it, and Cancel would not wait.
+    vi.spyOn(api, 'put').mockImplementation(() => new Promise(() => undefined))
 
     renderDialog(
       [entry({ id: 'a', questionId: 'q1', originNodeRunId: 'nr_a' })],
@@ -827,10 +847,7 @@ describe('CentralizedAnswerDialog — submit 流程', () => {
   test('submit success waits for the active IDB write before deleting the local draft', async () => {
     const localWrite = deferred<void>()
     const onClose = vi.fn()
-    vi.spyOn(clarifyDraftStore, 'setClarifyDraft').mockImplementation(() => localWrite.promise)
-    const deleteDraft = vi
-      .spyOn(clarifyDraftStore, 'deleteClarifyDraft')
-      .mockResolvedValue(undefined)
+    const change = stubRows(() => localWrite.promise)
     const post = vi.spyOn(api, 'post').mockResolvedValue({ ok: true } as never)
     vi.spyOn(api, 'put').mockResolvedValue(undefined as never)
 
@@ -842,17 +859,22 @@ describe('CentralizedAnswerDialog — submit 流程', () => {
     )
     const question = await screen.findByTestId('clarify-question-q1')
     fireEvent.click(within(question).getAllByRole('radio')[0]!)
-    await waitFor(() => expect(clarifyDraftStore.setClarifyDraft).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(change).toHaveBeenCalledTimes(1))
 
     const submit = screen.getByTestId('centralized-answer-submit') as HTMLButtonElement
     await waitFor(() => expect(submit.disabled).toBe(false))
     fireEvent.click(submit)
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
-    expect(deleteDraft).not.toHaveBeenCalled()
+    expect(change).toHaveBeenCalledTimes(1)
     expect(onClose).not.toHaveBeenCalled()
 
     localWrite.resolve()
-    await waitFor(() => expect(deleteDraft).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(change).toHaveBeenCalledTimes(2))
+    const [written] = change.mock.calls[0]![1].add!
+    expect(change.mock.calls[1]![1]).toMatchObject({
+      remove: [written!.id],
+      removeDraftArray: true,
+    })
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
   })
 
@@ -861,11 +883,20 @@ describe('CentralizedAnswerDialog — submit 流程', () => {
     const roundB = deferred<unknown>()
     const onClose = vi.fn()
     let roundBAttempts = 0
-    vi.spyOn(clarifyDraftStore, 'setClarifyDraft').mockResolvedValue(undefined)
-    const deleteDraft = vi
-      .spyOn(clarifyDraftStore, 'deleteClarifyDraft')
-      .mockResolvedValue(undefined)
-    vi.spyOn(api, 'put').mockResolvedValue(undefined as never)
+    const change = stubRows()
+    /** The one change that deletes what this browser kept of a round, once that is submitted. */
+    const deletionOf = (intermediaryNodeRunId: string) => {
+      const own = change.mock.calls.find(
+        ([key]) => key.intermediaryNodeRunId === intermediaryNodeRunId,
+      )
+      const [written] = own![1].add!
+      return [
+        { taskId: 'task-1', intermediaryNodeRunId, roundId: `rnd_${intermediaryNodeRunId}` },
+        expect.objectContaining({ remove: [written!.id], removeDraftArray: true }),
+      ]
+    }
+    // Confirmed by the server, an answer would leave this browser before it is submitted.
+    vi.spyOn(api, 'put').mockImplementation(() => new Promise(() => undefined))
     const post = vi.spyOn(api, 'post').mockImplementation((path) => {
       if (path === '/api/clarify/nr_a/answers') return roundA.promise as never
       if (path === '/api/clarify/nr_b/answers') {
@@ -906,20 +937,14 @@ describe('CentralizedAnswerDialog — submit 流程', () => {
 
     roundA.resolve({ ok: true })
     await waitFor(() => expect(screen.queryByTestId('centralized-round-nr_a')).toBeNull())
-    await waitFor(() =>
-      expect(deleteDraft).toHaveBeenCalledWith({
-        taskId: 'task-1',
-        intermediaryNodeRunId: 'nr_a',
-        roundId: 'rnd_nr_a',
-      }),
-    )
+    await waitFor(() => expect(change).toHaveBeenCalledWith(...deletionOf('nr_a')))
     expect(screen.getByTestId('centralized-round-nr_b')).toBeTruthy()
     expect(onClose).not.toHaveBeenCalled()
 
     roundB.reject(new Error('round B unavailable'))
     const targetedError = await screen.findByTestId('centralized-submit-error-nr_b')
     expect(targetedError.textContent).toContain('round B unavailable')
-    expect(deleteDraft).toHaveBeenCalledTimes(1)
+    expect(change).not.toHaveBeenCalledWith(...deletionOf('nr_b'))
     expect((within(questionB).getAllByRole('radio')[0] as HTMLInputElement).checked).toBe(true)
     await waitFor(() => expect(submit.disabled).toBe(false))
 
@@ -928,6 +953,7 @@ describe('CentralizedAnswerDialog — submit 流程', () => {
     expect(post.mock.calls.filter(([path]) => path === '/api/clarify/nr_a/answers')).toHaveLength(1)
     expect(post.mock.calls.filter(([path]) => path === '/api/clarify/nr_b/answers')).toHaveLength(2)
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(change).toHaveBeenCalledWith(...deletionOf('nr_b'))
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['clarify', 'detail', 'nr_a'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['clarify', 'detail', 'nr_b'] })
   })

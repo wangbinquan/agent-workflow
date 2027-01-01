@@ -1,6 +1,10 @@
 // RFC-250 T36/T37 — Clarify durability real-browser interaction-integrity closure.
 // Companion default-daemon surface cases (Memory, Scheduled, Changes, Inbox) run in
 // `e2e/rfc250-interaction-integrity-surfaces.spec.ts` using `sharedBasicTest` (RFC-696 T3c).
+//
+// RFC-750 §8.5 — an answer the server has not confirmed stays in the browser that wrote it, comes
+// back when the page is opened again, and never replaces an answer its writer has not seen. With the
+// real IndexedDB and the real server: a case only decides what becomes of the request in between.
 
 import type { Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -8,6 +12,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
+import {
+  deferredGate,
+  leaveForTask,
+  onDraftSave,
+  replyUnavailable,
+  unconfirmedAnswers,
+} from './helpers/clarifySaves'
 import { expect, sharedClarifyTest as test, type DaemonHandle } from './shared-clarify-fixture'
 
 let daemon: DaemonHandle | undefined
@@ -18,23 +29,27 @@ function requireDaemon(): DaemonHandle {
   return daemon
 }
 
-function authHeaders(): Record<string, string> {
-  return {
-    Authorization: `Bearer ${requireDaemon().token}`,
-    'Content-Type': 'application/json',
-  }
-}
-
-async function postJson<T>(path: string, body: unknown): Promise<T> {
+async function requestJson<T>(
+  method: 'GET' | 'POST' | 'PUT',
+  path: string,
+  body?: unknown,
+  token = requireDaemon().token,
+): Promise<T> {
   const response = await fetch(`${requireDaemon().baseUrl}${path}`, {
-    method: 'POST',
-    headers: authHeaders(),
+    method,
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
   if (!response.ok) {
-    throw new Error(`RFC-250 fixture POST ${path}: ${response.status} ${await response.text()}`)
+    throw new Error(
+      `RFC-250 fixture ${method} ${path}: ${response.status} ${await response.text()}`,
+    )
   }
   return (await response.json()) as T
+}
+
+function postJson<T>(path: string, body: unknown): Promise<T> {
+  return requestJson('POST', path, body)
 }
 
 async function primePage(
@@ -55,27 +70,6 @@ async function primePage(
     },
     { baseUrl: d.baseUrl, token: d.token, language: options.language ?? 'en-US' },
   )
-}
-
-interface DeferredGate {
-  wait: Promise<void>
-  release: () => void
-}
-
-function deferredGate(): DeferredGate {
-  let resolveGate!: () => void
-  let released = false
-  const wait = new Promise<void>((resolvePromise) => {
-    resolveGate = resolvePromise
-  })
-  return {
-    wait,
-    release: () => {
-      if (released) return
-      released = true
-      resolveGate()
-    },
-  }
 }
 
 async function waitForTaskStatus(taskId: string, expected: string): Promise<void> {
@@ -106,15 +100,22 @@ async function createAgent(name: string, outputs: string[] = ['answer']): Promis
   return created.id
 }
 
-async function seedClarifySession(): Promise<string> {
+interface ClarifyFixture {
+  taskId: string
+  roundId: string
+  nodeRunId: string
+}
+
+/** The stub asks once per agent name, and a daemon takes a name once: one of its own per case. */
+async function seedClarifySession(agentName: string): Promise<ClarifyFixture> {
   const repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc250-interaction-clarify-'))
   ownedTempDirs.push(repoDir)
   writeFileSync(join(repoDir, 'README.md'), '# RFC-250 clarify interaction fixture\n', 'utf8')
   initGitRepo(repoDir)
 
-  const agentId = await createAgent('rfc250-interaction-clarify-designer', ['design'])
+  const agentId = await createAgent(agentName, ['design'])
   const workflow = await postJson<{ id: string }>('/api/workflows', {
-    name: 'rfc250-interaction-clarify-workflow',
+    name: `${agentName}-workflow`,
     description: 'Deterministic Clarify generation fixture',
     definition: {
       $schema_version: 3,
@@ -125,7 +126,7 @@ async function seedClarifySession(): Promise<string> {
           id: 'designer',
           kind: 'agent-single',
           agentId,
-          agentName: 'rfc250-interaction-clarify-designer',
+          agentName,
           promptTemplate: 'Design for {{topic}}.',
           position: { x: 320, y: 0 },
         },
@@ -194,17 +195,62 @@ async function seedClarifySession(): Promise<string> {
   })
   await waitForTaskStatus(task.id, 'awaiting_human')
 
-  const d = requireDaemon()
-  const response = await fetch(
-    `${d.baseUrl}/api/clarify?status=awaiting_human&taskId=${encodeURIComponent(task.id)}`,
-    { headers: { Authorization: `Bearer ${d.token}` } },
+  const [session] = await requestJson<Array<{ id: string; intermediaryNodeRunId: string }>>(
+    'GET',
+    `/api/clarify?status=awaiting_human&taskId=${encodeURIComponent(task.id)}`,
   )
-  if (!response.ok) throw new Error(`RFC-250 Clarify fixture failed: ${response.status}`)
-  const sessions = (await response.json()) as Array<{ intermediaryNodeRunId: string }>
-  const nodeRunId = sessions[0]?.intermediaryNodeRunId
-  if (nodeRunId === undefined) throw new Error('RFC-250 Clarify fixture produced no session')
-  return nodeRunId
+  if (session === undefined) throw new Error('RFC-250 Clarify fixture produced no session')
+  return { taskId: task.id, roundId: session.id, nodeRunId: session.intermediaryNodeRunId }
 }
+
+/** A second person who may answer the rounds of this task; returns the token of the session. */
+async function signInCollaborator(taskId: string, username: string): Promise<string> {
+  const password = 'Rfc750-colleague!'
+  const { id: userId } = await postJson<{ id: string }>('/api/users', {
+    username,
+    email: `${username}@example.com`,
+    displayName: username,
+    role: 'user',
+    password,
+  })
+  await requestJson('PUT', `/api/tasks/${taskId}/members`, {
+    members: [{ userId, role: 'collaborator' }],
+  })
+  const { sessionToken } = await postJson<{ sessionToken: string }>('/api/auth/login', {
+    username,
+    password,
+  })
+  return sessionToken
+}
+
+interface StoredDraft {
+  selectedOptionIndices: number[]
+  customText: string
+  updatedAt: number | undefined
+}
+
+/** What the server holds of the round, by question. */
+async function storedDrafts(nodeRunId: string): Promise<Record<string, StoredDraft>> {
+  const { draftAnswers, answerAttributions } = await requestJson<{
+    draftAnswers?: Record<string, Omit<StoredDraft, 'updatedAt'>> | null
+    answerAttributions?: Record<string, { updatedAt: number }> | null
+  }>('GET', `/api/clarify/${nodeRunId}`)
+  return Object.fromEntries(
+    Object.entries(draftAnswers ?? {}).map(([questionId, draft]) => [
+      questionId,
+      { ...draft, updatedAt: answerAttributions?.[questionId]?.updatedAt },
+    ]),
+  )
+}
+
+async function openRound(page: Page, nodeRunId: string): Promise<void> {
+  await page.goto(`${requireDaemon().baseUrl}/clarify/${nodeRunId}`)
+}
+
+const databaseOption = (page: Page, name: 'Postgres' | 'SQLite') =>
+  page.getByRole('radio', { name, exact: true })
+
+const draftIndicator = (page: Page) => page.getByTestId('clarify-draft-indicator')
 
 test.describe('RFC-250 interaction-integrity browser closure', () => {
   test.describe.configure({ mode: 'serial' })
@@ -225,7 +271,7 @@ test.describe('RFC-250 interaction-integrity browser closure', () => {
     test('Clarify late ack cannot bless the latest generation; retry preserves and saves it', async ({
       page,
     }) => {
-      const nodeRunId = await seedClarifySession()
+      const { nodeRunId } = await seedClarifySession('rfc250-interaction-clarify-designer')
       const firstPutGate = deferredGate()
       const putBodies: Array<{ selectedOptionIndices: number[]; questionId: string }> = []
       await page.route(`**/api/clarify/${nodeRunId}/draft`, async (route) => {
@@ -286,6 +332,211 @@ test.describe('RFC-250 interaction-integrity browser closure', () => {
       } finally {
         firstPutGate.release()
       }
+    })
+
+    test('Clarify answer whose save failed after leaving is restored and resent on reopening', async ({
+      page,
+    }) => {
+      const { taskId, nodeRunId } = await seedClarifySession('rfc750-clarify-failed-after-leaving')
+      const left = deferredGate()
+      const resend = deferredGate()
+      const saves = await onDraftSave(page, nodeRunId, async (route, nth) => {
+        if (nth === 2) {
+          await left.wait
+          await replyUnavailable(route)
+          return
+        }
+        if (nth > 2) await resend.wait
+        await route.continue()
+      })
+
+      try {
+        await primePage(page)
+        await openRound(page, nodeRunId)
+        await databaseOption(page, 'Postgres').click()
+        await expect.poll(() => saves.length).toBe(1)
+        await expect(draftIndicator(page)).toHaveAttribute('data-draft-status', 'saved')
+        const { 'q-db': first } = await storedDrafts(nodeRunId)
+        expect(first?.selectedOptionIndices).toEqual([0])
+
+        await databaseOption(page, 'SQLite').click()
+        await expect.poll(() => saves.length).toBe(2)
+        await leaveForTask(page, taskId)
+        const failed = page.waitForResponse(
+          (response) =>
+            response.url().endsWith(`/api/clarify/${nodeRunId}/draft`) && response.status() === 503,
+        )
+        left.release()
+        await failed
+
+        await openRound(page, nodeRunId)
+        // The server has an answer to this question too: the one that was stored before.
+        await expect(databaseOption(page, 'SQLite')).toBeChecked()
+        await expect.poll(() => saves.length).toBe(3)
+        expect(saves[2]).toMatchObject({
+          questionId: 'q-db',
+          selectedOptionIndices: [1],
+          ifUpdatedAt: first?.updatedAt,
+        })
+        await expect(draftIndicator(page)).toHaveAttribute('data-draft-status', 'saving')
+
+        resend.release()
+        await expect(draftIndicator(page)).toHaveAttribute('data-draft-status', 'saved')
+        await expect(databaseOption(page, 'SQLite')).toBeChecked()
+        await expect(page.getByTestId('clarify-kept-summary')).toHaveCount(0)
+        await expect.poll(() => unconfirmedAnswers(page, nodeRunId)).toEqual([])
+        expect((await storedDrafts(nodeRunId))['q-db']?.selectedOptionIndices).toEqual([1])
+        expect(saves).toHaveLength(3)
+      } finally {
+        left.release()
+        resend.release()
+      }
+    })
+
+    test('Clarify edits made in two tabs both survive failed saves', async ({ page, context }) => {
+      const { nodeRunId } = await seedClarifySession('rfc750-clarify-two-tabs')
+      let reachable = false
+      await onDraftSave(context, nodeRunId, (route) =>
+        reachable ? route.continue() : replyUnavailable(route),
+      )
+      const other = await context.newPage()
+      // Both are open before either is edited: neither tab shows what the other one writes.
+      for (const tab of [page, other]) {
+        await primePage(tab)
+        await openRound(tab, nodeRunId)
+        await expect(draftIndicator(tab)).toHaveAttribute('data-draft-status', 'saved')
+      }
+      const typescript = (tab: Page) =>
+        tab.getByRole('checkbox', { name: 'TypeScript', exact: true })
+
+      await databaseOption(page, 'Postgres').click()
+      await expect(page.getByTestId('clarify-draft-local-only')).toBeVisible()
+      await typescript(other).click()
+      await expect(other.getByTestId('clarify-draft-local-only')).toBeVisible()
+      expect(await storedDrafts(nodeRunId)).toEqual({})
+
+      await other.close()
+      reachable = true
+      await openRound(page, nodeRunId)
+      await expect(databaseOption(page, 'Postgres')).toBeChecked()
+      await expect(typescript(page)).toBeChecked()
+      await expect(draftIndicator(page)).toHaveAttribute('data-draft-status', 'saved')
+      await expect.poll(() => unconfirmedAnswers(page, nodeRunId)).toEqual([])
+      expect(await storedDrafts(nodeRunId)).toMatchObject({
+        'q-db': { selectedOptionIndices: [0] },
+        'q-lang': { selectedOptionIndices: [0] },
+      })
+    })
+
+    test('Clarify save that reached the server without a reply is recognised on reopening', async ({
+      page,
+    }) => {
+      // Blanks and line breaks as they were typed: an answer that has been through the server must
+      // still count as the same one.
+      const note = '  keep the order\n\n\tand what is around it  \n'
+      const { taskId, nodeRunId } = await seedClarifySession('rfc750-clarify-unanswered-save')
+      const left = deferredGate()
+      let unanswered = 0
+      const saves = await onDraftSave(page, nodeRunId, async (route) => {
+        await left.wait
+        await requestJson('PUT', `/api/clarify/${nodeRunId}/draft`, route.request().postDataJSON())
+        await replyUnavailable(route)
+        unanswered += 1
+      })
+      const languages = page.getByTestId('clarify-question-q-lang')
+
+      try {
+        await primePage(page)
+        await openRound(page, nodeRunId)
+        await databaseOption(page, 'SQLite').click()
+        await languages.getByTestId('clarify-custom-checkbox').check()
+        await languages.getByTestId('clarify-custom-textarea').fill(note)
+        await expect.poll(() => saves.length).toBe(2)
+        // They arrive only now. A page that is still open hears of them over the WebSocket, and that
+        // settles them as well.
+        await leaveForTask(page, taskId)
+        left.release()
+        await expect.poll(() => unanswered).toBe(2)
+        expect(await storedDrafts(nodeRunId)).toMatchObject({
+          'q-db': { selectedOptionIndices: [1] },
+          'q-lang': { customText: note },
+        })
+        const kept = await unconfirmedAnswers(page, nodeRunId)
+        expect(
+          kept.map(({ questionId }) => questionId).sort(),
+          'nobody told this browser that they were stored, so it must still keep both',
+        ).toEqual(['q-db', 'q-lang'])
+
+        await openRound(page, nodeRunId)
+        await expect(databaseOption(page, 'SQLite')).toBeChecked()
+        await expect(languages.getByTestId('clarify-custom-textarea')).toHaveValue(note)
+        await expect(draftIndicator(page)).toHaveAttribute('data-draft-status', 'saved')
+        await expect(page.getByTestId('clarify-kept-summary')).toHaveCount(0)
+        await expect.poll(() => unconfirmedAnswers(page, nodeRunId)).toEqual([])
+        // Nothing had to be sent once more to find that out.
+        expect(saves).toHaveLength(2)
+      } finally {
+        left.release()
+      }
+    })
+
+    test('Clarify answer a colleague changed meanwhile is offered, not overwritten', async ({
+      page,
+    }) => {
+      const theirs = 'the colleague wrote this meanwhile'
+      const { taskId, roundId, nodeRunId } = await seedClarifySession('rfc750-clarify-colleague')
+      const colleague = await signInCollaborator(taskId, 'rfc750-colleague')
+      let reachable = true
+      const saves = await onDraftSave(page, nodeRunId, (route) =>
+        reachable ? route.continue() : replyUnavailable(route),
+      )
+
+      await primePage(page)
+      await openRound(page, nodeRunId)
+      await databaseOption(page, 'Postgres').click()
+      await expect.poll(() => saves.length).toBe(1)
+      await expect(draftIndicator(page)).toHaveAttribute('data-draft-status', 'saved')
+      reachable = false
+      await databaseOption(page, 'SQLite').click()
+      await expect(page.getByTestId('clarify-draft-local-only')).toBeVisible()
+      await leaveForTask(page, taskId)
+      await requestJson(
+        'PUT',
+        `/api/clarify/${nodeRunId}/draft`,
+        { roundId, questionId: 'q-db', selectedOptionIndices: [], customText: theirs },
+        colleague,
+      )
+      reachable = true
+
+      await openRound(page, nodeRunId)
+      const customText = page
+        .getByTestId('clarify-question-q-db')
+        .getByTestId('clarify-custom-textarea')
+      await expect(customText).toHaveValue(theirs)
+      const offer = page.getByTestId('clarify-kept-answers-q-db')
+      await expect(offer).toContainText('the server now holds a different answer')
+      await expect(offer).toContainText('SQLite')
+      const { 'q-db': held } = await storedDrafts(nodeRunId)
+      expect(held?.customText).toBe(theirs)
+      expect(saves).toHaveLength(2)
+
+      await offer.getByRole('button', { name: 'Use this answer', exact: true }).click()
+      await expect.poll(() => saves.length).toBe(3)
+      // The answer they saw, and no later one.
+      expect(saves[2]).toMatchObject({
+        questionId: 'q-db',
+        selectedOptionIndices: [1],
+        customText: '',
+        ifUpdatedAt: held?.updatedAt,
+      })
+      await expect(databaseOption(page, 'SQLite')).toBeChecked()
+      await expect(draftIndicator(page)).toHaveAttribute('data-draft-status', 'saved')
+      await expect(offer).toHaveCount(0)
+      await expect.poll(() => unconfirmedAnswers(page, nodeRunId)).toEqual([])
+      expect((await storedDrafts(nodeRunId))['q-db']).toMatchObject({
+        selectedOptionIndices: [1],
+        customText: '',
+      })
     })
   })
 })

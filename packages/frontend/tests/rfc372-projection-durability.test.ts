@@ -13,8 +13,14 @@ import {
 import { layoutMindmap } from '../src/lib/clarify/mindmap/layout'
 import {
   createClarifyDraftDurabilityController,
-  type ClarifyServerWrite,
+  type ClarifyDraftSave,
 } from '../src/lib/clarify/durability'
+import { clarifyRound } from './helpers/clarifyDraftServer'
+import {
+  CLARIFY_ROUND_KEY,
+  createMemoryRowStore,
+  type MemoryRowStore,
+} from './helpers/clarifyRowStore'
 
 const question = (id: string, parentQuestionId?: string) =>
   ClarifyQuestionSchema.parse({
@@ -30,6 +36,32 @@ const answer = (id: string): ClarifyAnswer => ({
   selectedOptionLabels: [],
   customText: '',
 })
+
+/** A round with these drafts, all in the same version. */
+const roundOf = (ids: string[], drafts: Record<string, ClarifyAnswer>, updatedAt: number) =>
+  clarifyRound({
+    questions: ids.map((id) => question(id)),
+    draftAnswers: drafts,
+    answerAttributions: Object.fromEntries(
+      Object.keys(drafts).map((id) => [id, { userId: 'me', role: 'owner' as const, updatedAt }]),
+    ),
+  })
+
+/** The draft queue on what `store` keeps. Nothing goes out before a case flushes it. */
+function draftQueue(store: MemoryRowStore, send: (save: ClarifyDraftSave) => Promise<unknown>) {
+  let ids = 0
+  return createClarifyDraftDurabilityController({
+    key: CLARIFY_ROUND_KEY,
+    userId: 'me',
+    now: () => 0,
+    schedule: () => () => undefined,
+    newId: () => `row-${(ids += 1)}`,
+    send,
+    read: () => store.read(CLARIFY_ROUND_KEY),
+    change: (change) => store.change(CLARIFY_ROUND_KEY, change),
+    fetchRound: () => null,
+  })
+}
 
 describe('RFC-372 shared projection and original draft controller', () => {
   test('collapsed branches aggregate all descendants; parent confirmation alone cannot complete a branch', () => {
@@ -59,51 +91,59 @@ describe('RFC-372 shared projection and original draft controller', () => {
     expect(new Set(layout.nodes.map((n) => n.id)).size).toBe(nodes.length)
   })
   test('new questions join the existing queue without losing edits; confirmation survives local/server persistence', async () => {
-    const writes: ClarifyServerWrite[] = [],
-      local: ClarifyAnswer[][] = []
-    const controller = createClarifyDraftDurabilityController({
-      initialAnswers: [answer('a')],
-      serverAnswers: [answer('a')],
-      debounceMs: 0,
-      writeLocal: async (w) => {
-        local.push(w.answers)
-      },
-      writeServer: async (w) => {
-        writes.push(w)
-      },
+    const saves: ClarifyDraftSave[] = []
+    const store = createMemoryRowStore()
+    const controller = draftQueue(store, async (save) => {
+      saves.push(save)
+      return { updatedAt: 2000 }
     })
+    controller.attach(
+      roundOf(['a'], { a: answer('a') }, 1000),
+      await store.read(CLARIFY_ROUND_KEY),
+      new Set(),
+    )
     const edited = { ...answer('a'), selectedOptionIndices: [1] }
-    controller.recordChange([edited], 'a')
-    controller.addQuestions([{ ...answer('b'), selectedOptionIndices: [] }])
+    controller.edit('a', edited)
+    controller.loadRound(roundOf(['a', 'b'], { a: answer('a') }, 1000))
     const b = { ...answer('b'), confirmedBasis: clarifyAnswerBasis(question('b'), answer('b')) }
-    controller.recordChange([edited, b], 'b')
+    controller.edit('b', b)
     await controller.flushLocal()
+    expect(store.rows(CLARIFY_ROUND_KEY).map((row) => row.answer)).toEqual([edited, b])
+    const left = store.clone()
+
     await controller.flushServer()
     expect(controller.getStatus().kind).toBe('saved')
-    expect(local.at(-1)).toEqual([edited, b])
-    expect(writes.find((w) => w.questionId === 'b')?.answer.confirmedBasis).toBe(b.confirmedBasis)
-    const restored = createClarifyDraftDurabilityController({
-      initialAnswers: local.at(-1)!,
-      serverAnswers: local.at(-1)!,
-      writeLocal: async () => {},
-      writeServer: async () => {},
-    })
+    expect(saves.map((save) => save.questionId)).toEqual(['a', 'b'])
+    expect(saves[1]?.answer.confirmedBasis).toBe(b.confirmedBasis)
+
+    // What this browser kept is recognised as the answers that the server has got by now.
+    const again: ClarifyDraftSave[] = []
+    const restored = draftQueue(left, async (save) => void again.push(save))
+    restored.attach(
+      roundOf(['a', 'b'], { a: edited, b }, 2000),
+      await left.read(CLARIFY_ROUND_KEY),
+      new Set(),
+    )
     expect(restored.getStatus().kind).toBe('saved')
+    expect(restored.question('b')?.answer.confirmedBasis).toBe(b.confirmedBasis)
     await controller.seal()
     await restored.seal()
+    expect(again).toEqual([])
+    expect(left.rows(CLARIFY_ROUND_KEY)).toEqual([])
   })
   test('follow-up flush rejects an unsaved server draft and can recover on retry', async () => {
     let fail = true
-    const controller = createClarifyDraftDurabilityController({
-      initialAnswers: [answer('a')],
-      serverAnswers: [answer('a')],
-      debounceMs: 0,
-      writeLocal: async () => {},
-      writeServer: async () => {
-        if (fail) throw new Error('offline')
-      },
+    const store = createMemoryRowStore()
+    const controller = draftQueue(store, async () => {
+      if (fail) throw new Error('offline')
+      return { updatedAt: 2000 }
     })
-    controller.recordChange([{ ...answer('a'), selectedOptionIndices: [1] }], 'a')
+    controller.attach(
+      roundOf(['a'], { a: answer('a') }, 1000),
+      await store.read(CLARIFY_ROUND_KEY),
+      new Set(),
+    )
+    controller.edit('a', { ...answer('a'), selectedOptionIndices: [1] })
     await expect(controller.flushServer()).rejects.toThrow('offline')
     fail = false
     await controller.flushServer()

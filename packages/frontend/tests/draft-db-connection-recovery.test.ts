@@ -13,15 +13,19 @@ import {
   setDraft,
 } from '../src/lib/review/draftStore'
 import {
+  changeClarifyRows,
   clearAllClarifyDrafts,
   deleteClarifyDraft,
   getClarifyDraft,
   listClarifyDrafts,
-  setClarifyDraft,
+  readClarifyRows,
 } from '../src/lib/clarify/draftStore'
+import { clarifyAnswer, unconfirmedRow } from './helpers/clarifyRowStore'
 
 const reviewKey = { taskId: 't', nodeRunId: 'n', docVersionId: 'v', anchorHash: 'a' }
 const clarifyKey = { taskId: 't', intermediaryNodeRunId: 'n', roundId: 'r' }
+const writeClarifyRow = () =>
+  changeClarifyRows(clarifyKey, { add: [unconfirmedRow('row', clarifyAnswer('q'))] })
 
 function connection() {
   let closed = false
@@ -83,7 +87,8 @@ describe('draft connection recovery', () => {
     ['review logout cleanup', () => clearAllReviewDrafts()],
     ['clarify list', () => listClarifyDrafts(clarifyKey)],
     ['clarify read', () => getClarifyDraft(clarifyKey)],
-    ['clarify write', () => setClarifyDraft(clarifyKey, [])],
+    ['clarify rows read', () => readClarifyRows(clarifyKey)],
+    ['clarify rows write', writeClarifyRow],
     ['clarify delete', () => deleteClarifyDraft(clarifyKey)],
     ['clarify logout cleanup', () => clearAllClarifyDrafts()],
   ] as const)('reopens a closing connection for %s', async (_name, operation) => {
@@ -140,9 +145,7 @@ describe('draft connection recovery', () => {
     const stale = connection()
     stale.db.close()
     const open = installOpener(stale.db)
-    await expect(setClarifyDraft(clarifyKey, [])).rejects.toThrow(
-      'clarify draft storage unavailable',
-    )
+    await expect(writeClarifyRow()).rejects.toThrow('clarify draft storage unavailable')
     expect(open).toHaveBeenCalledTimes(2)
   })
 
@@ -182,7 +185,7 @@ describe('draft connection recovery', () => {
       fresh.transaction.mockReturnValueOnce(tx)
       const open = installOpener(stale.db, fresh.db)
       let settled = false
-      const result = setClarifyDraft(clarifyKey, []).then(
+      const result = writeClarifyRow().then(
         () => {
           settled = true
           return 'saved'

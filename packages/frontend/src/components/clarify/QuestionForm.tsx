@@ -72,8 +72,11 @@ export interface QuestionFormProps {
 }
 
 export interface QuestionFormHandle {
-  /** Move keyboard focus onto this question's root for digit / Enter hotkeys. */
-  focus: () => void
+  /**
+   * Move keyboard focus onto this question's root for digit / Enter hotkeys. `scroll: false` leaves
+   * what stands above the question in sight.
+   */
+  focus: (options?: { scroll?: boolean }) => void
 }
 
 export const QuestionForm = forwardRef<QuestionFormHandle, QuestionFormProps>(function QuestionForm(
@@ -99,7 +102,7 @@ export const QuestionForm = forwardRef<QuestionFormHandle, QuestionFormProps>(fu
   useImperativeHandle(
     forwardedRef,
     () => ({
-      focus: () => {
+      focus: ({ scroll = true } = {}) => {
         const el = rootRef.current
         if (el === null) return
         // Suppress the native focus auto-scroll (`block: 'nearest'`)
@@ -112,6 +115,7 @@ export const QuestionForm = forwardRef<QuestionFormHandle, QuestionFormProps>(fu
         // scrolls as far as it can — matching the "scroll to top
         // unless we're already at the bottom" UX.
         el.focus({ preventScroll: true })
+        if (!scroll) return
         // Scroll the wrapper (which on cross-clarify carries the scope
         // picker above this card) so the per-question scope segmented
         // control stays in view — otherwise the auto-scroll clipped it

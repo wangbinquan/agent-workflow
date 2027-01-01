@@ -186,6 +186,32 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
+/**
+ * RFC-750: this browser keeps every answer as a row of its own. Here it holds none, and `write` says how each change of
+ * them ends.
+ */
+function stubRows(
+  write: (change: clarifyDraftStore.ClarifyRowsChange) => Promise<void> = () => Promise.resolve(),
+) {
+  const nothing = { rows: [], damaged: [], draftArray: null }
+  vi.spyOn(clarifyDraftStore, 'readClarifyRows').mockResolvedValue(nothing)
+  return vi
+    .spyOn(clarifyDraftStore, 'changeClarifyRows')
+    .mockImplementation(async (_round, change) => {
+      await write(change)
+      return { applied: true, gone: [] }
+    })
+}
+
+/** The page reads this browser first, and until then there is nothing to submit. */
+function enabledButton(testid: string): Promise<HTMLButtonElement> {
+  return waitFor(() => {
+    const button = screen.getByTestId<HTMLButtonElement>(testid)
+    expect(button.disabled).toBe(false)
+    return button
+  })
+}
+
 describe('/clarify/$nodeRunId detail (RFC-023 T23)', () => {
   test('context card includes asking agent + iteration, plus shard line when shardKey is set', async () => {
     // 无快照 → 节点名解析回退原 id（'designer'）——本用例同时锁住回退路径。
@@ -391,7 +417,7 @@ describe('/clarify/$nodeRunId detail (RFC-023 T23)', () => {
 
     await waitFor(() => expect(screen.getByTestId('clarify-context-card')).toBeTruthy())
     await waitFor(() => expect(screen.getByRole('button', { name: /retry/i })).toBeTruthy())
-    expect(screen.getByText('Pick DB')).toBeTruthy()
+    expect(await screen.findByText('Pick DB')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: /retry/i }))
 
@@ -434,18 +460,15 @@ describe('/clarify/$nodeRunId draft durability (RFC-250 T15-T17)', () => {
   test('rapid edit queues the immutable IDB snapshot before unmount and the writer survives cleanup', async () => {
     const editWrite = deferred<void>()
     const snapshots: Array<Array<{ questionId: string; selectedOptionIndices: number[] }>> = []
-    vi.spyOn(clarifyDraftStore, 'getClarifyDraft').mockResolvedValue(null)
-    const setDraft = vi
-      .spyOn(clarifyDraftStore, 'setClarifyDraft')
-      .mockImplementation(async (_key, answers) => {
-        snapshots.push(
-          answers.map((answer) => ({
-            questionId: answer.questionId,
-            selectedOptionIndices: [...answer.selectedOptionIndices],
-          })),
-        )
-        await editWrite.promise
-      })
+    const change = stubRows(async ({ add = [] }) => {
+      snapshots.push(
+        add.map(({ answer }) => ({
+          questionId: answer.questionId,
+          selectedOptionIndices: [...answer.selectedOptionIndices],
+        })),
+      )
+      await editWrite.promise
+    })
     const put = vi.spyOn(api, 'put').mockResolvedValue(undefined as never)
     mockApi(mkSession())
 
@@ -460,7 +483,7 @@ describe('/clarify/$nodeRunId draft durability (RFC-250 T15-T17)', () => {
 
     fireEvent.click(within(question).getAllByRole('radio')[0]!)
     // No 500 ms debounce is allowed in front of local durability.
-    await waitFor(() => expect(setDraft).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(change).toHaveBeenCalledTimes(1))
     expect(snapshots[0]).toEqual([{ questionId: 'q1', selectedOptionIndices: [0] }])
     view.unmount()
 
@@ -473,8 +496,7 @@ describe('/clarify/$nodeRunId draft durability (RFC-250 T15-T17)', () => {
   // See tests/helpers/clarifyDraftSaves.ts.
   test('a save queued behind one still in flight is not sent once the case is over', async () => {
     const first = deferred<void>()
-    vi.spyOn(clarifyDraftStore, 'getClarifyDraft').mockResolvedValue(null)
-    vi.spyOn(clarifyDraftStore, 'setClarifyDraft').mockResolvedValue(undefined)
+    stubRows()
     const put = vi.spyOn(api, 'put').mockImplementation(() => first.promise as never)
     mockApi(mkSession())
     renderRoute()
@@ -494,8 +516,7 @@ describe('/clarify/$nodeRunId draft durability (RFC-250 T15-T17)', () => {
   test('blocked navigation Save locally and leave waits for IDB but not server sync', async () => {
     const localWrite = deferred<void>()
     const serverWrite = deferred<void>()
-    vi.spyOn(clarifyDraftStore, 'getClarifyDraft').mockResolvedValue(null)
-    vi.spyOn(clarifyDraftStore, 'setClarifyDraft').mockImplementation(() => localWrite.promise)
+    stubRows(() => localWrite.promise)
     const put = vi.spyOn(api, 'put').mockImplementation(() => serverWrite.promise as never)
     mockApi(mkSession(), [], { nodes: [] })
     renderRoute()
@@ -520,50 +541,45 @@ describe('/clarify/$nodeRunId draft durability (RFC-250 T15-T17)', () => {
     serverWrite.resolve()
   })
 
-  test('blocked navigation Leave without saving goes at once and deletes the round’s draft after the last write', async () => {
-    const localWrite = deferred<void>()
-    vi.spyOn(clarifyDraftStore, 'getClarifyDraft').mockResolvedValue(null)
-    vi.spyOn(clarifyDraftStore, 'setClarifyDraft').mockImplementation(() => localWrite.promise)
-    const deleteDraft = vi
-      .spyOn(clarifyDraftStore, 'deleteClarifyDraft')
-      .mockResolvedValue(undefined)
-    vi.spyOn(api, 'put').mockResolvedValue(undefined as never)
+  test('blocked navigation Leave without saving goes at once and takes back only what was not written yet, after that write', async () => {
+    const secondWrite = deferred<void>()
+    let writes = 0
+    const change = stubRows(() => (++writes === 2 ? secondWrite.promise : Promise.resolve()))
+    // Once the server has an answer, there is nothing left to discard.
+    vi.spyOn(api, 'put').mockImplementation(() => new Promise(() => undefined))
     mockApi(mkSession(), [], { nodes: [] })
     renderRoute()
 
     const question = await screen.findByTestId('clarify-question-q1')
     fireEvent.click(within(question).getAllByRole('radio')[0]!)
-    await waitFor(() => expect(clarifyDraftStore.setClarifyDraft).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(change).toHaveBeenCalledTimes(1))
+    fireEvent.click(within(question).getAllByRole('radio')[1]!)
+    await waitFor(() => expect(change).toHaveBeenCalledTimes(2))
     fireEvent.click(await screen.findByRole('link', { name: 'fixture-task' }))
     const guard = await screen.findByTestId('unsaved-guard-dialog')
     fireEvent.click(within(guard).getByTestId('unsaved-discard'))
 
     // The page is gone while the write is still open; a deletion now would be overwritten by it.
     await waitFor(() => expect(screen.queryByTestId('clarify-detail-page')).toBeNull())
-    expect(deleteDraft).not.toHaveBeenCalled()
+    expect(change).toHaveBeenCalledTimes(2)
 
-    localWrite.resolve()
-    await waitFor(() =>
-      expect(deleteDraft).toHaveBeenCalledWith({
-        taskId: 'task_a',
-        intermediaryNodeRunId: 'nr_clarify',
-        roundId: 'sess_1',
-      }),
-    )
+    secondWrite.resolve()
+    await waitFor(() => expect(change).toHaveBeenCalledTimes(3))
+    const [, second, last] = change.mock.calls.map(([, made]) => made)
+    expect(last!.remove).toEqual([second!.add![0]!.id])
+    // What this browser had written before is what it holds again.
+    expect(last!.add!.map(({ answer }) => answer.selectedOptionIndices)).toEqual([[0]])
   })
 
-  test('submit success waits for an active IDB transaction before deleting the draft key', async () => {
+  test('submit success waits for an active IDB transaction before deleting what this browser kept', async () => {
     const localWrite = deferred<void>()
     const session = mkSession()
-    vi.spyOn(clarifyDraftStore, 'getClarifyDraft').mockResolvedValue(null)
-    vi.spyOn(clarifyDraftStore, 'setClarifyDraft').mockImplementation(() => localWrite.promise)
-    const deleteDraft = vi
-      .spyOn(clarifyDraftStore, 'deleteClarifyDraft')
-      .mockResolvedValue(undefined)
+    const change = stubRows(() => localWrite.promise)
     const post = vi.spyOn(api, 'post').mockResolvedValue({
       ok: true,
-      session: { ...session, status: 'answered' },
-      rerunNodeRunId: 'nr_rerun',
+      kind: 'autodispatch',
+      taskId: session.taskId,
+      sealedQuestionIds: ['q1'],
     } as never)
     vi.spyOn(api, 'put').mockResolvedValue(undefined as never)
     mockApi(session)
@@ -571,29 +587,30 @@ describe('/clarify/$nodeRunId draft durability (RFC-250 T15-T17)', () => {
 
     const question = await screen.findByTestId('clarify-question-q1')
     fireEvent.click(within(question).getAllByRole('radio')[0]!)
-    await waitFor(() => expect(clarifyDraftStore.setClarifyDraft).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(change).toHaveBeenCalledTimes(1))
     fireEvent.click(screen.getByTestId('clarify-submit-continue'))
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
-    expect(deleteDraft).not.toHaveBeenCalled()
+    expect(change).toHaveBeenCalledTimes(1)
 
     localWrite.resolve()
-    await waitFor(() =>
-      expect(deleteDraft).toHaveBeenCalledWith({
-        taskId: 'task_a',
-        intermediaryNodeRunId: 'nr_clarify',
-        roundId: 'sess_1',
-      }),
+    await waitFor(() => expect(change).toHaveBeenCalledTimes(2))
+    const [answer] = change.mock.calls[0]![1].add!
+    expect(change).toHaveBeenLastCalledWith(
+      { taskId: 'task_a', intermediaryNodeRunId: 'nr_clarify', roundId: 'sess_1' },
+      expect.objectContaining({ remove: [answer!.id], removeDraftArray: true }),
     )
   })
 
   test('latest IDB failure shows error and Retry clears it only after that generation persists', async () => {
     let writeAttempt = 0
-    vi.spyOn(clarifyDraftStore, 'getClarifyDraft').mockResolvedValue(null)
-    vi.spyOn(clarifyDraftStore, 'setClarifyDraft').mockImplementation(async () => {
+    stubRows(async ({ add = [] }) => {
+      if (add.length === 0) return
       writeAttempt += 1
       if (writeAttempt === 1) throw new Error('indexeddb quota exceeded')
     })
-    vi.spyOn(api, 'put').mockResolvedValue(undefined as never)
+    // Once the server has the answer, it does not matter any more that this browser has not.
+    const serverWrite = deferred<void>()
+    vi.spyOn(api, 'put').mockImplementation(() => serverWrite.promise as never)
     mockApi(mkSession())
     renderRoute()
 
@@ -609,6 +626,7 @@ describe('/clarify/$nodeRunId draft durability (RFC-250 T15-T17)', () => {
     expect(errorIndicator.textContent).toBe('The latest draft was not saved. Retry before leaving.')
     fireEvent.click(within(error).getByRole('button', { name: 'Retry' }))
     await waitFor(() => expect(screen.queryByTestId('clarify-draft-local-error')).toBeNull())
+    serverWrite.resolve()
     await waitFor(
       () => expect(screen.getByTestId('clarify-draft-indicator').dataset.draftStatus).toBe('saved'),
       { timeout: 2_000 },
@@ -617,8 +635,7 @@ describe('/clarify/$nodeRunId draft durability (RFC-250 T15-T17)', () => {
   })
 
   test('server 409 keeps the IDB draft local-only and exposes no misleading retry', async () => {
-    vi.spyOn(clarifyDraftStore, 'getClarifyDraft').mockResolvedValue(null)
-    vi.spyOn(clarifyDraftStore, 'setClarifyDraft').mockResolvedValue(undefined)
+    stubRows()
     vi.spyOn(api, 'put').mockRejectedValue(
       new ApiError(409, 'clarify-round-sealed', 'round sealed'),
     )
@@ -641,8 +658,7 @@ describe('/clarify/$nodeRunId draft durability (RFC-250 T15-T17)', () => {
 
   test('transient server failure is local-only with Retry, then becomes fully saved', async () => {
     let attempts = 0
-    vi.spyOn(clarifyDraftStore, 'getClarifyDraft').mockResolvedValue(null)
-    vi.spyOn(clarifyDraftStore, 'setClarifyDraft').mockResolvedValue(undefined)
+    stubRows()
     vi.spyOn(api, 'put').mockImplementation(async () => {
       attempts += 1
       if (attempts === 1) throw new ApiError(0, 'network-unreachable', 'offline')
@@ -787,8 +803,7 @@ describe('/clarify/$nodeRunId directive submit buttons (RFC-023 iter)', () => {
     )
     // First render: click continue.
     const { unmount } = renderRoute()
-    await waitFor(() => screen.getByTestId('clarify-submit-continue'))
-    fireEvent.click(screen.getByTestId('clarify-submit-continue'))
+    fireEvent.click(await enabledButton('clarify-submit-continue'))
     await waitFor(() => expect(capturedPosts.length).toBe(1))
     expect(capturedPosts[0]?.directive).toBe('continue')
     unmount()
@@ -799,8 +814,7 @@ describe('/clarify/$nodeRunId directive submit buttons (RFC-023 iter)', () => {
     // modal, the directive does not fire until Confirm.
     capturedPosts = []
     renderRoute()
-    await waitFor(() => screen.getByTestId('clarify-submit-stop'))
-    fireEvent.click(screen.getByTestId('clarify-submit-stop'))
+    fireEvent.click(await enabledButton('clarify-submit-stop'))
     await waitFor(() => screen.getByTestId('clarify-stop-modal'))
     expect(capturedPosts.length).toBe(0)
     fireEvent.click(screen.getByTestId('clarify-stop-confirm'))
@@ -844,8 +858,7 @@ describe('RFC-378 mindmap decision review uses the original submission', () => {
         session.draftAnswers = {
           q1: { ...value, confirmedBasis: clarifyAnswerBasis(question, value) },
         }
-        vi.spyOn(clarifyDraftStore, 'setClarifyDraft').mockResolvedValue(undefined)
-        vi.spyOn(clarifyDraftStore, 'deleteClarifyDraft').mockResolvedValue(undefined)
+        stubRows()
         const writes: unknown[] = []
         vi.spyOn(api, 'put').mockImplementation(async (_path, body) => {
           writes.push(body)
@@ -858,9 +871,7 @@ describe('RFC-378 mindmap decision review uses the original submission', () => {
         } as never)
         mockApi(session, [], { nodes: [] })
         renderRoute()
-        const open = await screen.findByTestId('mindmap-review-open')
-        await waitFor(() => expect(open.hasAttribute('disabled')).toBe(false))
-        fireEvent.click(open)
+        fireEvent.click(await enabledButton('mindmap-review-open'))
         expect(screen.getByTestId('mindmap-review').textContent).toContain('No baseline')
         expect(post).not.toHaveBeenCalled()
         fireEvent.click(screen.getByRole('button', { name: 'Locate / edit' }))
@@ -931,17 +942,27 @@ describe('RFC-378 mindmap decision review uses the original submission', () => {
       decision: { uncertainty: 'Retain this unknown' },
     }
     session.draftAnswers = { q1: { ...value, confirmedBasis: clarifyAnswerBasis(question, value) } }
-    vi.spyOn(clarifyDraftStore, 'setClarifyDraft').mockRejectedValue(new Error('IDB unavailable'))
+    stubRows(() => Promise.reject(new Error('IDB unavailable')))
+    // Nor does the server get to have it, which would do as well.
+    vi.spyOn(api, 'put').mockImplementation(() => new Promise(() => undefined))
     const post = vi.spyOn(api, 'post').mockResolvedValue({} as never)
     mockApi(session)
     renderRoute()
-    const open = await screen.findByTestId('mindmap-review-open')
-    await waitFor(() => expect(open.hasAttribute('disabled')).toBe(false))
+    // Opening the page writes nothing, so there has to be an edit; the answer stays confirmed.
+    fireEvent.click(await enabledButton('mindmap-review-open'))
+    fireEvent.click(screen.getByRole('button', { name: 'Locate / edit' }))
+    fireEvent.change(await screen.findByLabelText('My rationale (optional)'), {
+      target: { value: 'Retain this reason' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm this answer' }))
     await waitFor(() =>
       expect(screen.getByTestId('clarify-draft-indicator').dataset.draftStatus).toBe('error'),
     )
-    fireEvent.click(open)
-    expect(screen.getByTestId('mindmap-review').textContent).toContain('Retain this unknown')
+    fireEvent.click(screen.getByTestId('mindmap-review-open'))
+    const review = screen.getByTestId('mindmap-review')
+    expect(review.textContent).toContain('Retain this unknown')
+    expect(review.textContent).toContain('Retain this reason')
+    expect(review.textContent).toContain('The latest draft was not saved. Retry before leaving.')
     expect(screen.getByTestId('mindmap-review-submit').hasAttribute('disabled')).toBe(true)
     expect(post).not.toHaveBeenCalled()
   })
@@ -967,8 +988,7 @@ test('RFC-378 review reads sealed decisions and submits only the remaining quest
   }
   session.answers = [sealed]
   session.draftAnswers = { q2: { ...pending, confirmedBasis: clarifyAnswerBasis(second, pending) } }
-  vi.spyOn(clarifyDraftStore, 'setClarifyDraft').mockResolvedValue(undefined)
-  vi.spyOn(clarifyDraftStore, 'deleteClarifyDraft').mockResolvedValue(undefined)
+  stubRows()
   const post = vi.spyOn(api, 'post').mockResolvedValue({ ok: true } as never)
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
     const path = String(url)
@@ -982,11 +1002,10 @@ test('RFC-378 review reads sealed decisions and submits only the remaining quest
     return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
   })
   renderRoute()
-  const open = await screen.findByTestId('mindmap-review-open')
   await waitFor(() =>
     expect(screen.getByTestId('clarify-draft-indicator').dataset.draftStatus).toBe('saved'),
   )
-  fireEvent.click(open)
+  fireEvent.click(await enabledButton('mindmap-review-open'))
   expect(screen.getByTestId('mindmap-review').textContent).toContain('Original sealed choice')
   expect(screen.getByTestId('mindmap-review').textContent).toContain('Still unknown after sealing')
   await waitFor(() =>

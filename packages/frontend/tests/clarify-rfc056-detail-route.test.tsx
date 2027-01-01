@@ -211,6 +211,16 @@ function renderRoute(initialPath: string) {
   )
 }
 
+/** RFC-750: nothing can be submitted before the page has read what this browser holds. */
+async function clickStop(): Promise<void> {
+  const stop = await waitFor(() => {
+    const button = screen.getByTestId<HTMLButtonElement>('clarify-submit-stop')
+    expect(button.disabled).toBe(false)
+    return button
+  })
+  fireEvent.click(stop)
+}
+
 describe('RFC-056 /clarify/$nodeRunId — cross-clarify branch', () => {
   test('cross-clarify renders the unified stop button (shared with self-clarify)', async () => {
     mockApi({ session: crossSession() })
@@ -227,8 +237,7 @@ describe('RFC-056 /clarify/$nodeRunId — cross-clarify branch', () => {
     const captured: { url?: string; body?: unknown } = {}
     mockApi({ session: crossSession(), capturePost: captured })
     renderRoute('/clarify/nr_cross_1')
-    await waitFor(() => screen.getByTestId('clarify-submit-stop'))
-    fireEvent.click(screen.getByTestId('clarify-submit-stop'))
+    await clickStop()
     await waitFor(() => screen.getByTestId('clarify-stop-modal'))
     fireEvent.click(screen.getByTestId('clarify-stop-cancel'))
     await waitFor(() => {
@@ -241,8 +250,7 @@ describe('RFC-056 /clarify/$nodeRunId — cross-clarify branch', () => {
     const captured: { url?: string; body?: unknown } = {}
     mockApi({ session: crossSession(), capturePost: captured })
     renderRoute('/clarify/nr_cross_1')
-    await waitFor(() => screen.getByTestId('clarify-submit-stop'))
-    fireEvent.click(screen.getByTestId('clarify-submit-stop'))
+    await clickStop()
     await waitFor(() => screen.getByTestId('clarify-stop-confirm'))
     await act(async () => {
       fireEvent.click(screen.getByTestId('clarify-stop-confirm'))

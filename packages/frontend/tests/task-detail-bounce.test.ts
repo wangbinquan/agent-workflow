@@ -53,11 +53,12 @@ describe('task-detail bounce after clarify answer / review decision', () => {
     expect(s).toMatch(/const\s+navigate\s*=\s*useNavigate\(\)/)
   })
 
-  test('clarify keeps its no-taskId fallback to the /clarify list', () => {
-    // The bounce only fires when taskId is known; the cross-clarify
-    // "designer-waiting" early-return and the /clarify fallback must survive
-    // the migration to the shared helper.
-    expect(src(CLARIFY)).toMatch(/void navigate\(\{\s*to:\s*'\/clarify'\s*\}\)/)
+  test('clarify takes the task from the round that was submitted', () => {
+    // RFC-750: the page may show another round, of another task, by the time the
+    // server answers. The submitted one always has its task, so the fallback to
+    // the /clarify list for "no task known" is gone. The case that walks through
+    // it is in rfc750-clarify-reopen-detail.test.tsx (P-39).
+    expect(src(CLARIFY)).toMatch(/const \{[^}]*\btaskId\b[^}]*\} = submitted\.round\b/)
   })
 
   test('review decision handlers no longer re-inline the task query invalidation', () => {

@@ -39,9 +39,9 @@ beforeEach(() => {
   setToken('tok')
   trackClarifyDraftSaves()
   // Drafts go to memory, not to IndexedDB or the network.
-  vi.spyOn(clarifyDraftStore, 'getClarifyDraft').mockResolvedValue(null)
-  vi.spyOn(clarifyDraftStore, 'setClarifyDraft').mockResolvedValue(undefined)
-  vi.spyOn(clarifyDraftStore, 'deleteClarifyDraft').mockResolvedValue(undefined)
+  const nothing = { rows: [], damaged: [], draftArray: null }
+  vi.spyOn(clarifyDraftStore, 'readClarifyRows').mockResolvedValue(nothing)
+  vi.spyOn(clarifyDraftStore, 'changeClarifyRows').mockResolvedValue({ applied: true, gone: [] })
 })
 afterEach(() => {
   // Unmount queries before restoring fetch (see clarify-detail-route.test.tsx).
@@ -420,9 +420,12 @@ describe('the route normalises answers before they are stored (design §2.2)', (
     expect(body.decision).toEqual({ rationale: 'Waiting for the load test' })
     expect(body.confirmedBasis).toBeUndefined()
     // The local copy is the same normalised answer.
-    const local = vi.mocked(clarifyDraftStore.setClarifyDraft).mock.calls.at(-1)![1]
-    expect(local[0]).toMatchObject({ questionId: 'q1', selectedOptionIndices: [0] })
-    expect(local[0]!.decision).toEqual({ rationale: 'Waiting for the load test' })
+    const local = vi
+      .mocked(clarifyDraftStore.changeClarifyRows)
+      .mock.calls.flatMap(([, { add = [] }]) => add)
+      .at(-1)!.answer
+    expect(local).toMatchObject({ questionId: 'q1', selectedOptionIndices: [0] })
+    expect(local.decision).toEqual({ rationale: 'Waiting for the load test' })
     await waitFor(() =>
       expect(screen.getByTestId('clarify-draft-indicator').dataset.draftStatus).toBe('saved'),
     )

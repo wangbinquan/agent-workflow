@@ -79,4 +79,10 @@ describe('RFC-023 bugfix #4 — clarify question form CSS contract', () => {
     // Sanity: .btn--primary exists and uses the filled accent role.
     expect(css).toMatch(/\.btn--primary\s*\{[^}]*var\(--accent-fill\)/)
   })
+
+  // RFC-750: on the real page a short reason ("Internal server error.") stood next to the buttons.
+  test('the reason of a failed submission has a row of its own above the buttons', () => {
+    const css = readFileSync(STYLES_CSS, 'utf8')
+    expect(css).toMatch(/\.clarify-detail__footer > \.error-box \{\s*flex: 1 0 100%;/)
+  })
 })

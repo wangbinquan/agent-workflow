@@ -265,6 +265,8 @@ const sourceGuardFiles = [
   'tests/rfc630-observation-names-guard.test.ts',
   'tests/rfc633-observation-limits-removed.test.ts',
   'tests/rfc741-retired-code-surfaces.test.ts',
+  'tests/rfc750-clarify-random-walk.test.ts',
+  'tests/rfc750-clarify-unconfirmed-decision.test.ts',
   'tests/root-language-wiring.test.ts',
   'tests/route-ux-inventory.test.ts',
   'tests/running-node-highlight-styles.test.ts',

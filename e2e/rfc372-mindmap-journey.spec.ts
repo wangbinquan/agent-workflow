@@ -377,7 +377,10 @@ test('predefined directions → self and cross mindmaps → deep answers → fin
     generatingBranch.getByRole('heading', { name: '预约数据采用哪种一致性？', exact: true }),
   ).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(generatingBranch.getByRole('status')).toContainText('Generating questions')
+  // RFC-750: the answer area has a status of its own while this browser is being read.
+  await expect(
+    generatingBranch.getByRole('status').filter({ hasText: 'Generating questions' }),
+  ).toBeVisible()
   const canceled = page.waitForResponse(
     (response) => response.request().method() === 'DELETE' && response.url().includes('/followup/'),
   )

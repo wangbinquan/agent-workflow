@@ -4,8 +4,9 @@
 // canvas is mounted; that handles the "task page tab + clarify list" case.
 // But the dedicated `/clarify/$nodeRunId` page is not under /tasks and
 // usually doesn't have a task subscription. This hook fills that gap: it
-// subscribes to /ws/tasks/{taskId}. The clarify.* event types invalidate the
-// three clarify query keys, task.status the task and its question board.
+// subscribes to /ws/tasks/{taskId}. The clarify.* event types and the
+// node.status of the round's own run invalidate the three clarify query keys,
+// task.status the task and its question board.
 //
 // `taskId` is read from the session payload — pass `null` until the page
 // has loaded the session, then the hook lazily upgrades to the live
@@ -52,13 +53,13 @@ function clarifySurface(ctx: UseClarifyWsOpts): QueryKey[] {
 const RULES: WsInvalidationRules<TaskWsMessage, UseClarifyWsOpts> = {
   // RFC-099 (D14): collaborative draft frames — refetch the focused round
   // (brings the latest draftAnswers + per-question attribution) and let
-  // the page show "X just edited question N".
+  // the page show "X just edited question N". Another round is not refetched before it is
+  // opened: a round left right after typing would go on naming the last editor before that.
   'clarify.draft.updated': (msg, ctx) => {
-    if (ctx.intermediaryNodeRunId === null || msg.nodeRunId !== ctx.intermediaryNodeRunId) {
-      return
+    if (msg.nodeRunId === ctx.intermediaryNodeRunId) {
+      ctx.onDraftUpdated?.({ questionId: msg.questionId, editor: msg.editor })
     }
-    ctx.onDraftUpdated?.({ questionId: msg.questionId, editor: msg.editor })
-    return [CLARIFY_QUERY_KEYS.detail(ctx.intermediaryNodeRunId)]
+    return [CLARIFY_QUERY_KEYS.detail(msg.nodeRunId)]
   },
   // RFC-372 O8: a follow-up started or settled; the round reports its state.
   'clarify.followup.updated': (msg, ctx) =>
@@ -83,16 +84,20 @@ const RULES: WsInvalidationRules<TaskWsMessage, UseClarifyWsOpts> = {
   'wg.message.created': NO_REFRESH,
   'wg.assignment.updated': NO_REFRESH,
   'wg.gate.updated': NO_REFRESH,
-  // Known gap: a round still open when the task is done or canceled, when clarification is
-  // switched off in a workgroup, or when the wrapper around it starts over is closed without a
-  // clarify frame, and the page keeps showing it as waiting until something else refreshes it
+  // The only frame when somebody submits the whole round in the answer dialog of the task page, and
+  // when a round still open is closed because the task is done.
+  'node.status': (msg, ctx) =>
+    ctx.intermediaryNodeRunId !== null && msg.nodeRunId === ctx.intermediaryNodeRunId
+      ? clarifySurface(ctx)
+      : undefined,
+  // Known gap: no frame follows when a round still open is closed because the task is canceled,
+  // because the last human member is taken out of the workgroup, or because the wrapper around it
+  // starts over, and none tells of single questions that are submitted in the answer dialog. The
+  // page keeps showing them as waiting for an answer until something else refreshes it
   // (docs/audit-backlog.md, "澄清页：任务结束或工作组关闭澄清后，页面仍显示这一轮在等回答").
-  // A refetch of the round on these frames would not close it. task.status and task.done are sent
-  // before the round is closed. The node.status of the round's own run follows the closing when the
-  // task is done, but precedes it when the task is canceled, and is not sent when the last human
-  // member is taken out of the workgroup.
+  // Reading the round again on task.status or task.done would not help: they are sent before it is
+  // closed.
   'task.done': NO_REFRESH,
-  'node.status': NO_REFRESH,
   // The output of a running node is not on this page.
   'node.event': NO_REFRESH,
   // Reviews are not on this page.

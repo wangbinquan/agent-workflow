@@ -17228,6 +17228,12 @@ button.changes__narrative-ref:hover {
   margin-left: auto;
 }
 
+/* Why a submission failed or was stopped: above the buttons, also where a short reason would fit
+   next to them. */
+.clarify-detail__footer > .error-box {
+  flex: 1 0 100%;
+}
+
 /* RFC-023 directive iteration: two submit buttons share a group container
    so they sit together at the footer's right edge while keeping the draft
    indicator on the left. `.clarify-detail__footer .btn` above still pins

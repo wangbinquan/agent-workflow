@@ -17,6 +17,7 @@ export const FRONTEND_CROSS_PACKAGE_TESTS = Object.freeze([
   'tests/rfc271-export-button.test.tsx',
   'tests/rfc323-adapter-surface-retirement.test.ts',
   'tests/rfc370-v3-hosted-access.test.tsx',
+  'tests/rfc750-clarify-draft-server.test.ts',
   'tests/session-tab-grep.test.ts',
   'tests/task-wizard-builders.test.ts',
 ] as const)

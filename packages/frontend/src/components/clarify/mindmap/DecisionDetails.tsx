@@ -13,16 +13,23 @@ const fields = ['rationale', 'tradeoff', 'uncertainty', 'validationOwner', 'revi
 /** Everything except the rationale, which the inline layout keeps in view. */
 const more = fields.slice(1)
 
-export function DecisionReadback({ decision }: { decision?: ClarifyDecision }) {
+export function DecisionReadback({
+  decision,
+  hideUnmarked = false,
+}: {
+  decision?: ClarifyDecision
+  /** Where nothing says what "Unmarked" is about, it is left out. */
+  hideUnmarked?: boolean
+}) {
   const { t } = useTranslation()
+  const status = decision?.status ?? 'unmarked'
   return (
     <div className="mindmap-decision__readback">
-      <span
-        className="mindmap-decision__status"
-        data-decision-status={decision?.status ?? 'unmarked'}
-      >
-        {t(`mindmap.decision.${decision?.status ?? 'unmarked'}`)}
-      </span>
+      {!(hideUnmarked && status === 'unmarked') && (
+        <span className="mindmap-decision__status" data-decision-status={status}>
+          {t(`mindmap.decision.${status}`)}
+        </span>
+      )}
       <dl>
         {fields.map((field) =>
           decision?.[field] ? (

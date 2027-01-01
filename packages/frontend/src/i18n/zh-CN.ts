@@ -6337,6 +6337,50 @@ export interface Resources {
       keyboardHint: string
       lockedNote: string
     }
+    // RFC-750: the answers this browser still keeps and the server does not have.
+    kept: {
+      serverDiffers: string
+      serverNone: string
+      earlier: string
+      readOnly: string
+      use: string
+      discard: string
+      gotIt: string
+      failed: string
+      empty: string
+      summary: string
+      show: string
+      unusedInRound: string
+      viewOnPage: string
+      readFailed: string
+      damaged: string
+    }
+    // RFC-750: a submission or a follow-up that such an answer holds up.
+    unsynced: {
+      submitStopped_one: string
+      submitStopped_other: string
+      submitChanged_one: string
+      submitChanged_other: string
+      submitTaken_one: string
+      submitTaken_other: string
+      submitUnsaved: string
+      followupStopped_one: string
+      followupStopped_other: string
+      followupChanged_one: string
+      followupChanged_other: string
+      followupTaken_one: string
+      followupTaken_other: string
+      followupClosed: string
+      title: string
+      body: string
+      goBack: string
+      submitAnyway: string
+      question: string
+      titleOnly: string
+      questionSeparator: string
+      round: string
+      roundSeparator: string
+    }
     question: {
       single: { customLabel: string }
       multi: { customLabel: string; customPlaceholder: string }
@@ -15089,6 +15133,54 @@ export const zhCN: Resources = {
       keyboardHint: '快捷键：数字键 1–N 选择选项 · Enter 跳下一题 / 提交',
       lockedNote: '该问题已在「集中回答」处理，此处只读、提交时不再重复下发。',
     },
+    kept: {
+      serverDiffers:
+        'Q{{n}}「{{title}}」：服务端现在是另一份答案（表单里现在就是它）。你在这个浏览器里还留着一份：',
+      serverNone:
+        'Q{{n}}「{{title}}」：服务端现在没有这一题的答案（表单现在是空的）。你在这个浏览器里还留着一份：',
+      earlier: 'Q{{n}}「{{title}}」：你在这个浏览器里先前还写过一份，没有送到：',
+      readOnly: 'Q{{n}}「{{title}}」已经提交或关闭。你在这个浏览器里还留着一份没有用上的答案：',
+      use: '用这份',
+      discard: '不用这份',
+      gotIt: '知道了',
+      failed: '没有处理成功，请再点一次。',
+      empty: '（空）',
+      summary: '有 {{count}} 题，这个浏览器里还留着另一份答案。',
+      show: '去看',
+      unusedInRound: '这一轮有你没用上的答案。',
+      viewOnPage: '到澄清页查看',
+      readFailed: '无法确认本机是否还留着没同步的答案；请重试。',
+      damaged: '本机为这一轮留着的一份答案已经损坏，无法补发。',
+    },
+    unsynced: {
+      submitStopped_one:
+        '{{questions}}在服务端已是另一份答案，没有提交。现在表单里是服务端那份，你的在题旁边；选好后再点提交。',
+      submitStopped_other:
+        '{{questions}}在服务端已是另一份答案，没有提交。现在表单里是服务端那份，你的在题旁边；选好后再点提交。',
+      submitChanged_one: '{{questions}}在服务端已经变了，没有提交。看过之后，再点提交。',
+      submitChanged_other: '{{questions}}在服务端已经变了，没有提交。看过之后，再点提交。',
+      submitTaken_one: '{{titles}}已经在别处提交了，这次没有提交。要交其余的题，请再点提交。',
+      submitTaken_other: '{{titles}}已经在别处提交了，这次没有提交。要交其余的题，请再点提交。',
+      submitUnsaved: '{{questions}}没能先存到服务端，这次没有提交。请再点提交。',
+      followupStopped_one:
+        '{{questions}}在服务端已是另一份答案，没有生成追问。选好用哪一份后再试。',
+      followupStopped_other:
+        '{{questions}}在服务端已是另一份答案，没有生成追问。选好用哪一份后再试。',
+      followupChanged_one: '{{questions}}在服务端已经变了，没有生成追问。看过之后再试。',
+      followupChanged_other: '{{questions}}在服务端已经变了，没有生成追问。看过之后再试。',
+      followupTaken_one: '{{titles}}已经在别处提交了，没有生成追问。',
+      followupTaken_other: '{{titles}}已经在别处提交了，没有生成追问。',
+      followupClosed: '本轮反问已封存，没有生成追问。',
+      title: '有答案还没有同步到服务端',
+      body: '{{questions}}没能先存到服务端。仍然提交的话，交上去的是表单里的内容；如果别人改过这几题，会被换掉。',
+      goBack: '回去看看',
+      submitAnyway: '仍然提交',
+      question: 'Q{{n}}「{{title}}」',
+      titleOnly: '「{{title}}」',
+      questionSeparator: '、',
+      round: '{{round}}：{{questions}}',
+      roundSeparator: '；',
+    },
     question: {
       single: { customLabel: '其他（自定义）' },
       multi: {
@@ -15767,7 +15859,7 @@ export const zhCN: Resources = {
     answerPaneTitle: '集中回答待指派问题',
     answerPaneEmpty: '没有待回答的问题。',
     answerPaneHint: '在此回答所有待指派问题；提交后进入「待指派」，再到看板选择处理 agent 并下发。',
-    answerPaneResubmitHint: '该问题已回答——已预填原答案，重新提交将覆盖。',
+    answerPaneResubmitHint: '该问题已回答——重新提交将覆盖原答案。',
     answerPanePartialFailed: '{{count}} 轮提交失败；成功的轮次已保存。',
     answerPaneSubmit: '提交答案',
     answerPaneSubmitCount: '提交答案（{{count}}）',

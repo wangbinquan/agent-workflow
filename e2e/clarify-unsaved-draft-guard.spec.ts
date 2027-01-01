@@ -12,14 +12,17 @@
 //
 // 确定性前提：把 `clarify-drafts` 这个 store 的**写事务完成通知**扣住不发（数据照常落盘，
 // 只是不告诉页面）。这不是伪造一个不存在的状态——它就是 `dirtyRef` 定义的那个状态
-// （`latestGeneration > localAckGeneration`，clarify.detail.tsx），也正是这道闸
-// 存在的理由。不扣的话窗口是毫秒级，用例只能靠抢跑，那种「本地绿、CI 红」的用例本仓不写。
+// （`latestGeneration > localAckGeneration`，lib/clarify/roundQueue.ts 的 `localDirty`），也正是
+// 这道闸存在的理由。不扣的话窗口是毫秒级，用例只能靠抢跑，那种「本地绿、CI 红」的用例本仓不写。
+//
+// 发往服务端的那次保存也要扣住（RFC-750）：服务端确认了，这份答案就不再需要本机那一份，
+// 页面随之不脏、弹窗自己收起，用例又回到抢跑上。
 //
 // 判据取自源码单一事实源：
 //   lib/clarify/draftStore.ts  本地写在 tx.oncomplete 上 resolve
-//   lib/clarify/durability.ts  本地写**不**走防抖（防抖只在服务端队列上）
-//   routes/clarify.detail.tsx
-//     dirtyRef = latestGeneration > localAckGeneration；三个回调：保存并离开 / 放弃 / （默认留下）
+//   lib/clarify/durability.ts  本地写**不**走防抖（防抖只在服务端队列上）；服务端确认即删掉本机那行
+//   lib/clarify/roundQueue.ts  localDirty = latestGeneration > localAckGeneration
+//   routes/clarify.detail.tsx  dirtyRef 取自 localDirty；三个回调：保存并离开 / 放弃 / （默认留下）
 //   components/split/UnsavedChangesGuard.tsx
 //     onSaveAndProceed 必须同步清 dirtyRef，否则 fail closed；四个 testid
 
@@ -29,6 +32,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
+import { deferredGate, onDraftSave, type DeferredGate } from './helpers/clarifySaves'
 import { expect, sharedClarifyTest as test, type DaemonHandle } from './shared-clarify-fixture'
 
 test.describe.configure({ mode: 'serial' })
@@ -38,6 +42,7 @@ let daemon: DaemonHandle
 let repoDir: string
 let taskId: string
 let nodeRunId: string
+let heldSaves: DeferredGate | undefined
 
 /** 每条用例一个唯一的自定义文本——理由见 openDirty 的注释。 */
 const MARKER_STAY = 'rfc319-b44-stay'
@@ -122,13 +127,18 @@ const releaseAcks = (page: Page) =>
 /**
  * 打开澄清页、扣住回执、改一个答案 ⇒ 页面进入「有未落盘草稿」的状态。
  *
- * `marker` 每条用例必须不同：RFC-099 D8 的服务端逐题草稿是协作事实源，上一条用例
- * 留下的草稿会在下一条载入时被采纳为基线；再「改」成同一个值时 `recordChange`
- * 判为无变化直接返回（`lib/clarify/durability.ts`），页面根本不会变脏，
- * 于是整条用例会在一个**没有前提**的状态上断言。实撞：第三条用例首次运行即红在
- * 「指示器应为 saving、实际是 saved」。
+ * `marker` 每条用例必须不同：上一条用例存到服务端的草稿，下一条打开时已经在表单里
+ * （RFC-099 D8）；再「改」成同一个值时 `edit` 判为没有变化直接返回（`lib/clarify/durability.ts`），
+ * 页面根本不会变脏，于是整条用例会在一个**没有前提**的状态上断言。实撞：第三条用例首次运行
+ * 即红在「指示器应为 saving、实际是 saved」。
  */
 async function openDirty(page: Page, marker: string): Promise<void> {
+  const saves = deferredGate()
+  heldSaves = saves
+  await onDraftSave(page, nodeRunId, async (route) => {
+    await saves.wait
+    await route.continue()
+  })
   await installDraftAckHold(page)
   await page.addInitScript(
     ({ baseUrl, token }) => {
@@ -253,6 +263,8 @@ test.beforeAll(async ({ clarifyDaemon }) => {
   nodeRunId = session!.intermediaryNodeRunId
 })
 
+test.afterEach(() => heldSaves?.release())
+
 test.afterAll(async () => {
   if (repoDir !== undefined) rmSync(repoDir, { recursive: true, force: true })
 })
@@ -303,9 +315,9 @@ test('「放弃」放行：不再拦，直接走到目标页 @nightly', async ({
   await page.getByTestId('unsaved-discard').click()
   await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}(\\?|$)`), { timeout: 15_000 })
   await expect(page.getByTestId('unsaved-guard-dialog')).toHaveCount(0)
-  // 说明：这里**不**断言「草稿真的没了」。放弃只删本地副本，而 RFC-099 D8 的
-  // 服务端逐题草稿是协作事实源、回来时它会赢——把两者混在一条断言里，
-  // 红了也分不清是哪一边。这一段由单测分两截守着：放弃会调 `onDiscard`
-  // （unsaved-guard.test.tsx），本地副本删掉之后读不到（clarify-draft-store.test.ts）。
+  // 说明：这里**不**断言「草稿真的没了」。放弃把这题退回上一次写进本机的那份，没有就退回
+  // 服务端确认过的那份（RFC-750 §5.6）；可被放弃的那次也许已经发出，要等它有了结果才换得掉，
+  // 而它在这里还扣着——混在一条断言里，红了也分不清是哪一边。这一段由单测分两截守着：
+  // 放弃会调 `onDiscard`（unsaved-guard.test.tsx），退回的是哪一份（clarify-draft-durability.test.ts）。
   await releaseAcks(page)
 })

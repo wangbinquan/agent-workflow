@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   clarifySkipStatus,
@@ -31,6 +31,8 @@ export function DecisionReviewDialog(props: {
    *  elsewhere. The dialog is then only the decision summary. */
   readonly?: boolean
   blockReason?: string
+  /** What the user should know of the answers before submitting them. */
+  notice?: ReactNode
   followupFailed: boolean
   error: unknown
   isCross: boolean
@@ -195,6 +197,7 @@ export function DecisionReviewDialog(props: {
         ))}
         {!readonly && (
           <div className="mindmap-review__next">
+            {props.notice}
             <Segmented
               value={props.directive}
               onChange={props.onDirective}

@@ -20,6 +20,8 @@ import {
 import { mindmapFollowupLimit, composeMindmapFollowup } from '../src/lib/clarify/mindmap/followup'
 import { createClarifyDraftDurabilityController } from '../src/lib/clarify/durability'
 import { answersEqual } from '../src/lib/clarify/answers'
+import { clarifyRound } from './helpers/clarifyDraftServer'
+import { CLARIFY_ROUND_KEY, createMemoryRowStore } from './helpers/clarifyRowStore'
 
 const render = createMindmapCanvasRender(({ onSelect }) => (
   <button onClick={() => onSelect('q:q')}>Select question</button>
@@ -204,33 +206,49 @@ test('specific prompts stay editable and failed follow-up retries the same branc
 })
 
 test('durable snapshots deep copy decisions and remote decision-only changes are adopted', async () => {
-  const local: ClarifyAnswer[][] = [],
-    server: ClarifyAnswer[] = []
+  const server: ClarifyAnswer[] = []
+  const local = createMemoryRowStore()
+  const round = (stored: ClarifyAnswer, updatedAt: number) =>
+    clarifyRound({
+      questions: [q],
+      draftAnswers: { q: stored },
+      answerAttributions: { q: { userId: 'me', role: 'owner', updatedAt } },
+    })
   const controller = createClarifyDraftDurabilityController({
-    initialAnswers: [base],
-    serverAnswers: [base],
-    debounceMs: 0,
-    writeLocal: async ({ answers }) => {
-      local.push(answers)
+    key: CLARIFY_ROUND_KEY,
+    userId: 'me',
+    now: () => 0,
+    schedule: () => () => undefined,
+    newId: () => 'row-1',
+    send: async ({ answer: sent }) => {
+      server.push(sent)
+      return { updatedAt: 2000 }
     },
-    writeServer: async ({ answer }) => {
-      server.push(answer)
-    },
+    read: () => local.read(CLARIFY_ROUND_KEY),
+    change: (change) => local.change(CLARIFY_ROUND_KEY, change),
+    fetchRound: () => null,
   })
+  controller.attach(round(base, 1000), await local.read(CLARIFY_ROUND_KEY), new Set())
   const edited = { ...base, decision: { rationale: 'First rationale' } }
-  controller.recordChange([edited], 'q')
+  controller.edit('q', edited)
   edited.decision.rationale = 'Mutation after enqueue'
   await controller.flushLocal()
+  expect(local.rows(CLARIFY_ROUND_KEY).map((row) => row.answer.decision?.rationale)).toEqual([
+    'First rationale',
+  ])
   await controller.flushServer()
-  expect(local.at(-1)?.[0]?.decision?.rationale).toBe('First rationale')
   expect(server.at(-1)?.decision?.rationale).toBe('First rationale')
   const persisted = server.at(-1)!
   const remote = { ...persisted, decision: { uncertainty: 'A collaborator changed this' } }
   expect(answersEqual(persisted, remote)).toBe(false)
-  expect(controller.tryAdoptRemote('q', persisted, remote)).toBe(true)
-  await controller.flushLocal()
-  expect(local.at(-1)?.[0]?.decision?.uncertainty).toBe('A collaborator changed this')
+  controller.loadRound(round(remote, 3000))
+  expect(controller.question('q')?.answer.decision).toEqual({
+    uncertainty: 'A collaborator changed this',
+  })
+  // RFC-750: somebody else's draft is shown, but neither kept in this browser nor sent back.
   await controller.seal()
+  expect(local.rows(CLARIFY_ROUND_KEY)).toEqual([])
+  expect(server).toHaveLength(1)
 })
 
 test('a real DOM selection becomes a removable quote on the same follow-up target', async () => {

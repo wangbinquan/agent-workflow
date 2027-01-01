@@ -5,10 +5,11 @@
 // at v2, review's `open(name, 1)` threw VersionError → review draft persistence
 // silently died. review/draftStore.ts had ZERO tests.
 //
-// TESTABILITY NOTE: happy-dom provides no `indexedDB`, so the version-conflict
-// cannot be reproduced behaviourally here (both stores take the null-DB no-op
-// path). Real behavioural IDB testing needs `fake-indexeddb` — a follow-up that
-// would also un-no-op the existing clarify round-trip. Until then the recurrence
+// TESTABILITY NOTE: this file runs without an `indexedDB` and in a group where
+// no global may be replaced, so the version-conflict cannot be reproduced
+// behaviourally here (both stores take the null-DB no-op path; what they do with
+// a database is covered with the in-memory one of RFC-750, see
+// rfc750-clarify-rows.test.ts and clarify-draft-store.test.ts). The recurrence
 // guard is STRUCTURAL: the drift that caused the bug was two files declaring
 // their own version/opener, so assert that (a) both go through the single
 // façade and (b) every store they use is one the façade creates. That is the
@@ -21,7 +22,13 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { DRAFT_DB_NAME, DRAFT_DB_VERSION, DRAFT_STORES, openDraftDb } from '../src/lib/draftDb'
 import { getDraft, setDraft, deleteDraft, listDrafts } from '../src/lib/review/draftStore'
-import { getClarifyDraft, setClarifyDraft, listClarifyDrafts } from '../src/lib/clarify/draftStore'
+import {
+  changeClarifyRows,
+  getClarifyDraft,
+  listClarifyDrafts,
+  readClarifyRows,
+} from '../src/lib/clarify/draftStore'
+import { clarifyAnswer, unconfirmedRow } from './helpers/clarifyRowStore'
 
 const src = (rel: string): string => readFileSync(resolve(__dirname, '..', 'src', rel), 'utf8')
 
@@ -85,10 +92,9 @@ describe('draft stores share the IndexedDB-unavailable path (F3 wiring)', () => 
   it('clarify reads stay empty while writes reject visibly on the same null path', async () => {
     const key = { taskId: 't', intermediaryNodeRunId: 'n', roundId: 'r' }
     await expect(
-      setClarifyDraft(key, [
-        { questionId: 'q', selectedOptionIndices: [], selectedOptionLabels: [], customText: '' },
-      ]),
+      changeClarifyRows(key, { add: [unconfirmedRow('row', clarifyAnswer('q'))] }),
     ).rejects.toThrow('clarify draft storage unavailable')
+    expect(await readClarifyRows(key)).toEqual({ rows: [], damaged: [], draftArray: null })
     expect(await getClarifyDraft(key)).toBeNull()
     expect(await listClarifyDrafts({ taskId: 't' })).toEqual([])
   })

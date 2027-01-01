@@ -4458,7 +4458,7 @@
     {
       "id": "HUMAN-10",
       "domain": "人机交互门：澄清 / 评审 / 反问 / 人工门",
-      "title": "反问逐题协作草稿：逐题 last-write-wins、逐题归属记录、提交后冻结",
+      "title": "反问逐题协作草稿：不带条件的保存逐题 last-write-wins、逐题归属记录、提交后冻结",
       "risk": "P2",
       "tier": "nightly",
       "status": "covered",
@@ -4488,6 +4488,26 @@
         {
           "file": "e2e/rfc250-interaction-integrity.spec.ts",
           "test": "Clarify late ack cannot bless the latest generation; retry preserves and saves it"
+        },
+        {
+          "file": "e2e/rfc250-interaction-integrity.spec.ts",
+          "test": "Clarify answer whose save failed after leaving is restored and resent on reopening"
+        },
+        {
+          "file": "e2e/rfc250-interaction-integrity.spec.ts",
+          "test": "Clarify edits made in two tabs both survive failed saves"
+        },
+        {
+          "file": "e2e/rfc250-interaction-integrity.spec.ts",
+          "test": "Clarify save that reached the server without a reply is recognised on reopening"
+        },
+        {
+          "file": "e2e/rfc372-mindmap.spec.ts",
+          "test": "Mindmap answer with a note that reached the server without a reply is recognised on reopening"
+        },
+        {
+          "file": "e2e/rfc250-interaction-integrity.spec.ts",
+          "test": "Clarify answer a colleague changed meanwhile is offered, not overwritten"
         }
       ]
     },

@@ -13,6 +13,7 @@ import { api } from '@/api/client'
 import { useActor, usePermission } from '@/hooks/useActor'
 import { accountMenuLabel } from '@/lib/account-user-presentation'
 import { clearAllClarifyDrafts } from '@/lib/clarify/draftStore'
+import { clarifyRoundQueues } from '@/lib/clarify/roundQueue'
 import { clearAllReviewDrafts } from '@/lib/review/draftStore'
 import { clearAllPatReconciliationMarkers } from '@/lib/pat-reconciliation'
 import { clearAllTaskWizardDrafts } from '@/lib/task-wizard-draft'
@@ -38,6 +39,10 @@ export function UserMenu() {
   }, [open])
 
   async function logout() {
+    // RFC-750 §5.7: signing out does not reload the page, so the save queues of clarify answers
+    // have to stop and be forgotten first. A write still waiting there would bring back what is
+    // cleared below, and signing in again would find the unsent answers in memory.
+    const clarifyStopped = clarifyRoundQueues.signOut()
     try {
       await api.post('/api/auth/logout', {})
     } catch {
@@ -57,6 +62,7 @@ export function UserMenu() {
     } catch {
       // Private-mode/sessionStorage failures must not trap the user in-session.
     }
+    await clarifyStopped
     await Promise.all([clearAllClarifyDrafts(), clearAllReviewDrafts()])
     setOpen(false)
     navigate({ to: '/auth' })
@@ -84,7 +90,9 @@ export function UserMenu() {
               // Best effort; the actor/source namespace and TTL still prevent
               // another identity from adopting this envelope.
             }
-            void Promise.all([clearAllClarifyDrafts(), clearAllReviewDrafts()])
+            // The queues first, as in `logout`.
+            void clarifyRoundQueues.signOut().then(() => clearAllClarifyDrafts())
+            void clearAllReviewDrafts()
             navigate({ to: '/auth' })
           }}
           title={t('userMenu.signedOutHint', {

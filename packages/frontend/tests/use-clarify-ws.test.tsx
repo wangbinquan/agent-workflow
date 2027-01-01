@@ -119,4 +119,63 @@ describe('useClarifyWs', () => {
       [{ queryKey: TASK_QUERY_KEYS.questions('task_a') }],
     ])
   })
+
+  // RFC-750, implementation gate: a colleague submitted the round in the answer dialog of the task page, and the open
+  // clarify page went on taking answers. No clarify frame is sent then, only that the round's own run is done.
+  test('node.status refetches the round, the list and the badge for the run of the round, and for no other', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')
+    render(
+      <QueryClientProvider client={qc}>
+        <Probe taskId="task_a" nodeRunId="nr_clarify" />
+      </QueryClientProvider>,
+    )
+    await new Promise((r) => setTimeout(r, 0))
+    const sock = MockSocket.instances[MockSocket.instances.length - 1]!
+    act(() => sock.fireOpen())
+    invalidateSpy.mockClear()
+    const refetched = (nodeRunId: string): unknown[] => {
+      act(() =>
+        sock.fireMessage({ id: 1, type: 'node.status', nodeRunId, nodeId: 'c1', status: 'done' }),
+      )
+      return invalidateSpy.mock.calls.map(([filters]) => filters?.queryKey)
+    }
+    expect(refetched('nr_worker')).toEqual([])
+    expect(refetched('nr_clarify')).toEqual([
+      ['clarify', 'detail', 'nr_clarify'],
+      ['clarify', 'list'],
+      ['clarify', 'pending-count'],
+    ])
+  })
+
+  // RFC-750, implementation gate: typed, went to the next round at once and came back within the five seconds in which a
+  // round counts as fresh. The text was there, and the line below it still named the colleague who had edited it before.
+  test('clarify.draft.updated of a round that is not on the screen: fetched when it is opened again', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <Probe taskId="task_a" nodeRunId="nr_clarify" />
+      </QueryClientProvider>,
+    )
+    await new Promise((r) => setTimeout(r, 0))
+    const sock = MockSocket.instances[MockSocket.instances.length - 1]!
+    act(() => sock.fireOpen())
+    for (const run of ['nr_clarify', 'nr_left', 'nr_third']) {
+      qc.setQueryData(['clarify', 'detail', run], { id: run })
+    }
+    act(() =>
+      sock.fireMessage({
+        id: -1,
+        type: 'clarify.draft.updated',
+        nodeRunId: 'nr_left',
+        roundId: 'r1',
+        questionId: 'q1',
+        editor: { userId: 'u1', displayName: 'U1', role: 'user' },
+        ts: 1,
+      }),
+    )
+    const isStale = (run: string) =>
+      qc.getQueryState(['clarify', 'detail', run])?.isInvalidated === true
+    expect(['nr_clarify', 'nr_left', 'nr_third'].filter(isStale)).toEqual(['nr_left'])
+  })
 })

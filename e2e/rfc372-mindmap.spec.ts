@@ -10,6 +10,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
+import {
+  deferredGate,
+  leaveForTask,
+  onDraftSave,
+  replyUnavailable,
+  unconfirmedAnswers,
+} from './helpers/clarifySaves'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(300_000)
@@ -88,13 +95,17 @@ function seedAuth(page: Page): Promise<void> {
   )
 }
 
-test.beforeAll(async ({ clarifyMindmapContext }) => {
-  repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc372-mindmap-repo-'))
-  writeFileSync(join(repoDir, 'README.md'), '# rfc319 b62 fixture\n', 'utf-8')
-  initGitRepo(repoDir)
-  daemon = clarifyMindmapContext.daemon
+interface MindmapRound {
+  taskId: string
+  nodeRunId: string
+  iteration: number
+}
 
-  const agentName = 'rfc372-mindmap-designer'
+/**
+ * A task of its own, up to its first questions. The stub asks once per agent name, and a daemon
+ * takes a name once.
+ */
+async function startMindmapRound(agentName: string): Promise<MindmapRound> {
   const agent = await api<{ id: string }>('/api/agents', {
     method: 'POST',
     body: JSON.stringify({
@@ -109,7 +120,7 @@ test.beforeAll(async ({ clarifyMindmapContext }) => {
   const wf = await api<{ id: string }>('/api/workflows', {
     method: 'POST',
     body: JSON.stringify({
-      name: 'rfc372-mindmap-clarify',
+      name: `${agentName}-clarify`,
       description: 'RFC-319 B62 clarify detail states',
       definition: {
         $schema_version: 7,
@@ -156,21 +167,20 @@ test.beforeAll(async ({ clarifyMindmapContext }) => {
   const task = await api<{ id: string }>('/api/tasks', {
     method: 'POST',
     body: JSON.stringify({
-      name: 'rfc372-mindmap-task',
+      name: `${agentName}-task`,
       workflowId: wf.id,
       repoUrl: repoRemoteUrl(repoDir),
       ref: 'main',
       inputs: { topic: 'order_status enum' },
     }),
   })
-  taskId = task.id
 
   let row: ClarifyRow | undefined
   await expect
     .poll(
       async () => {
         const rows = await api<ClarifyRow[]>(
-          `/api/clarify?status=awaiting_human&taskId=${encodeURIComponent(taskId)}`,
+          `/api/clarify?status=awaiting_human&taskId=${encodeURIComponent(task.id)}`,
         )
         row = rows[0]
         return row !== undefined
@@ -178,8 +188,19 @@ test.beforeAll(async ({ clarifyMindmapContext }) => {
       { timeout: 180_000 },
     )
     .toBe(true)
-  nodeRunId = row!.intermediaryNodeRunId
-  roundIteration = row!.iteration
+  return { taskId: task.id, nodeRunId: row!.intermediaryNodeRunId, iteration: row!.iteration }
+}
+
+test.beforeAll(async ({ clarifyMindmapContext }) => {
+  repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc372-mindmap-repo-'))
+  writeFileSync(join(repoDir, 'README.md'), '# rfc319 b62 fixture\n', 'utf-8')
+  initGitRepo(repoDir)
+  daemon = clarifyMindmapContext.daemon
+
+  const round = await startMindmapRound('rfc372-mindmap-designer')
+  taskId = round.taskId
+  nodeRunId = round.nodeRunId
+  roundIteration = round.iteration
 })
 
 test.afterAll(async () => {
@@ -370,4 +391,76 @@ test('large projection keeps the canvas and virtual outline bounded at depth 100
   expect(await workspace.getByRole('option').count()).toBeLessThan(60)
   await page.screenshot({ path: testInfo.outputPath('mindmap-5000.png'), fullPage: true })
   await page.unrouteAll({ behavior: 'wait' })
+})
+
+// RFC-750 §8.5. A note and the mark of a confirmed answer take the same way as the picked option,
+// and an answer that has been through the server must still count as the same one.
+test('Mindmap answer with a note that reached the server without a reply is recognised on reopening', async ({
+  page,
+}) => {
+  const note = '  both teams know it already  '
+  const round = await startMindmapRound('rfc750-mindmap-unanswered-save')
+  const draftPath = `/api/clarify/${round.nodeRunId}/draft`
+  const left = deferredGate()
+  let replies = true
+  let unanswered = 0
+  const saves = await onDraftSave(page, round.nodeRunId, async (route) => {
+    if (replies) {
+      await route.continue()
+      return
+    }
+    await left.wait
+    await api(draftPath, { method: 'PUT', body: route.request().postData() })
+    await replyUnavailable(route)
+    unanswered += 1
+  })
+  const database = page.getByRole('treeitem', { name: /Which database should we use/ })
+  const panel = questionPanel(page)
+  const rationale = panel.getByRole('textbox', { name: 'My rationale (optional)', exact: true })
+  const indicator = page.getByTestId('clarify-draft-indicator')
+
+  try {
+    await seedAuth(page)
+    await openClarify(page, round.nodeRunId)
+    await database.click()
+    await panel.getByLabel('Postgres', { exact: false }).first().check()
+    await rationale.fill(note)
+    await expect(indicator).toHaveAttribute('data-draft-status', 'saved')
+    const before = saves.length
+
+    replies = false
+    await panel.getByRole('button', { name: 'Confirm this answer', exact: true }).click()
+    await expect.poll(() => saves.length).toBe(before + 1)
+    // It arrives only now. A page that is still open hears of it over the WebSocket, and that
+    // settles it as well.
+    await leaveForTask(page, round.taskId)
+    left.release()
+    await expect.poll(() => unanswered).toBe(1)
+    const kept = await unconfirmedAnswers(page, round.nodeRunId)
+    expect(
+      kept,
+      'nobody told this browser that it was stored, so it must still keep it',
+    ).toMatchObject([
+      {
+        questionId: 'q-db',
+        answer: {
+          selectedOptionIndices: [0],
+          decision: { rationale: note },
+          confirmedBasis: expect.any(String),
+        },
+      },
+    ])
+
+    await openClarify(page, round.nodeRunId)
+    await database.click()
+    await expect(panel.getByRole('button', { name: 'Confirmed', exact: true })).toBeDisabled()
+    await expect(rationale).toHaveValue(note)
+    await expect(indicator).toHaveAttribute('data-draft-status', 'saved')
+    await expect(page.getByTestId('clarify-kept-summary')).toHaveCount(0)
+    await expect.poll(() => unconfirmedAnswers(page, round.nodeRunId)).toEqual([])
+    // Nothing had to be sent once more to find that out.
+    expect(saves).toHaveLength(before + 1)
+  } finally {
+    left.release()
+  }
 })

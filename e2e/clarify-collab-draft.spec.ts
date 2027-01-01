@@ -20,7 +20,8 @@
 //   schemas/clarify.ts
 //     answerAttributions（逐题 {userId, role, updatedAt}）与 draftAnswers；
 //     「live during drafting, frozen at submit」
-//   routes/clarify.detail.tsx  服务端草稿是协作事实源，载入时压过本地 IDB 副本
+//   routes/clarify.detail.tsx  打开时表单取服务端草稿；本机还没确认的答案逐题与它比，
+//     不能接着发的作为提示让人选（RFC-750）
 
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -244,8 +245,8 @@ test('提交之后草稿必须冻住：否则它会把已封存的答案盖回�
 
   const after = await detail()
   expect(after.status).toBe('answered')
-  // 服务端草稿是载入时的协作事实源、会压过本地副本；封存之后它若还活着，
-  // 下一次打开页面就会用一份**没被提交**的内容盖住真正提交出去的那份。
+  // 提交之后页面以提交的那份为准。草稿若还留着，就是一份**没被提交**的旧内容：这一轮一旦
+  // 重新打开，它会回到表单里。
   expect(after.draftAnswers ?? null, '提交之后逐题草稿必须清空').toBeNull()
   // 归属则相反：它是审计线索，冻在提交那一刻、不该被一起抹掉。
   expect(

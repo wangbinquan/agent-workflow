@@ -241,6 +241,9 @@ const OVERLAY_CALLSITES = {
     family: 'review-and-clarify',
     count: 1,
   },
+  // RFC-750: both places that submit clarify answers ask here before they submit answers that
+  // could not be saved first; rfc750-clarify-reopen-dialog owns its choices and focus.
+  'components/clarify/UnsyncedSubmitConfirm.tsx': { family: 'review-and-clarify', count: 1 },
   // RFC-490: `components/clarify/mindmap/MindmapWorkspace.tsx` left this inventory.
   // The panorama reader is a panel beside the canvas (a named <section>, no overlay,
   // no scroll lock, no focus trap), so the workspace renders no shared Dialog any

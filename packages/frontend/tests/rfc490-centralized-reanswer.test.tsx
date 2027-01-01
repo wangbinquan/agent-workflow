@@ -23,9 +23,12 @@ beforeEach(() => {
     async () =>
       new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }),
   )
-  vi.spyOn(clarifyDraftStore, 'getClarifyDraft').mockResolvedValue(null)
-  vi.spyOn(clarifyDraftStore, 'setClarifyDraft').mockResolvedValue(undefined)
-  vi.spyOn(clarifyDraftStore, 'deleteClarifyDraft').mockResolvedValue(undefined)
+  vi.spyOn(clarifyDraftStore, 'readClarifyRows').mockResolvedValue({
+    rows: [],
+    damaged: [],
+    draftArray: null,
+  })
+  vi.spyOn(clarifyDraftStore, 'changeClarifyRows').mockResolvedValue({ applied: true, gone: [] })
   // The dialog focuses its first question on open, which scrolls it into view.
   vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
 })
@@ -117,6 +120,17 @@ function open(round: ClarifyRound, onClose: () => void = () => {}) {
   qc.setQueryData(['task-questions', 'task-1'], [sealedEntry])
   qc.setQueryData(['tasks', 'task-1', 'snapshot'], { workflowSnapshot: { nodes: [] } })
   qc.setQueryData(['clarify', 'detail', round.intermediaryNodeRunId], round)
+  // RFC-750 §5.2: the round in the cache may be from before the last submission, so the dialog asks for it again before
+  // it lets a question be answered again.
+  vi.mocked(globalThis.fetch).mockImplementation(
+    async (url) =>
+      new Response(
+        JSON.stringify(
+          String(url).endsWith(`/api/clarify/${round.intermediaryNodeRunId}`) ? round : {},
+        ),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+  )
   return render(
     <QueryClientProvider client={qc}>
       <CentralizedAnswerDialog taskId="task-1" open onClose={onClose} />
