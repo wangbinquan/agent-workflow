@@ -45,6 +45,9 @@ describe('RFC-300 Task.workspaceState wire contract', () => {
 
   test('keeps old responses without the optional field compatible', () => {
     expect(TaskSchema.parse(baseTask).workspaceState).toBeUndefined()
+    // Since 2026-12-31 a task also says whether it can be run again; the page takes no answer for a yes.
+    expect(TaskSchema.parse(baseTask).canRunAgain).toBeUndefined()
+    expect(TaskSchema.parse({ ...baseTask, canRunAgain: false }).canRunAgain).toBe(false)
   })
 
   test('rejects unknown states', () => {

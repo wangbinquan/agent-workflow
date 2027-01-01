@@ -476,6 +476,62 @@ describeEachProvider('RFC-395 II-a A2 subject readers', (harness) => {
     expect(await readWorkflowFixtures(db)).toEqual([])
   })
 
+  // Both buttons of a task's page, 继续任务 and 重试节点, go by what the task says of itself. Until 2026-12-31 the page had a rule of its
+  // own, which knew neither of digital employees nor of built-in workflows: their buttons were there, and refused.
+  test('the page is told of every kind of task whether it can be run again, which is what the guard does', async () => {
+    const db = harness.db
+    await workflowFixture(db, [
+      { id: 'authored', name: 'Mine', definition: JSON.stringify(definition) },
+      {
+        id: 'merges-skills',
+        name: 'Of the platform',
+        definition: JSON.stringify(definition),
+        builtin: true,
+      },
+    ])
+    const group = (mode: string): TaskFixtureSpec => ({
+      ...fixture({ workflowId: hosts.workgroup.id, workgroupId: mode }),
+      workgroupConfigJson: JSON.stringify({ mode }),
+    })
+    const told: Record<string, boolean | undefined> = {}
+    const refused: Record<string, boolean> = {}
+    for (const [what, task] of [
+      ['a workflow', fixture({ workflowId: 'authored' })],
+      ['a built-in workflow', fixture({ workflowId: 'merges-skills' })],
+      ['an agent', fixture(cases[1]!)],
+      ['a group with a leader', group('leader_worker')],
+      ['a group without one', group('free_collab')],
+      ['a group that draws a workflow', group('dynamic_workflow')],
+      ['a digital employee', fixture(cases[3]!)],
+      ['a round of code', fixture(cases[4]!)],
+    ] as const) {
+      await taskFixture(db, task)
+      told[what] = (await loadTask({ db, createWorkflowExecutionQueries }, task.id!))?.canRunAgain
+      const refusal = await assertManualExecutionAllowedProjection(
+        { reads: commandReads(db), resourceAuthorityFor },
+        actor,
+        task.id!,
+      ).then(
+        () => null,
+        (error: unknown) => error as { readonly code?: string },
+      )
+      refused[what] = refusal?.code === 'builtin-readonly'
+    }
+    expect(told).toEqual({
+      'a workflow': true,
+      'a built-in workflow': false,
+      'an agent': true,
+      'a group with a leader': false,
+      'a group without one': false,
+      'a group that draws a workflow': true,
+      'a digital employee': false,
+      'a round of code': true,
+    })
+    expect(refused).toEqual(
+      Object.fromEntries(Object.entries(told).map(([what, canRunAgain]) => [what, !canRunAgain])),
+    )
+  })
+
   test('host scopes stay public and inject the same persisted workflow memory namespace', async () => {
     const db = harness.db
     const { memories } = tablesOf(db)

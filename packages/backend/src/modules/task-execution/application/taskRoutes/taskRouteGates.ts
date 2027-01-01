@@ -15,7 +15,7 @@ import { assertTriggerPreflight } from '@/modules/resource-catalog/public/querie
 import type { FrozenTaskExecutionResourceSnapshot } from '@/modules/resource-catalog/public/types'
 import { assertNotBuiltin } from '@/modules/resource-catalog/public/types'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
-import { isTurnEngineTaskSubject, taskSubjectFromDefinition } from '../../domain/taskSubject'
+import { canRunAgain, taskSubjectFromDefinition } from '../../domain/taskSubject'
 import type { Actor } from '../ports/actor'
 import type { TaskExecutionResourceAuthority } from '../ports/taskExecutionResourceSnapshots'
 import type {
@@ -90,22 +90,15 @@ export async function assertManualExecutionAllowedProjection(
   if (task === null) return
   const frozenTask = await requireTaskRow(dependencies.reads, taskId)
   const subject = taskSubjectFromDefinition(frozenTask)
-  const kind = subject.kind
-  if (kind === 'agent' || kind === 'code-round') return
-  if (
-    kind === 'workgroup' &&
-    !isTurnEngineTaskSubject(
-      subject,
-      decodeTaskWorkgroupLaunchConfig(frozenTask.workgroupLaunchConfigJson).mode,
-    )
-  ) {
-    return
-  }
-  // 合成定义沿用宿主存在时的只读错误；不再读取 catalog 占位行。
-  if (kind !== 'workflow') assertNotBuiltin('workflow', { builtin: true })
-  // 判据缺口账本 01a —— 内置工作流不可被手动执行（403 `builtin-readonly`）。
-  const candidate = await dependencies.reads.workflowIdentity(task.workflowId)
-  if (candidate !== null) assertNotBuiltin('workflow', candidate)
+  const isWorkflow = subject.kind === 'workflow'
+  const { mode } = decodeTaskWorkgroupLaunchConfig(frozenTask.workgroupLaunchConfigJson)
+  // 合成定义不读 catalog 占位行。
+  const candidate = isWorkflow ? await dependencies.reads.workflowIdentity(task.workflowId) : null
+  // 判据缺口账本 01a —— 内置工作流不可被手动执行（403 `builtin-readonly`）；合成定义沿用同一条只读错误。
+  // 任务详情的 `canRunAgain` 是同一条判据：按种类不能再跑的，页面不给按钮。工作流已经删掉的，按钮还在，点了由下面这道门说明原因。
+  if (!canRunAgain(subject, mode, candidate?.builtin === true))
+    assertNotBuiltin('workflow', { builtin: true })
+  if (!isWorkflow) return
   const authority = dependencies.resourceAuthorityFor(actor)
   workflowLaunchSnapshot(
     await authority.resources.loadAuthorized(authority, [

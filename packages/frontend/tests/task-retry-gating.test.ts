@@ -8,8 +8,11 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'vitest'
+import { REPO_PREP_NODE_ID, type NodeRun } from '@agent-workflow/shared'
 import {
   canOfferResume,
+  canRunAgain,
+  canvasOffersRetry,
   findRepoPrepRetryTarget,
   resumeStatus,
   roomWakeHint,
@@ -143,61 +146,80 @@ describe('RFC-300 workspace prune polling', () => {
 // used to show the Resume button, but POST /api/tasks/:id/resume 403s them —
 // the builtin __workgroup_host__ anchor is read-only (assertTaskWorkflowNotBuiltin,
 // locked by backend rfc167-dynamic-workflow-engine.test.ts). Clicking Resume
-// surfaced "workflow is a built-in read-only resource". canOfferResume must gate
-// the button on the workgroup dispatch mode so the UI never offers what the API
-// refuses (this file's whole purpose per the header comment). Recovery for
-// turn-engine groups is relaunch (RFC-164 §4.3/§12).
-describe('canOfferResume', () => {
-  const base = { status: 'failed' as const, worktreePath: '/tmp/wt' }
+// surfaced "workflow is a built-in read-only resource". The UI must never offer
+// what the API refuses (this file's whole purpose per the header comment).
+// Recovery for turn-engine groups is relaunch (RFC-164 §4.3/§12).
+//
+// 2026-12-31: which kinds of task these are, the server says (`Task.canRunAgain`; the backend locks the table, and that it
+// refuses just those, in rfc395-a2-task-subject.test.ts). Until then the page went by a rule of its own. It did not know what a
+// digital employee has started itself, nor a task that runs a built-in workflow.
+describe('canRunAgain and canOfferResume', () => {
+  const failed = { status: 'failed', worktreePath: '/tmp/wt' } as const
 
-  test('failed plain-workflow task (not a workgroup) → offer resume', () => {
-    expect(canOfferResume({ ...base, isWorkgroup: false, isDynamicWorkgroup: false })).toBe(true)
+  test('a failed or interrupted task that the server lets run again has the button; it is said of every newer task', () => {
+    for (const status of ['failed', 'interrupted'] as const)
+      for (const allowed of [true, undefined])
+        expect(canOfferResume({ ...failed, status, canRunAgain: allowed })).toBe(true)
   })
 
-  test('failed dynamic_workflow workgroup → offer resume (RFC-167 executing recovery)', () => {
-    expect(canOfferResume({ ...base, isWorkgroup: true, isDynamicWorkgroup: true })).toBe(true)
+  test('one that it refuses has not, and neither have its nodes', () => {
+    for (const status of ['failed', 'interrupted'] as const)
+      expect(canOfferResume({ ...failed, status, canRunAgain: false })).toBe(false)
+    expect(canRunAgain({ canRunAgain: false })).toBe(false)
   })
 
-  test('failed turn-engine workgroup → NO resume (endpoint 403s builtin-readonly)', () => {
-    expect(canOfferResume({ ...base, isWorkgroup: true, isDynamicWorkgroup: false })).toBe(false)
+  test('nothing can once the workspace is being cleaned up (RFC-300)', () => {
+    expect(canRunAgain({ workspaceState: 'available' })).toBe(true)
+    for (const workspaceState of ['pruning', 'pruned'] as const) {
+      expect(canRunAgain({ workspaceState })).toBe(false)
+      expect(canOfferResume({ ...failed, workspaceState })).toBe(false)
+    }
   })
 
-  test('interrupted turn-engine workgroup → NO resume', () => {
-    expect(
-      canOfferResume({
-        status: 'interrupted',
-        worktreePath: '/tmp/wt',
-        isWorkgroup: true,
-        isDynamicWorkgroup: false,
-      }),
-    ).toBe(false)
+  test('a status or a worktree that is not ready never offers resume', () => {
+    for (const status of ['done', 'running', 'canceled'] as const)
+      expect(canOfferResume({ ...failed, status })).toBe(false)
+    expect(canOfferResume({ ...failed, worktreePath: '' })).toBe(false)
+  })
+})
+
+// A canceled task has no button of its own. Its page says to click on the canceled node, so there must be one that opens.
+describe('canvasOffersRetry', () => {
+  const nodes = (...kinds: string[]) => ({
+    status: 'canceled' as const,
+    workflowSnapshot: { nodes: kinds.map((kind) => ({ id: kind, kind })) },
+  })
+  const runOf = (nodeId: string, status: NodeRun['status'] = 'canceled', more = {}) =>
+    ({ id: `run-${nodeId}`, seq: 1, nodeId, status, startedAt: 1, ...more }) as NodeRun
+
+  test('a canceled agent, script or wrapper does', () => {
+    for (const kind of ['agent-single', 'script', 'wrapper-loop'])
+      expect([kind, canvasOffersRetry(nodes(kind), [runOf(kind)])]).toEqual([kind, true])
   })
 
-  test('workgroup with mode still loading (isDynamicWorkgroup=false) → NO resume (fail-safe)', () => {
-    // Until the room config arrives a workgroup reads as turn-engine; hide the
-    // button rather than flash one the API might refuse. A dynamic group
-    // self-corrects to `true` one query later.
-    expect(canOfferResume({ ...base, isWorkgroup: true, isDynamicWorkgroup: false })).toBe(false)
+  test('what leads to a page of its own does not: a review, questions, a task that was called', () => {
+    for (const kind of [
+      'review',
+      'clarify',
+      'clarify-cross-agent',
+      'call-workflow',
+      'call-workgroup',
+    ])
+      expect([kind, canvasOffersRetry(nodes(kind), [runOf(kind)])]).toEqual([kind, false])
   })
 
-  test('non-ready status never offers resume, workgroup mode notwithstanding', () => {
-    expect(
-      canOfferResume({ ...base, status: 'done', isWorkgroup: false, isDynamicWorkgroup: false }),
-    ).toBe(false)
-    expect(
-      canOfferResume({ ...base, status: 'running', isWorkgroup: true, isDynamicWorkgroup: true }),
-    ).toBe(false)
+  test('nor what is not on the canvas, or has done its work, or has not begun', () => {
+    const task = nodes('agent-single')
+    expect(canvasOffersRetry(task, [runOf(REPO_PREP_NODE_ID)])).toBe(false)
+    expect(canvasOffersRetry(task, [runOf('agent-single', 'done')])).toBe(false)
+    expect(canvasOffersRetry(task, [])).toBe(false)
   })
 
-  test('worktree-missing failed task never offers the resume button (hint handles it)', () => {
-    expect(
-      canOfferResume({
-        status: 'failed',
-        worktreePath: '',
-        isWorkgroup: false,
-        isDynamicWorkgroup: false,
-      }),
-    ).toBe(false)
+  test('the run that counts is the one a click opens', () => {
+    const task = nodes('agent-single')
+    const before = runOf('agent-single', 'canceled')
+    const now = runOf('agent-single', 'done', { id: 'later', seq: 2, startedAt: 2 })
+    expect(canvasOffersRetry(task, [before, now])).toBe(false)
   })
 })
 
@@ -255,10 +277,10 @@ describe('RFC-300 workspace capability wiring', () => {
 // original bug that showed Resume on a turn-engine group whose /resume 403s —
 // reds here even though the pure tests stay green.
 describe('tasks.detail.tsx — resume button/hint wiring (source locks)', () => {
-  test('the Resume button is gated on showResume := canOfferResume(...) with the workgroup flags', () => {
-    expect(DETAIL_SRC).toMatch(/const showResume = canOfferResume\(\{/)
-    expect(DETAIL_SRC).toMatch(/isWorkgroup,\s*\n\s*isDynamicWorkgroup,/)
+  test('the Resume button is gated on showResume := canOfferResume(task), the one of a node on canRunAgain(task)', () => {
+    expect(DETAIL_SRC).toMatch(/const showResume = canOfferResume\(tk\)/)
     expect(DETAIL_SRC).toMatch(/\{showResume && \(/)
+    expect(DETAIL_SRC).toContain('canRunAgain={canRunAgain(tk)}')
   })
 
   test('the Resume button is NOT gated directly on resumability alone (the original bug)', () => {
@@ -270,7 +292,9 @@ describe('tasks.detail.tsx — resume button/hint wiring (source locks)', () => 
   })
 
   test('the turn-engine workgroup relaunch hint is wired (showWorkgroupResumeHint → resumeUnavailableWorkgroup)', () => {
-    expect(DETAIL_SRC).toMatch(/const showWorkgroupResumeHint =[\s\S]*?!isDynamicWorkgroup/)
+    expect(DETAIL_SRC).toMatch(
+      /const showWorkgroupResumeHint =[\s\S]*?isWorkgroup &&[\s\S]*?tk\.canRunAgain === false/,
+    )
     expect(DETAIL_SRC).toMatch(
       /\{showWorkgroupResumeHint && !dismissedBanners\.has\(workgroupResumeBannerKey\) && \(/,
     )
@@ -405,12 +429,14 @@ describe('RFC-287 AC-11 — 准备失败的重试入口（UI 半场）', () => {
 
 describe('RFC-395 II-a digital-employee host relaunch', () => {
   test('the relaunch button excludes the employee host as well as internal tasks', () => {
+    expect(DETAIL_SRC).toContain(
+      "const canRelaunch = tk.spaceKind !== 'internal' && subjectKind !== 'digital-employee'",
+    )
     const button = DETAIL_SRC.slice(
       DETAIL_SRC.indexOf('{isTerminal(tk.status) &&'),
       DETAIL_SRC.indexOf('{showResume &&'),
     )
-    expect(button).toContain("tk.spaceKind !== 'internal'")
-    expect(button).toContain("subjectKind !== 'digital-employee'")
+    expect(button).toContain('canRelaunch && (')
     expect(button).toContain('data-testid="task-detail-relaunch"')
     expect(button).toContain('search={{ relaunchFrom: tk.id }}')
   })

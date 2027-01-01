@@ -52,9 +52,11 @@ interface Props {
   taskId: string
   /** Used to gate the Retry button — the API rejects retry on a running task. */
   taskStatus?: Task['status']
-  /** RFC-300: a pruning/pruned task no longer has the workspace required by
-   * node retry. Optional keeps non-task/older callers compatible. */
-  workspaceState?: Task['workspaceState']
+  /**
+   * Whether the interface lets a person have a node of this task run again. It does not once the workspace is cleaned up
+   * (RFC-300), in a group whose members take turns, and in what a digital employee has started itself. Left out: it does.
+   */
+  canRunAgain?: boolean
   nodeRunId: string | null
   /**
    * RFC-011: the workflow node id this drawer is currently anchored at.
@@ -105,7 +107,7 @@ const NODE_DETAIL_DRAWER_HEADING_ID = `${NODE_DETAIL_DRAWER_TAB_PREFIX}-heading`
 export function NodeDetailDrawer({
   taskId,
   taskStatus,
-  workspaceState,
+  canRunAgain = true,
   nodeRunId,
   nodeId,
   workflowNodeKind,
@@ -153,8 +155,7 @@ export function NodeDetailDrawer({
 
   if (nodeRunId === null) return null
   if (run === undefined) return null
-  const retryable =
-    (workspaceState ?? 'available') === 'available' && canRetryNodeRun(run.status, taskStatus)
+  const retryable = canRunAgain && canRetryNodeRun(run.status, taskStatus)
 
   // P-3-10: sibling fan-out children, if this run is a multi-process parent.
   const children = runs.filter((r) => r.parentNodeRunId === nodeRunId)

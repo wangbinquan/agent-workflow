@@ -50,7 +50,7 @@ function renderDrawer(props: {
   workflowNodeKind: string | null
   runs: NodeRun[]
   outputs?: NodeRunOutput[]
-  workspaceState?: 'available' | 'pruning' | 'pruned'
+  canRunAgain?: boolean
 }) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
@@ -59,7 +59,7 @@ function renderDrawer(props: {
         <NodeDetailDrawer
           taskId="t1"
           taskStatus="done"
-          workspaceState={props.workspaceState}
+          canRunAgain={props.canRunAgain}
           nodeRunId={props.nodeRunId}
           nodeId={props.nodeId}
           workflowNodeKind={props.workflowNodeKind}
@@ -110,29 +110,24 @@ afterEach(() => {
 })
 
 describe('RFC-027 NodeDetailDrawer Session tab', () => {
-  test('RFC-300 hides node retry after workspace pruning/pruned', () => {
+  // Which tasks these are: `canRunAgain` in task-retry-gating.test.ts.
+  test('RFC-300 hides node retry where the interface refuses it', () => {
     const failed = run({ id: 'r-failed', status: 'failed' })
-    const available = renderDrawer({
-      nodeRunId: failed.id,
-      nodeId: failed.nodeId,
-      workflowNodeKind: 'agent-single',
-      runs: [failed],
-      workspaceState: 'available',
-    })
-    expect(screen.getByRole('button', { name: /retry/i })).toBeTruthy()
-    available.unmount()
-
-    for (const workspaceState of ['pruning', 'pruned'] as const) {
+    const retryButton = (canRunAgain?: boolean) => {
       const view = renderDrawer({
         nodeRunId: failed.id,
         nodeId: failed.nodeId,
         workflowNodeKind: 'agent-single',
         runs: [failed],
-        workspaceState,
+        canRunAgain,
       })
-      expect(screen.queryByRole('button', { name: /retry/i })).toBeNull()
+      const button = screen.queryByRole('button', { name: /retry/i })
       view.unmount()
+      return button
     }
+    expect(retryButton(true)).not.toBeNull()
+    expect(retryButton(false)).toBeNull()
+    expect(retryButton()).not.toBeNull()
   })
 
   test('tab list contains "Session" (renamed from "Prompt") as the first tab', () => {

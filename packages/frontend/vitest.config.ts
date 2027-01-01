@@ -401,6 +401,7 @@ const nodeIsolatedFiles = ['tests/e2e-harness.test.ts']
 // them can run safely in dom-shared.
 const domIsolatedFiles = [
   'tests/app-shell-layout.test.tsx',
+  'tests/failure-next-step.test.tsx',
   'tests/intent-op-preview.test.tsx',
   'tests/mcp-runtime-test-dialog.test.tsx',
   'tests/mermaid-block-labels.test.ts',

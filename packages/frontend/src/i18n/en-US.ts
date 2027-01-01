@@ -5457,6 +5457,14 @@ export const enUS: Resources = {
     resumeLaunchLink: 'Launch a new task →',
     failure: {
       generic: 'Task execution failed.',
+      // How a task goes on is written here only, once for each kind of task. The `__hint` of a failure says what to do about
+      // its cause, and names no button.
+      goesOn: {
+        here: 'Resume the task to retry.',
+        throughItsCaller: 'Called by another task: retry the node that calls it there.',
+        byItsNode: 'To go on, open the canceled node on the canvas and press “Retry node”.',
+        both: '{{first}} {{second}}',
+      },
       'script-output-truncated':
         'The script’s stdout exceeded the retained window, so the single-port value could not be delivered intact.',
       'code-host-not-configured':
@@ -5508,16 +5516,11 @@ export const enUS: Resources = {
         'The runtime reported a terminal error (auth rejected, usage limit, or a gateway error) — not a prompt or output-protocol problem. See the error detail; retrying the same input will not change it.',
       'runtime-stream-interrupted':
         'The runtime output stream was interrupted before its output could be persisted safely.',
-      'runtime-stream-interrupted__hint':
-        'Use Resume to start a fresh runtime process after the automatic retry budget is exhausted.',
       'runtime-session-identity-invalid':
         'The runtime contradicted its native session identity. The old resume ID was invalidated to prevent concurrent or stale continuation.',
-      'runtime-session-identity-invalid__hint':
-        'The automatic retry starts a fresh runtime process; use Resume if its retry budget is exhausted.',
       'envelope-missing':
         'The agent did not produce output in the agreed format (missing output envelope).',
-      'envelope-missing__hint':
-        'Usually the model ignored the output protocol — use Resume to retry the node.',
+      'envelope-missing__hint': 'Usually the model ignored the output protocol.',
       'clarify-and-output-both':
         'The agent submitted both a clarify request and a result; the formats conflict.',
       'clarify-questions-malformed': "The agent's clarify questions could not be parsed.",
@@ -5526,44 +5529,35 @@ export const enUS: Resources = {
       'clarify-forbidden': 'Clarifying was stopped, but the agent kept asking.',
       'call-owner-inactive':
         "The task owner's account is deactivated; starting new call child tasks is refused.",
-      'call-owner-inactive__hint':
-        'Reactivate the owner account or transfer task ownership, then Resume.',
+      'call-owner-inactive__hint': 'Reactivate the owner, or transfer the task first.',
       'envelope-port-malformed': 'An output port tag was incomplete (possibly truncated).',
       'branch-port-not-declared':
         'The agent closed a branch on a port that is not declared as a branch port.',
-      'branch-port-not-declared__hint':
-        'Tick “branch port” on that output in the agent’s port settings, then Resume.',
+      'branch-port-not-declared__hint': 'Tick “branch port” in the agent’s port settings.',
       'branch-marker-malformed':
         'A port carried an active="…" value that is neither true nor false.',
-      'branch-marker-malformed__hint': 'The agent is re-asked automatically; Resume to retry.',
       'port-validation-failed': "The agent's port output failed validation.",
-      'port-validation-failed__hint':
-        'Check the port validation info in the node drawer, then Resume to retry.',
+      'port-validation-failed__hint': 'See the port validation in the node drawer.',
       summary: {
         snapshotLost: "The task's workspace snapshot is gone; it cannot continue in place.",
         snapshotInvalid: "The task's workspace snapshot is no longer valid.",
         snapshotMissing: "The task's workspace snapshot cannot be found.",
         liveChildSurvived: 'The previous agent process is still alive; rerunning is unsafe.',
-        liveChildSurvived__hint:
-          'Wait a moment and retry; if it persists, use Diagnose to clean up.',
+        liveChildSurvived__hint: 'Wait a moment; if it stays, see Details for the PID.',
         daemonRestart: 'A daemon restart interrupted this task.',
-        daemonRestart__hint: 'Use Resume to continue (auto-resume handles this when enabled).',
         orphanReconcile: 'The task lost contact during operation and was marked interrupted.',
         canceledByUser: 'The task was canceled manually.',
         endedByUpgrade:
           'Ended during the upgrade: its records from the previous version cannot be continued.',
         schedulerError: 'An internal scheduler error failed the task.',
         outcomeUnknown: 'An operation broke off halfway; whether it took effect is not known.',
-        outcomeUnknown__hint:
+        outcomeUnknown__here:
           'Resume the task; that operation may run twice. If it stops at this node again, use retry_node (API or MCP).',
         mergeFailed: 'A node is done, but its work was not merged.',
-        mergeFailed__hint:
+        mergeFailed__here:
           'Resume does not merge it again. Run the node once more with retry_node (API or MCP); the task then goes on.',
-        calledTask__hint:
-          'Another task has called this one: retry the node that calls it there. It cannot go on by itself.',
         schedulerStalled: 'Scheduling stalled: a node could not make progress.',
-        schedulerStalled__hint:
-          'Use Diagnose to inspect the blocker, or restart the daemon and resume.',
+        schedulerStalled__hint: 'Details names the node and the reason.',
         dwGenerateExhausted: 'Dynamic workflow generation kept failing; retries stopped.',
         dwGenerateExhausted__hint: 'Adjust the request or workgroup config and launch again.',
         dwRejectExhausted:
@@ -5571,16 +5565,15 @@ export const enUS: Resources = {
         dwRejectExhausted__hint:
           'Relax the acceptance criteria or adjust the workgroup goal, then relaunch.',
         idleTimeout: 'The task had no activity for a long time and was reaped automatically.',
-        idleTimeout__hint:
-          'It stayed idle past the "task idle timeout" configured in Settings. Resume it if the work is still needed.',
+        idleTimeout__hint: 'The limit is the task idle timeout in Settings.',
         nodeTimeout: 'The node timed out.',
-        nodeTimeout__hint: 'Raise the node timeout in its config, then Resume to retry.',
+        nodeTimeout__hint: 'An administrator can raise “Per-node timeout”.',
         childUnkillable: 'The agent process could not be terminated; the run was abandoned.',
         worktreeCreationFailed: 'Creating the task workspace failed.',
         workgroupMaxRounds: 'The workgroup hit its round limit before finishing.',
         workgroupMaxRounds__hint: 'Raise the round limit or narrow the goal, then relaunch.',
         exitedWithCode: 'The agent process exited abnormally.',
-        exitedWithCode__hint: 'Check the node session log for the cause, then Resume to retry.',
+        exitedWithCode__hint: 'See the session log of that run for the cause.',
       },
     },
     failedBanner: 'Task failed.',
@@ -5634,7 +5627,7 @@ export const enUS: Resources = {
         confirmApply: 'Apply',
         closeAfterFailure: 'Close',
         applyFailedBanner:
-          'The state repair was applied, but resuming the task failed. Close and re-diagnose, or use Resume on the task page.',
+          'The state repair was applied, but resuming the task failed. Close and re-diagnose; where the task page has “Resume task”, that will do as well.',
         applyFailedDetail: 'Failure detail',
         applying: 'Applying…',
         cancel: 'Cancel',
@@ -7407,7 +7400,7 @@ export const enUS: Resources = {
     taskIdleTimeoutEnabled: 'Reap idle tasks automatically',
     taskIdleTimeoutIdleHours: 'Idle threshold (hours)',
     taskIdleTimeoutIdleHoursHint:
-      'Activity means agent events plus the human actions that move a task forward (review decisions, clarify answers, question dispatch); comments and collaborator changes do not count. When the whole tree stays idle this long, its pending / running / awaiting-review / awaiting-answer tasks are canceled — including ones parked on a human. A canceled task can still be resumed and its workspace is kept.',
+      'Activity means agent events plus the human actions that move a task forward (review decisions, clarify answers, question dispatch); comments and collaborator changes do not count. When the whole tree stays idle this long, its pending / running / awaiting-review / awaiting-answer tasks are canceled — including ones parked on a human. A canceled task can mostly go on: retry its canceled node on the canvas. If it was waiting on a review or a question outside of any wrapper, the page has no retry for that: use the API or the MCP tool retry_node. A workgroup whose members take turns has to be launched again. Its workspace is kept.',
     webhookBodyRetention: 'Webhook delivery body retention (days)',
     webhookBodyRetentionHint:
       'Raw payloads older than this are pruned (replay unavailable); the rows stay. Lower it on high-volume deployments to cap disk usage.',

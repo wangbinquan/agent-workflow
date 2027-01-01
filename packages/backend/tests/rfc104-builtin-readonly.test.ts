@@ -725,7 +725,10 @@ describe('RFC-104 — source-level guard anchors (regression: do not delete the 
       'utf-8',
     )
     expect(manualGate).toContain('export async function assertManualExecutionAllowedProjection(')
-    expect(manualGate).toContain("assertNotBuiltin('workflow', candidate)")
+    // 2026-12-31: which kinds of task can be run again is one rule with what the page is told (`Task.canRunAgain`); the
+    // candidate row goes into it, and rfc395-a2-task-subject.test.ts holds that a built-in one is refused.
+    expect(manualGate).toContain('if (!canRunAgain(subject, mode, candidate?.builtin === true))')
+    expect(manualGate).toContain("assertNotBuiltin('workflow', { builtin: true })")
     // The binding the factory's store hands the gate.
     // RFC-682: the composition builds the commands' store (with the read adapter's task detail) and the application's
     // factory takes it as a port; the built-in candidate read is the application's.

@@ -7,7 +7,9 @@
 // wiring — cancel / resume re-reads, the manual-execution gate, the repair options, the deletion), driven through the
 // route operations' public assembly (`composeTaskRouteOperations`; at HEAD 48971783 the infrastructure factory
 // `createTaskRouteOperations` with the same dependencies), recorded at HEAD into
-// `tests/fixtures/rfc682-task-route-read-goldens.json` and replayed on the moved code, never re-recorded.
+// `tests/fixtures/rfc682-task-route-read-goldens.json` and replayed on the moved code. Re-recorded once, on 2026-12-31: a task says
+// whether it can be run again (`canRunAgain`; D01, W01 and the first call of F01). Without that field every old recording
+// replayed on both engines.
 //
 // Per call it keeps the outcome (the response's hash, or the error's class, code, category, message and details' hash),
 // the number of statements and a hash of the statement stream (SQL, bound values and failures in dispatch order — the

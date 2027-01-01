@@ -53,7 +53,7 @@ import { TaskDigitalEmployeeSourceLink } from '@/components/tasks/TaskDigitalEmp
 import { TaskWebhookSourceLink } from '@/components/tasks/TaskWebhookSourceLink'
 import { WorkgroupRoom } from '@/components/workgroup/room/WorkgroupRoom'
 import { DynamicWorkflowPanel } from '@/components/workgroup/DynamicWorkflowPanel'
-import { NodeDetailDrawer } from '@/components/NodeDetailDrawer'
+import { canRetryNodeRun, NodeDetailDrawer } from '@/components/NodeDetailDrawer'
 import {
   nodeObservationTarget,
   taskObservationTarget,
@@ -85,7 +85,7 @@ import {
   type CallNodeNavKind,
 } from '@/lib/call-node-nav'
 import { reviewRunDisplay } from '@/lib/reviewRunDisplay'
-import { describeTaskFailure } from '@/lib/task-failure'
+import { describeTaskFailure, type TaskGoesOn } from '@/lib/task-failure'
 import { displayRetryForRun, formatFrameBreadcrumb } from '@/lib/node-history'
 import { shownNodeRunByNode } from '@/lib/shown-node-run'
 import {
@@ -638,20 +638,32 @@ function TaskDetailPage() {
   // for a code-review task. Shown with the page's permission snapshot, like the rest of the page.
   const canOpenObservation = resolvedPermissions.has('tasks:read')
   const observationTarget = canOpenObservation ? taskObservationTarget(tk) : null
-  // RFC-164/167: gate the Resume button on the workgroup dispatch mode too — a
-  // turn-engine group (lw / fc) 403s `/resume` (builtin __workgroup_host__ anchor),
-  // so its recovery is relaunch, not resume. See canOfferResume.
-  const showResume = canOfferResume({
-    status: tk.status,
-    worktreePath: tk.worktreePath,
-    isWorkgroup,
-    isDynamicWorkgroup,
-  })
-  // Once the room config confirms turn-engine (mode loaded, not dynamic), surface
-  // a relaunch hint in place of the hidden Resume button — gated on room.data so a
-  // dynamic group mid-load never flashes the wrong message.
+  const showResume = canOfferResume(tk)
+  // Launched anew is what a person has launched. The wizard has no workflow to load for what the platform runs by one of its own
+  // (an internal task's is built in and refused, RFC-175 §5; a digital employee's has no row in the catalog, RFC-395).
+  const canRelaunch = tk.spaceKind !== 'internal' && subjectKind !== 'digital-employee'
+  // RFC-164 PR-4 / RFC-167 PR-3: the workflow of a group is drawn once it has one of its own, and it is confirmed.
+  const showsCanvas = !isWorkgroup || (isDynamicWorkgroup && dwPhase === 'executing')
+  // RFC-203 T4: LOCALIZED failure copy (failureCode → summary-token → generic) leads; the raw machine
+  // summary/message stay in the collapsible details block of the banner and in the hover title of the row
+  // (audit P1 F-2 — users used to face 'snapshot-lost' verbatim).
+  const failure =
+    tk.errorSummary === null
+      ? null
+      : describeTaskFailure({
+          failureCode: tk.failureCode ?? null,
+          errorSummary: tk.errorSummary,
+          errorMessage: tk.errorMessage,
+          goesOn: howTaskGoesOn(
+            tk,
+            showsCanvas && canvasOffersRetry(tk, nodeRuns.data?.runs ?? []),
+          ),
+        })
+  // A group whose members take turns is launched anew: neither the task nor the preparation of its repository runs again.
   const showWorkgroupResumeHint =
-    resumability === 'ready' && isWorkgroup && room.data !== undefined && !isDynamicWorkgroup
+    (resumability === 'ready' || resumability === 'repo-prep-failed') &&
+    isWorkgroup &&
+    tk.canRunAgain === false
   const resumeUnavailableBannerKey = `${id}:resume-unavailable:${resumability}`
   const wakeHint = roomWakeHint({
     status: tk.status,
@@ -729,22 +741,17 @@ function TaskDetailPage() {
             )}
             {/* RFC-175: full-parameter relaunch — terminal tasks deep-link into the
               /tasks/new wizard with ALL launch params pre-filled from THIS task
-              (?relaunchFrom=). Suppressed for internal/fusion tasks: their subject
-              is a builtin workflow (assertNotBuiltin would 403) — not user
-              relaunchable (§5, R4-F1). RFC-395: digital-employee hosts likewise
-              have no catalog workflow to load in the wizard. */}
-            {isTerminal(tk.status) &&
-              tk.spaceKind !== 'internal' &&
-              subjectKind !== 'digital-employee' && (
-                <Link
-                  to="/tasks/new"
-                  search={{ relaunchFrom: tk.id }}
-                  className="btn"
-                  data-testid="task-detail-relaunch"
-                >
-                  {t('tasks.relaunchButton')}
-                </Link>
-              )}
+              (?relaunchFrom=). */}
+            {isTerminal(tk.status) && canRelaunch && (
+              <Link
+                to="/tasks/new"
+                search={{ relaunchFrom: tk.id }}
+                className="btn"
+                data-testid="task-detail-relaunch"
+              >
+                {t('tasks.relaunchButton')}
+              </Link>
+            )}
             {showResume && (
               <button
                 type="button"
@@ -821,8 +828,10 @@ function TaskDetailPage() {
         {/* RFC-287 G7/AC-11：卡在仓库准备 —— 给的动作是「重试准备那一步」，不是另起
             任务。重试按钮必须长在这条横幅上：准备行是合成的 `__repo_prep__`，不在
             workflowSnapshot.definition.nodes 里，画布永远画不出它 ⇒ 走不到
-            NodeDetailDrawer 的重试按钮。三轮门 AC 对账实测到这半场原本是空的。 */}
+            NodeDetailDrawer 的重试按钮。三轮门 AC 对账实测到这半场原本是空的。
+            它走的是同一个重试接口：接口拒绝的那些任务不给。 */}
         {resumability === 'repo-prep-failed' &&
+          canRunAgain(tk) &&
           repoPrepRetryRunId !== null &&
           !dismissedBanners.has(resumeUnavailableBannerKey) && (
             <NoticeBanner
@@ -854,6 +863,7 @@ function TaskDetailPage() {
           <ErrorBanner error={retryRepoPrep.error} onDismiss={() => retryRepoPrep.reset()} />
         )}
         {resumability === 'worktree-missing' &&
+          canRelaunch &&
           !dismissedBanners.has(resumeUnavailableBannerKey) && (
             <NoticeBanner
               tone="info"
@@ -892,9 +902,11 @@ function TaskDetailPage() {
             size="compact"
             className="info-box--muted"
             action={
-              <Link to="/tasks/new" search={{ relaunchFrom: tk.id }} className="btn btn--sm">
-                {t('tasks.resumeLaunchLink')}
-              </Link>
+              canRelaunch && (
+                <Link to="/tasks/new" search={{ relaunchFrom: tk.id }} className="btn btn--sm">
+                  {t('tasks.resumeLaunchLink')}
+                </Link>
+              )
             }
             dismiss={{
               label: t('common.close'),
@@ -905,72 +917,57 @@ function TaskDetailPage() {
           </NoticeBanner>
         )}
 
-        {tk.status === 'failed' &&
-          tk.errorSummary !== null &&
-          !dismissedBanners.has(failedBannerKey) &&
-          (() => {
-            // RFC-203 T4: the banner leads with LOCALIZED failure copy
-            // (failureCode → summary-token → generic); the raw machine
-            // summary/message move into the collapsible details block
-            // (audit P1 F-2 — users used to face 'snapshot-lost' verbatim).
-            const failure = describeTaskFailure({
-              failureCode: tk.failureCode ?? null,
-              errorSummary: tk.errorSummary,
-              errorMessage: tk.errorMessage,
-              goesOn: howTaskGoesOn({ parentTaskId: tk.parentTaskId, showResume }),
-            })
-            return (
-              <div className="task-error-banner" role="alert">
-                <div className="task-error-banner__body">
-                  <div className="task-error-banner__summary" title={tk.errorSummary ?? ''}>
-                    <strong>{t('tasks.failedBanner')}</strong> <span>{failure.title}</span>
-                  </div>
-                  {failure.hint !== undefined && (
-                    <div className="task-error-banner__summary muted" title={failure.hint}>
-                      {failure.hint}
-                    </div>
-                  )}
-                  <details className="task-error-banner__details">
-                    <summary>{t('common.details')}</summary>
-                    <pre>
-                      {[tk.errorSummary, tk.errorMessage]
-                        .filter((x): x is string => x !== null && x !== '')
-                        .filter((x, i, arr) => arr.indexOf(x) === i)
-                        .join('\n')}
-                    </pre>
-                  </details>
-                </div>
-                <div className="task-error-banner__actions">
-                  {/* The jump targets the workflow-status canvas; a turn-engine
-                    workgroup task has no such tab, so hide it there. */}
-                  {tk.failedNodeId !== null &&
-                    nodeRuns.data !== undefined &&
-                    canOfferFailedJump(tabs) && (
-                      <button
-                        type="button"
-                        className="btn btn--sm btn--danger task-error-banner__jump"
-                        title={t('tasks.jumpToFailed', { nodeId: tk.failedNodeId })}
-                        onClick={() => {
-                          const { runId, tab: next } = nextTabForFailedJump(
-                            nodeRuns.data!.runs,
-                            tk.failedNodeId,
-                          )
-                          if (runId !== null) setSelectedNodeRunId(runId)
-                          navigateTaskTab(next)
-                        }}
-                      >
-                        {t('tasks.jumpToFailed', { nodeId: tk.failedNodeId })}
-                      </button>
-                    )}
-                  <BannerDismissButton
-                    label={t('common.close')}
-                    onDismiss={() => dismissBanner(failedBannerKey)}
-                    testId="task-failed-banner-dismiss"
-                  />
-                </div>
+        {tk.status === 'failed' && failure !== null && !dismissedBanners.has(failedBannerKey) && (
+          <div className="task-error-banner" role="alert">
+            <div className="task-error-banner__body">
+              <div className="task-error-banner__summary" title={tk.errorSummary ?? ''}>
+                <strong>{t('tasks.failedBanner')}</strong> <span>{failure.title}</span>
               </div>
-            )
-          })()}
+              {failure.hint !== undefined && (
+                <div className="task-error-banner__summary muted" title={failure.hint}>
+                  {failure.hint}
+                </div>
+              )}
+              <details className="task-error-banner__details">
+                <summary>{t('common.details')}</summary>
+                <pre>
+                  {[tk.errorSummary, tk.errorMessage]
+                    .filter((x): x is string => x !== null && x !== '')
+                    .filter((x, i, arr) => arr.indexOf(x) === i)
+                    .join('\n')}
+                </pre>
+              </details>
+            </div>
+            <div className="task-error-banner__actions">
+              {/* The jump targets the workflow-status canvas; a turn-engine
+                    workgroup task has no such tab, so hide it there. */}
+              {tk.failedNodeId !== null &&
+                nodeRuns.data !== undefined &&
+                canOfferFailedJump(tabs) && (
+                  <button
+                    type="button"
+                    className="btn btn--sm btn--danger task-error-banner__jump"
+                    title={t('tasks.jumpToFailed', { nodeId: tk.failedNodeId })}
+                    onClick={() => {
+                      const { runId, tab: next } = nextTabForFailedJump(
+                        nodeRuns.data!.runs,
+                        tk.failedNodeId,
+                      )
+                      if (runId !== null) setSelectedNodeRunId(runId)
+                      navigateTaskTab(next)
+                    }}
+                  >
+                    {t('tasks.jumpToFailed', { nodeId: tk.failedNodeId })}
+                  </button>
+                )}
+              <BannerDismissButton
+                label={t('common.close')}
+                onDismiss={() => dismissBanner(failedBannerKey)}
+                testId="task-failed-banner-dismiss"
+              />
+            </div>
+          </div>
+        )}
 
         {(tk.status === 'canceled' || tk.status === 'interrupted') &&
           tk.worktreePath !== '' &&
@@ -1116,7 +1113,7 @@ function TaskDetailPage() {
               {isDynamicWorkgroup && dwPhase !== 'executing' && (
                 <EmptyState size="comfortable" title={t('workgroups.dw.canvasPending')} />
               )}
-              {(!isWorkgroup || (isDynamicWorkgroup && dwPhase === 'executing')) && (
+              {showsCanvas && (
                 <div className={taskCanvasLayoutClass(selectedNodeRunId)}>
                   <TaskStatusCanvas
                     canvasRef={canvasRef}
@@ -1132,7 +1129,7 @@ function TaskDetailPage() {
                     <NodeDetailDrawer
                       taskId={id}
                       taskStatus={tk.status}
-                      workspaceState={tk.workspaceState}
+                      canRunAgain={canRunAgain(tk)}
                       nodeRunId={selectedNodeRunId}
                       nodeId={resolveNodeIdFromRuns(nodeRuns.data.runs, selectedNodeRunId)}
                       workflowNodeKind={resolveNodeKindFromSnapshot(
@@ -1314,18 +1311,16 @@ function TaskDetailPage() {
                   ? t('common.emDash')
                   : new Date(tk.finishedAt).toLocaleString()}
               </dd>
-              {tk.errorSummary !== null && (
+              {failure !== null && (
                 <>
                   <dt>{t('tasks.metaError')}</dt>
                   {/* RFC-203 T4: localized; raw token preserved in title. */}
-                  <dd className="task-meta__error" title={tk.errorSummary}>
-                    {
-                      describeTaskFailure({
-                        failureCode: tk.failureCode ?? null,
-                        errorSummary: tk.errorSummary,
-                        errorMessage: tk.errorMessage,
-                      }).title
-                    }
+                  <dd className="task-meta__error" title={tk.errorSummary ?? undefined}>
+                    {failure.title}
+                    {/* The banner that says the next step is there for a task that has failed only. */}
+                    {tk.status !== 'failed' && failure.hint !== undefined && (
+                      <div className="muted">{failure.hint}</div>
+                    )}
                   </dd>
                 </>
               )}
@@ -2284,41 +2279,63 @@ export function resumeStatus(
   return 'ready'
 }
 
+/** What decides whether, and how, a person has a task go on. */
+type TaskThatEnded = Pick<
+  Task,
+  'status' | 'worktreePath' | 'workspaceState' | 'canRunAgain' | 'parentTaskId'
+>
+
 /**
- * Whether to render the generic Resume button. Composes `resumeStatus` with the
- * workgroup-dispatch gate that mirrors the backend `/api/tasks/:id/resume` guard
- * (`assertManualExecutionAllowed`, backend task-execution/inbound/http/taskRoutes.ts): a TURN-ENGINE workgroup task
- * (leader_worker / free_collab) is anchored on the builtin `__workgroup_host__`
- * workflow, so the endpoint 403s `builtin-readonly` — its recovery is relaunch /
- * engine re-entry (RFC-164 §4.3/§12), never generic resume. dynamic_workflow
- * groups (RFC-167) and agent / plain-workflow tasks stay resumable.
+ * Whether a person can have a task go on, or a node of it run again. Which kinds of task can, the server says (`Task.canRunAgain`): the
+ * endpoints of both buttons refuse the other kinds with it, so the page has no rule of its own that could differ. No task does
+ * once its workspace is cleaned up (RFC-300). Exported for unit tests.
  *
- * Fail-safe while the room mode is still loading: a workgroup reads as
- * turn-engine (`isDynamicWorkgroup=false`) until the room config arrives, so the
- * button stays hidden until we KNOW it's dynamic — the UI never flashes a button
- * the API would refuse (the exact bug: a failed group showed Resume, click →
- * "workflow is a built-in read-only resource").
- *
- * Exported for unit tests.
+ * Two can be refused all the same, and the refusal says why: one whose workflow was deleted, and one that another task has
+ * called, once that call has ended.
  */
-export function canOfferResume(input: {
-  status: Task['status']
-  worktreePath: string
-  isWorkgroup: boolean
-  isDynamicWorkgroup: boolean
-}): boolean {
-  if (resumeStatus(input.status, input.worktreePath) !== 'ready') return false
-  if (input.isWorkgroup && !input.isDynamicWorkgroup) return false
-  return true
+export function canRunAgain(task: Pick<TaskThatEnded, 'canRunAgain' | 'workspaceState'>): boolean {
+  return task.canRunAgain !== false && (task.workspaceState ?? 'available') === 'available'
 }
 
-/** How a task that has failed goes on. One that another task has called is refused by itself (`call-row-finalized`). */
-export function howTaskGoesOn(input: {
-  parentTaskId?: string | null
-  showResume: boolean
-}): 'here' | 'through-its-caller' | 'not' {
-  if (input.parentTaskId != null && input.parentTaskId !== '') return 'through-its-caller'
-  return input.showResume ? 'here' : 'not'
+/** Whether to render the generic Resume button. Exported for unit tests. */
+export function canOfferResume(task: TaskThatEnded): boolean {
+  return resumeStatus(task.status, task.worktreePath) === 'ready' && canRunAgain(task)
+}
+
+/** A click on these leads to a page of their own, and not to the drawer with its button. */
+const LEADS_ELSEWHERE = new Set<string | null>([
+  'review',
+  'clarify',
+  'clarify-cross-agent',
+  'call-workflow',
+  'call-workgroup',
+])
+
+/** Whether a node of the canvas opens with a run that can be retried. Exported for unit tests. */
+export function canvasOffersRetry(
+  task: Pick<Task, 'status' | 'workflowSnapshot'>,
+  runs: readonly NodeRun[],
+): boolean {
+  return [...shownNodeRunByNode(runs)].some(([nodeId, run]) => {
+    const kind = resolveNodeKindFromSnapshot(task.workflowSnapshot, nodeId)
+    return kind !== null && !LEADS_ELSEWHERE.has(kind) && canRetryNodeRun(run.status, task.status)
+  })
+}
+
+/**
+ * How a task that has ended without being done goes on. One that another task has called is refused by itself
+ * (`call-row-finalized`), and a canceled one has no Resume button, but a canceled node of it can be retried where there is one to
+ * click on.
+ */
+export function howTaskGoesOn(task: TaskThatEnded, hasNodeToRetry: boolean): TaskGoesOn {
+  if (task.parentTaskId != null && task.parentTaskId !== '') return 'through-its-caller'
+  if (canOfferResume(task)) return 'here'
+  return task.status === 'canceled' &&
+    task.worktreePath !== '' &&
+    canRunAgain(task) &&
+    hasNodeToRetry
+    ? 'by-its-node'
+    : 'not'
 }
 
 export function roomWakeHint(input: {

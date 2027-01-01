@@ -26,11 +26,14 @@ describe('RFC-350 收割原因文案', () => {
     const copy = describeTaskFailure({
       errorSummary: 'task-idle-timeout',
       errorMessage: 'task had no activity for 108000000ms, exceeding the configured idle timeout',
+      goesOn: 'by-its-node',
     })
     expect(copy.matched).toBe('summary-token')
     expect(copy.title).not.toContain('task-idle-timeout')
     expect(copy.title).toContain('没有任何活动')
-    expect(copy.hint).toBeDefined()
+    // 任务是“已取消”，没有「继续任务」这个按钮：接着做要重试被取消的节点（页面上的样子见 failure-next-step.test.tsx）。
+    expect(copy.hint).toContain('重试节点')
+    expect(copy.hint).not.toContain('继续任务')
     expect(copy.raw).toBe('task-idle-timeout')
   })
 

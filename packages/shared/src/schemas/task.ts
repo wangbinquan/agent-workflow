@@ -478,6 +478,12 @@ export const TaskSchema = z.object({
   /** RFC-300: optional for rolling compatibility with older daemon payloads.
    * New backends always project it; an absent value means available. */
   workspaceState: WorkspaceStateSchema.optional(),
+  /**
+   * Whether this is a kind of task that a person can have go on, or have a node of run again. A group whose members take
+   * turns is not, nor is one that the platform runs by a workflow of its own. The status and the workspace of the task count
+   * besides. Optional for older daemons; an absent value means that it is.
+   */
+  canRunAgain: z.boolean().optional(),
   baseBranch: z.string(),
   branch: z.string(),
   /**

@@ -312,6 +312,8 @@ export function WorkgroupRoom({ taskId, taskStatus, room }: WorkgroupRoomProps) 
         <NodeDetailDrawer
           taskId={taskId}
           taskStatus={taskStatus}
+          // Only a group whose members take turns has a room, and nobody can have a turn of it run again.
+          canRunAgain={false}
           nodeRunId={drawerRunId}
           nodeId={drawerRun?.nodeId ?? null}
           // Member/leader turns are minted on the host graph's agent-single

@@ -447,14 +447,16 @@ test(
       ],
       [
         'modules/task-execution/infrastructure/taskRouteReads.ts',
-        'taskWorkgroupConfigFromRow(row).launch.workgroupName',
+        'const { launch } = taskWorkgroupConfigFromRow(row)',
       ],
-      ['modules/task-execution/infrastructure/taskRouteReads.ts', '.launch.goal'],
+      ['modules/task-execution/infrastructure/taskRouteReads.ts', 'launch.workgroupName'],
+      ['modules/task-execution/infrastructure/taskRouteReads.ts', 'launch.goal'],
+      ['modules/task-execution/infrastructure/taskRouteReads.ts', 'launch.mode'],
       // RFC-681: the manual-execution gate moved to task-execution's application; it decodes the launch side of the
       // row with the domain decoder (what `taskWorkgroupConfigFromRow(row).launch` is).
       [
         'modules/task-execution/application/taskRoutes/taskRouteGates.ts',
-        'decodeTaskWorkgroupLaunchConfig(frozenTask.workgroupLaunchConfigJson).mode',
+        'const { mode } = decodeTaskWorkgroupLaunchConfig(frozenTask.workgroupLaunchConfigJson)',
       ],
       ['modules/task-execution/application/taskRepair.ts', 'ctx.task.workgroupConfig?.launch.mode'],
       [

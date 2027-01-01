@@ -35,6 +35,7 @@ import {
 } from '@agent-workflow/shared'
 import { and, asc, count, desc, eq, gt, inArray, isNull, type SQL } from 'drizzle-orm'
 import {
+  canRunAgain,
   definitionHost,
   projectTaskSubject,
   taskReadSubjectFromDefinition,
@@ -142,6 +143,7 @@ async function taskProjection(source: WorkflowReadSource, row: TaskRow): Promise
   const db = source.db
   const { taskSpaceNodes } = tablesOf(db)
   const { taskRepositoryMounts: taskRepos } = tablesOf(db)
+  const subject = taskReadSubjectFromDefinition(row)
   const [repoRows, nodeRows, failureCode, identities] = await Promise.all([
     db
       .select(taskMountReadColumns(db))
@@ -154,10 +156,7 @@ async function taskProjection(source: WorkflowReadSource, row: TaskRow): Promise
       .from(taskSpaceNodes)
       .where(eq(taskSpaceNodes.taskId, row.id)),
     failedCode(db, row),
-    workflowIdentities(
-      source,
-      taskReadSubjectFromDefinition(row).kind === 'workflow' ? [row.workflowId] : [],
-    ),
+    workflowIdentities(source, subject.kind === 'workflow' ? [row.workflowId] : []),
   ])
   const identity = identities.get(row.workflowId)
   const repository = projectStoredTaskRepositorySurface(
@@ -167,18 +166,16 @@ async function taskProjection(source: WorkflowReadSource, row: TaskRow): Promise
   )
   const trigger = parseTriggerContextJson(row.triggerContextJson)
   const sourceLink = trigger.kind === 'ok' ? webhookTaskSourceLinkOf(trigger.value) : null
+  const { launch } = taskWorkgroupConfigFromRow(row)
   return TaskSchema.parse({
     id: row.id,
     name: row.name,
-    ...projectTaskSubject(taskReadSubjectFromDefinition(row), identity?.name ?? null),
+    ...projectTaskSubject(subject, identity?.name ?? null),
     workflowSnapshot: projectWorkflowSnapshotForRead(
       parseJson(row.workflowSnapshot, null),
       row.definitionOrigin === 'platform',
     ),
-    workflowVersion: taskSubjectWorkflowVersion(
-      taskReadSubjectFromDefinition(row),
-      row.workflowVersion ?? null,
-    ),
+    workflowVersion: taskSubjectWorkflowVersion(subject, row.workflowVersion ?? null),
     repoPath: repository.repoPath,
     repoUrl: repository.repoUrl,
     cachedRepoId: repository.cachedRepoId,
@@ -189,6 +186,7 @@ async function taskProjection(source: WorkflowReadSource, row: TaskRow): Promise
         : row.workspacePruningAt !== null
           ? 'pruning'
           : 'available',
+    canRunAgain: canRunAgain(subject, launch.mode, identity?.builtin === true),
     baseBranch: repository.baseBranch,
     branch: repository.branch,
     workingBranch: repository.workingBranch,
@@ -216,8 +214,8 @@ async function taskProjection(source: WorkflowReadSource, row: TaskRow): Promise
     repoGroupName: repository.repoGroupName,
     scheduledTaskId: row.scheduledTaskId ?? null,
     workgroupId: row.workgroupId ?? null,
-    workgroupName: taskWorkgroupConfigFromRow(row).launch.workgroupName,
-    goal: taskWorkgroupConfigFromRow(row).launch.goal,
+    workgroupName: launch.workgroupName,
+    goal: launch.goal,
     sourceAgentId: row.sourceAgentId ?? null,
     spaceKind: row.spaceKind,
     parentTaskId: row.parentTaskId ?? null,

@@ -12059,6 +12059,13 @@ export const zhCN: Resources = {
     resumeLaunchLink: '启动新任务 →',
     failure: {
       generic: '任务执行失败。',
+      // 任务怎样继续：按任务的种类只写在这里。各条失败的 `__hint` 只说这个原因该怎么办，不提按钮。
+      goesOn: {
+        here: '点「继续任务」重试。',
+        throughItsCaller: '这个任务由上层任务调用：到那里重试调用它的节点。',
+        byItsNode: '要接着做，在画布上点开被取消的节点，点「重试节点」。',
+        both: '{{first}}{{second}}',
+      },
       'script-output-truncated':
         '脚本的 stdout 超出保留窗口，单端口模式无法保证端口值完整，已判失败。',
       'code-host-not-configured': '该代码平台还没有配置 base URL 与 token（设置页 → 代码平台）。',
@@ -12098,64 +12105,55 @@ export const zhCN: Resources = {
       'runtime-result-error':
         '运行时报告了终止错误（鉴权被拒 / 用量额度 / 网关错误），不是提示词或输出协议的问题。详情见错误信息；重试同样的输入不会改变结果。',
       'runtime-stream-interrupted': '运行时输出流在结果安全持久化之前中断。',
-      'runtime-stream-interrupted__hint':
-        '自动重试次数耗尽后，可点「继续任务」启动新的运行时进程。',
       'runtime-session-identity-invalid':
         '运行时报告的原生会话身份发生矛盾；旧续跑 ID 已作废，避免并发写入或恢复过期会话。',
-      'runtime-session-identity-invalid__hint':
-        '系统会用全新的运行时进程自动重试；次数耗尽后可点「继续任务」。',
       'envelope-missing': '代理没有按约定格式输出结果（缺少输出信封）。',
-      'envelope-missing__hint': '通常是模型没有遵循输出协议——可点「继续任务」重试该节点。',
+      'envelope-missing__hint': '通常是模型没有遵循输出协议。',
       'clarify-and-output-both': '代理同时提交了反问与结果，格式冲突。',
       'clarify-questions-malformed': '代理提出的反问格式无法解析。',
       'clarify-required': '该节点要求先反问再输出，但代理直接给出了结果。',
       'call-owner-inactive': '任务 owner 账户已失活，拒绝新启 call 子任务。',
-      'call-owner-inactive__hint': '恢复 owner 账户或转移任务归属后 Resume。',
+      'call-owner-inactive__hint': '先恢复 owner 账户，或者转移任务归属。',
       'clarify-forbidden': '已停止反问，但代理仍在提出反问。',
       'envelope-port-malformed': '代理输出的端口标签不完整（可能被截断）。',
       'branch-port-not-declared': '代理在一个未声明为分支端口的端口上关闭了分支。',
-      'branch-port-not-declared__hint': '在该代理的端口设置里勾选「分支端口」，再点「继续任务」。',
+      'branch-port-not-declared__hint': '在该代理的端口设置里勾选「分支端口」。',
       'branch-marker-malformed': '端口上的 active="…" 取值既不是 true 也不是 false。',
-      'branch-marker-malformed__hint': '框架已自动重问一次；点「继续任务」重试。',
       'port-validation-failed': '代理输出的端口内容未通过校验。',
-      'port-validation-failed__hint': '查看节点详情里的端口校验信息，点「继续任务」重试。',
+      'port-validation-failed__hint': '原因见节点详情里的端口校验信息。',
       summary: {
         snapshotLost: '任务的工作区快照丢失，无法从原位置继续。',
         snapshotInvalid: '任务的工作区快照已失效。',
         snapshotMissing: '找不到任务的工作区快照。',
         liveChildSurvived: '上一次运行的代理进程仍未退出，无法安全重跑。',
-        liveChildSurvived__hint: '稍候片刻再试；若持续出现，用「诊断」检查并清理残留进程。',
+        liveChildSurvived__hint: '稍后再试；一直这样，请管理员看「详情」里的进程。',
         daemonRestart: '服务重启中断了任务。',
-        daemonRestart__hint: '点「继续任务」从中断处恢复（开启自动恢复后会自动续跑）。',
         orphanReconcile: '服务运行期间检测到任务失联，已标记为中断。',
         canceledByUser: '任务已被手动取消。',
         endedByUpgrade: '升级时结束：旧版本的运行记录无法在新版本继续。',
         schedulerError: '调度器内部错误导致任务失败。',
         outcomeUnknown: '有一步操作做到一半断了，做没做成不知道。',
-        outcomeUnknown__hint:
+        outcomeUnknown__here:
           '点「继续任务」接着做，那一步可能重复一次；又停在这个节点，就用接口或 MCP 的 retry_node 重做它。',
         mergeFailed: '有节点做完了，但改动没有合并进来。',
-        mergeFailed__hint:
+        mergeFailed__here:
           '「继续任务」不会再合并一次：用接口或 MCP 的 retry_node 重做这个节点，任务会接着往下做。',
-        calledTask__hint:
-          '这个任务由上层任务调用，不能单独继续。到上层任务里重试调用它的节点，会重新调用一次。',
         schedulerStalled: '调度停滞：有节点长时间无法推进。',
-        schedulerStalled__hint: '用「诊断」查看阻塞原因，或重启 daemon 后恢复任务。',
+        schedulerStalled__hint: '停在哪个节点、为什么，见「详情」。',
         dwGenerateExhausted: '动态工作流多次生成仍不可用，已停止重试。',
         dwGenerateExhausted__hint: '调整需求描述或工作组配置后重新发起。',
         dwRejectExhausted: '动态工作流多次被驳回仍未达标，已停止重试。',
         dwRejectExhausted__hint: '放宽验收标准或调整工作组目标后重新发起。',
         idleTimeout: '任务长时间没有任何活动，已被平台自动终结。',
-        idleTimeout__hint:
-          '超过设置页「任务不活跃超时」配置的时长仍无动作即视为僵尸任务；如仍需继续，可点「继续任务」恢复。',
+        idleTimeout__hint: '时限是设置里的「任务不活跃超时」。',
         nodeTimeout: '节点执行超时。',
-        nodeTimeout__hint: '可在节点配置中调大超时时间后点「继续任务」重试。',
+        nodeTimeout__hint: '时限是设置里的「单节点超时」，管理员可以调大。',
         childUnkillable: '代理进程无法终止，已放弃该次运行。',
         worktreeCreationFailed: '创建任务工作区失败。',
         workgroupMaxRounds: '工作组达到轮次上限仍未完成目标。',
         workgroupMaxRounds__hint: '可提高轮次上限或拆小目标后重新启动工作组任务。',
         exitedWithCode: '代理进程异常退出。',
-        exitedWithCode__hint: '查看节点会话日志定位原因，点「继续任务」重试。',
+        exitedWithCode__hint: '原因见那次运行的会话日志。',
       },
     },
     failedBanner: '任务失败。',
@@ -12209,7 +12207,7 @@ export const zhCN: Resources = {
         confirmApply: '确认应用',
         closeAfterFailure: '关闭',
         applyFailedBanner:
-          '状态修复已生效，但任务续跑失败。可关闭本窗后重新诊断，或到任务详情页点「继续任务」。',
+          '状态修复已生效，但任务续跑失败。可关闭本窗后重新诊断；任务详情页上有「继续任务」的，也可以点它。',
         applyFailedDetail: '失败详情',
         applying: '应用中…',
         cancel: '取消',
@@ -13871,7 +13869,7 @@ export const zhCN: Resources = {
     taskIdleTimeoutEnabled: '启用任务不活跃超时收割',
     taskIdleTimeoutIdleHours: '不活跃阈值(小时)',
     taskIdleTimeoutIdleHoursHint:
-      '「动作」= 代理产生的事件,加上推进任务的人类操作(提交评审决策、答复反问、派发问题);评论与协作者变更不算。整棵树都超过该时长没有动作时,树内 pending / running / 等待评审 / 等待答复的任务会被自动取消(等人回答的任务同样会被收走)。取消后仍可「继续任务」恢复,工作区不会被删除。',
+      '「动作」= 代理产生的事件,加上推进任务的人类操作(提交评审决策、答复反问、派发问题);评论与协作者变更不算。整棵树都超过该时长没有动作时,树内 pending / running / 等待评审 / 等待答复的任务会被自动取消(等人回答的任务同样会被收走)。取消后多半仍可接着做:在画布上重试被取消的节点。任务停在包装器外面的评审或反问上时,页面上没有重试,要用接口或 MCP 的 retry_node;由成员轮流发言的工作组只能重新启动。工作区不会被删除。',
     webhookBodyRetention: 'Webhook 投递 body 保留（天）',
     webhookBodyRetentionHint:
       '超期投递的原始 payload 置空（重放不可用），行仍保留。高流量部署可调小以控制磁盘占用。',

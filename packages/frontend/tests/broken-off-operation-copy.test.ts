@@ -67,8 +67,8 @@ describe('an operation of a task that has broken off', () => {
       expect(copy.title).toContain(title)
       expect(copy.hint).toContain(hint)
       expect(copy.hint).toContain('retry_node')
-      // The list of tasks does not say which kind of task it is.
-      expect(failedBecause()).toEqual(copy)
+      // The list of tasks does not say which kind of task it is, and shows the title alone.
+      expect(failedBecause()).toEqual({ ...copy, hint: undefined })
     },
   )
 
@@ -78,7 +78,7 @@ describe('an operation of a task that has broken off', () => {
       setLanguage(language)
       const called = failedBecause('through-its-caller')
       expect(called.title).toContain(title)
-      expect(called.hint).toContain(language === 'zh-CN' ? '上层任务里重试' : 'retry the node')
+      expect(called.hint).toContain(language === 'zh-CN' ? '到那里重试' : 'retry the node')
       expect(called.hint).not.toContain(button)
       const ended = failedBecause('not')
       expect(ended.title).toContain(title)
@@ -108,21 +108,34 @@ describe('an operation of a task that has broken off', () => {
     },
   )
 
-  test('which of them it is, is seen from the caller of the task and from its button', () => {
-    const group = { isWorkgroup: true, isDynamicWorkgroup: false }
-    const workflow = { isWorkgroup: false, isDynamicWorkgroup: false }
-    const goesOn = (kind: typeof group, parentTaskId?: string | null) =>
-      howTaskGoesOn({
-        parentTaskId,
-        showResume: canOfferResume({ status: 'failed', worktreePath: '/w', ...kind }),
-      })
-    expect([goesOn(workflow), goesOn(workflow, null), goesOn(workflow, '')]).toEqual(
-      Array(3).fill('here'),
-    )
-    expect(goesOn(group)).toBe('not')
-    expect([goesOn(workflow, 'caller'), goesOn(group, 'caller')]).toEqual(
-      Array(2).fill('through-its-caller'),
-    )
+  test('which of them it is, is seen from the caller of the task, from its button and from its nodes', () => {
+    const failed = { status: 'failed', worktreePath: '/w' } as const
+    const goesOn = (more: Partial<Parameters<typeof howTaskGoesOn>[0]> = {}, hasNode = true) => {
+      const task = { ...failed, ...more }
+      const way = howTaskGoesOn(task, hasNode)
+      if (way === 'here') expect(canOfferResume(task)).toBe(true)
+      return way
+    }
+    // The server refuses these: a group whose members take turns, for one.
+    const refused = { canRunAgain: false } as const
+    expect([
+      goesOn(),
+      goesOn({ parentTaskId: null }),
+      goesOn({ parentTaskId: '' }),
+      goesOn({}, false),
+    ]).toEqual(Array(4).fill('here'))
+    expect(goesOn(refused)).toBe('not')
+    expect([
+      goesOn({ parentTaskId: 'caller' }),
+      goesOn({ parentTaskId: 'caller', ...refused }),
+    ]).toEqual(Array(2).fill('through-its-caller'))
+    // A canceled task has no button, but its canceled node can be retried, if there is one and something to retry it in.
+    const canceled = { status: 'canceled' } as const
+    expect(goesOn(canceled)).toBe('by-its-node')
+    expect(goesOn(canceled, false)).toBe('not')
+    expect(goesOn({ ...canceled, ...refused })).toBe('not')
+    expect(goesOn({ ...canceled, worktreePath: '' })).toBe('not')
+    expect(goesOn({ ...canceled, workspaceState: 'pruned' })).toBe('not')
   })
 
   test.each(REFUSALS)(

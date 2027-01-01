@@ -71,6 +71,29 @@ export function isTurnEngineTaskSubject(
 }
 
 /**
+ * Whether a person may have a task of this kind go on, or have a node of it run again. A group whose members take turns goes on by a
+ * message or is launched anew, and what the platform runs by a workflow of its own is its own affair.
+ */
+export function canRunAgain(
+  subject: TaskReadSubject,
+  workgroupMode: string | null | undefined,
+  isWorkflowBuiltin: boolean,
+): boolean {
+  switch (subject.kind) {
+    case 'agent':
+    case 'code-round':
+      return true
+    case 'workflow':
+      return !isWorkflowBuiltin
+    case 'workgroup':
+      return !isTurnEngineTaskSubject(subject, workgroupMode)
+    case 'digital-employee':
+    case 'unknown':
+      return false
+  }
+}
+
+/**
  * Members who collaborate freely have no leader. Their snapshot has the leader's host node all the same, and the runs of
  * their confirmations are on it, so it looks like a node that has worked; a turn of it fails the task for good.
  */

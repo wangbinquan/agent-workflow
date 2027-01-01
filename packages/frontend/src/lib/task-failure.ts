@@ -14,12 +14,15 @@
 import i18n from 'i18next'
 import type { FailureCode } from '@agent-workflow/shared'
 
+/** How a person has a task go on: by its button, through the task that has called it, by retrying its canceled node, or not. */
+export type TaskGoesOn = 'here' | 'through-its-caller' | 'by-its-node' | 'not'
+
 export interface TaskFailureInput {
   failureCode?: FailureCode | null
   errorSummary?: string | null
   errorMessage?: string | null
-  /** How the task goes on: by its own button, through the one that has called it, or not at all. */
-  goesOn?: 'here' | 'through-its-caller' | 'not'
+  /** Left out where only the title is shown: the hint then says no more than what can be done about the cause. */
+  goesOn?: TaskGoesOn
 }
 
 export interface TaskFailureCopy {
@@ -76,14 +79,45 @@ function summaryTokenKey(summary: string): string | null {
   return null
 }
 
-/** Their next step is to have the task go on or to retry a node of it, which is not offered for every task. */
-const GOES_ON = ['outcomeUnknown', 'mergeFailed']
+/** After these it is worth having the task go on. With the others there is more to change first, or nothing to be done. */
+const WORTH_GOING_ON: ReadonlySet<string> = new Set([
+  'runtime-stream-interrupted',
+  'runtime-session-identity-invalid',
+  'envelope-missing',
+  'call-owner-inactive',
+  'branch-port-not-declared',
+  'branch-marker-malformed',
+  'port-validation-failed',
+  'summary.liveChildSurvived',
+  'summary.outcomeUnknown',
+  'summary.mergeFailed',
+  'summary.schedulerStalled',
+  'summary.idleTimeout',
+  'summary.nodeTimeout',
+  'summary.exitedWithCode',
+])
 
-/** The next step that goes with a summary token; null: there is none for this task. */
-function summaryHintKey(tokenKey: string, { goesOn = 'here' }: TaskFailureInput): string | null {
-  if (GOES_ON.includes(tokenKey) && goesOn !== 'here')
-    return goesOn === 'not' ? null : 'tasks.failure.summary.calledTask__hint'
-  return `tasks.failure.summary.${tokenKey}__hint`
+const WAYS_ON = {
+  here: 'here',
+  'through-its-caller': 'throughItsCaller',
+  'by-its-node': 'byItsNode',
+} as const
+
+/**
+ * The next step: what to do about the cause (`<key>__hint`), then how the task goes on. The second part depends on the task, not
+ * on the cause, and is written once for each kind; only where the button does something else than usual has a failure its own
+ * words for it (`<key>__here`). Written into every hint, it named the button also where there is none, or where it is refused.
+ */
+function nextStep(key: string, goesOn: TaskGoesOn | undefined): string | undefined {
+  const text = (name: string): string[] =>
+    i18n.exists(`tasks.failure.${name}`) ? [i18n.t(`tasks.failure.${name}`)] : []
+  const wayOn = (): string[] => {
+    if (goesOn === undefined || goesOn === 'not' || !WORTH_GOING_ON.has(key)) return []
+    const own = goesOn === 'here' ? text(`${key}__here`) : []
+    return own.length > 0 ? own : text(`goesOn.${WAYS_ON[goesOn]}`)
+  }
+  const [first, second] = [...text(`${key}__hint`), ...wayOn()]
+  return second === undefined ? first : i18n.t('tasks.failure.goesOn.both', { first, second })
 }
 
 export function describeTaskFailure(input: TaskFailureInput): TaskFailureCopy {
@@ -98,10 +132,10 @@ export function describeTaskFailure(input: TaskFailureInput): TaskFailureCopy {
   if (input.failureCode !== null && input.failureCode !== undefined) {
     const key = `tasks.failure.${input.failureCode}`
     if (i18n.exists(key)) {
-      const hintKey = `${key}__hint`
+      const hint = nextStep(input.failureCode, input.goesOn)
       return {
         title: t(key),
-        ...(i18n.exists(hintKey) ? { hint: t(hintKey) } : {}),
+        ...(hint !== undefined ? { hint } : {}),
         ...(raw !== undefined ? { raw } : {}),
         matched: 'failure-code',
       }
@@ -113,10 +147,10 @@ export function describeTaskFailure(input: TaskFailureInput): TaskFailureCopy {
     if (tokenKey !== null) {
       const key = `tasks.failure.summary.${tokenKey}`
       if (i18n.exists(key)) {
-        const hintKey = summaryHintKey(tokenKey, input)
+        const hint = nextStep(`summary.${tokenKey}`, input.goesOn)
         return {
           title: t(key),
-          ...(hintKey !== null && i18n.exists(hintKey) ? { hint: t(hintKey) } : {}),
+          ...(hint !== undefined ? { hint } : {}),
           ...(raw !== undefined ? { raw } : {}),
           matched: 'summary-token',
         }

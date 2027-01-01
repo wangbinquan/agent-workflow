@@ -33,7 +33,7 @@ import { seedFullAccessActor } from './unexpectedNetwork'
 import { WorkgroupRoom } from '../src/components/workgroup/room/WorkgroupRoom'
 import { workgroupRoomKey } from '../src/lib/workgroup-room'
 import type { WorkgroupRoomResponse } from '../src/lib/workgroup-room'
-import '../src/i18n'
+import i18n from '../src/i18n'
 
 // RFC-217 T10 — the room query moved up to tasks.detail.tsx (single owner,
 // G9); tests reproduce that owner with this thin host.
@@ -569,6 +569,17 @@ describe('WorkgroupRoom — dispatch cards', () => {
       expect(document.querySelector('.inspector')).toBeTruthy()
     })
     expect(screen.getByText('__wg_member__')).toBeTruthy()
+  })
+
+  // The interface refuses it (403 `builtin-readonly`): a group whose members take turns is launched anew.
+  test('a turn that has failed is shown without a button to retry it', async () => {
+    installFetch(makeRoom({ taskStatus: 'failed' }), {
+      runs: [makeRun({ id: 'nr1', status: 'failed', errorMessage: 'claude exited with code 1' })],
+    })
+    renderRoom(makeRoom(), 'failed')
+    fireEvent.click(await screen.findByTestId('wg-card-run-a1'))
+    await waitFor(() => expect(document.querySelector('.inspector')).toBeTruthy())
+    expect(screen.queryByRole('button', { name: i18n.t('nodeDrawer.retryButton') })).toBeNull()
   })
 
   // RFC-179 — click a member (leader included, as a peer) to open its current

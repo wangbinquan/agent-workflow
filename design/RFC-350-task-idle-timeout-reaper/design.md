@@ -166,7 +166,8 @@ reapTree(verdict):
 - `error_message`：`no activity for {silentMs}ms (threshold {thresholdMs}ms); reaped as an idle task`
 - 前端：`packages/frontend/src/lib/task-failure.ts:35-46` 的 `EXACT_TOKENS` 加
   `'task-idle-timeout': 'idleTimeout'`，i18n 补 `tasks.failure.summary.idleTimeout` 与
-  `...__hint`。**注意**：`task-time-limit-exceeded` 今天**不在**该表里、落到 generic 文案——本 RFC
+  `...__hint`（2026-12-31：提示原先叫人点「继续任务」，而被取消的任务没有这个按钮；横幅又只在 `failed` 时出现，它从来没有
+  显示过。现在详情里的“错误”一栏显示它；画布上有可以重试的节点时，还说明去重试它）。**注意**：`task-time-limit-exceeded` 今天**不在**该表里、落到 generic 文案——本 RFC
   只补自己这一条，不顺手改它的行为（那是独立的既有缺陷，如需修另提）。
 
 ### 3.4 为什么不复用 stuck detector 的判定

@@ -22,6 +22,9 @@
 // RFC-751 re-recorded R12: a retry with what follows leaves a clarify node out before it looks for the run to build on, not
 // after. Checked on the unhashed recordings of both engines, all scenarios: those two reads and the numbers after them are all
 // that moved; every outcome, row and committed event is as before.
+//
+// On 2026-12-31 a task got a field that says whether it can be run again (`canRunAgain`), and the commands that hand one back were
+// re-recorded. Without that field every recording replayed on both engines; only the digests of those responses moved.
 import { afterAll, describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

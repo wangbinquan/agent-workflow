@@ -14,6 +14,9 @@
 // RFC-722 (RFC-294 W9-C2 step 2) changed the delete on purpose and re-recorded on its candidate: every delete call now
 // writes its one `task-command` log line (`ok`, or `failed` with the error code); nothing else moved — checked field by
 // field against the HEAD recording (rfc722 design §6).
+//
+// Re-recorded in one place (2026-12-31): the cancel route hands back the task, which now says whether it can be run again
+// (`canRunAgain`). Checked on both engines: without this field the old recording fits, call by call.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

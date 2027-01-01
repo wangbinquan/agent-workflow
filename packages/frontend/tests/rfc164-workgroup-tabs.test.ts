@@ -136,9 +136,14 @@ describe('tasks.detail.tsx — workgroup wiring (source locks)', () => {
     // is an implementation detail, not an observation surface (design §10.2).
     // RFC-167: a dynamic task's snapshot becomes a REAL DAG after the confirm
     // swap — the gate widens to (not a workgroup) OR (dynamic AND executing).
+    // The failure banner asks the same: it names the canvas only where there is one.
     expect(SRC).toMatch(
-      /\{\(!isWorkgroup \|\| \(isDynamicWorkgroup && dwPhase === 'executing'\)\) && \(/,
+      /const showsCanvas = !isWorkgroup \|\| \(isDynamicWorkgroup && dwPhase === 'executing'\)/,
     )
+    expect(SRC).toMatch(
+      /\{showsCanvas && \(\s*<div className=\{taskCanvasLayoutClass\(selectedNodeRunId\)\}>\s*<TaskStatusCanvas/,
+    )
+    expect(SRC.match(/<TaskStatusCanvas\b/g)).toHaveLength(1)
   })
 
   test('RFC-167/RFC-201: the orchestration pane is capability-gated for dynamic tasks', () => {
