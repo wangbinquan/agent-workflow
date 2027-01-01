@@ -8193,3 +8193,13 @@ RFC-751 的设计门与原型查出来的，在它之前就有。标“跑过”
 - **原因（读码）**：`packages/backend/src/modules/collaboration/domain/clarifyAnswers.ts` 的 `freezeAnswerAttributions` 只在整轮答完时记“谁答的”：答案与那题的草稿相同，就用草稿的；不同，就记成交最后一题的人。先单独交掉的题，交的时候没有记下是谁交的。`4eaa1eabe` 与 RFC-750 之后都是这样（RFC-750 只改了那里的时间）。
 - **什么时候碰得到**：答案与草稿不同才会。在弹层里平常先存草稿再交，两份相同，写得对；刚改完就点提交（草稿还没有存上）、或者不经页面直接调接口的，才会写错。只影响这一行字，答案与提示词都不受影响。
 - **待办**：按缺陷修：单独交一题的时候，就把那题记成交它的人；最后一题交上去时，已经记过的不再改。RFC-750 靠这一行的时间判断先后（design §2.2、§12 第 1 条起），改的时候要一起看。
+
+## 任务的协作者看不到那个工作流时，点“继续任务”答“工作流不存在”（2026-12-31 在真的守护进程上看到，旧缺陷，未处置）
+
+- **看到什么**：工作流是私有的（新建的默认就是），所有人用它启动任务，把同事加为协作者，工作流没有另外授权给他。任务停下之后，同事点“继续任务”，页面写“工作流不存在。”（404 `workflow-not-found`），任务不动；所有人自己点就好。同事看得见这个任务，也答得了它的反问。
+- **应当怎样**：协作者能继续、重试（RFC-099 的 D13：“用户同权（除成员管理/owner 转让/删除任务）”；它的 design §4 点名写了 resume 与 retryNode；RFC-324 说协作者的权限不变）。
+- **原因（读码）**：`packages/backend/src/modules/task-execution/inbound/http/taskRoutes.ts` 的“继续任务”（`:583`）与重试一个节点（`:724`），查过成员身份之后还要过 `packages/backend/src/modules/task-execution/application/taskRoutes/taskRouteGates.ts` 的 `assertManualExecutionAllowedProjection`；它按“启动一个新任务”的条件去取工作流，点的人看不见就当不存在。重试没有试过。
+  那里的注释说手动执行要按当前定义跑，其实继续用的是任务启动时冻结的那一份（`packages/backend/src/modules/task-execution/application/taskResume.ts:85`）。
+  这道门是 RFC-359 收两个引擎的差异时取了 PostgreSQL 那一半（`6e330920d`，2026-09-19），当时想的是工作流已经删掉的情形，没有说到看不见的。SQLite 上从 v0.19.0 起这样，PostgreSQL 上更早。
+- **多常见**（推断）：要几个人共用一个任务，又没有把工作流也授权过去。绕得过去：把工作流授权给协作者，或者由所有人来点。
+- **待办**：是任务的成员就放行，不再问看不看得见工作流；内置工作流照旧不让。工作流已经删掉的今天也答 404（`packages/backend/tests/rfc359-w7-task-route-conformance.test.ts` 的 B3 钉着），要不要一起放开另定。去掉这道门之后，后面还有没有别的地方按点的人来查，没有看过。
