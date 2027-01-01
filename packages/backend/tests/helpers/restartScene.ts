@@ -50,6 +50,7 @@ import {
   workflowFixture,
 } from './model'
 import { withO2Closure } from './o2Closure'
+import { captureTaskFrames } from './realtimeTopics'
 import { seedBuiltinRuntimes } from './runtimeRegistryApplication'
 import { runtimeRegistryPersistence } from './runtimeRegistryPersistence'
 import { testTaskCommandContext } from './taskCommandContext'
@@ -98,6 +99,8 @@ export interface RestartService {
   carriesOn(): void
   /** What went wrong when it carried one on. */
   carryingOnFailed(): readonly unknown[]
+  /** What it has told the pages about the runs of a node, in this order. */
+  told(nodeId: string): string[]
 }
 
 export interface RestartDeploymentScene {
@@ -378,6 +381,7 @@ export async function recoverExecutions(
 export function taskActions(execution: Execution, taskId: string, userId: string) {
   const { db, appHome, decisionWorker } = execution
   const { autoResume, routes, executionModule } = execution.provider
+  const { messages } = captureTaskFrames(execution.realtime, taskId)
   const person = () =>
     buildActor({
       user: {
@@ -404,6 +408,10 @@ export function taskActions(execution: Execution, taskId: string, userId: string
     })
   }
   return {
+    told: (nodeId: string) =>
+      messages.flatMap((message) =>
+        message.type === 'node.status' && message.nodeId === nodeId ? [message.status] : [],
+      ),
     /** The daemon goes on with the task. */
     async resume(): Promise<void> {
       const { resumed } = await autoResume.run({

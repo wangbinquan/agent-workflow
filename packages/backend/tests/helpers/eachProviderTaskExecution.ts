@@ -608,6 +608,7 @@ export async function createEachProviderTaskExecution(
       materializingSpaces,
       launchResources,
       persistence: provider.persistence,
+      realtime,
       composeLegacyMissionLaunchers(options: LegacyMissionActionLauncherOptions) {
         // RFC-359 AC-1（plan §5hi）：SQLite 这一支也走启动内核，和 PG 同一个装配面
         // （生产侧对应 `bootstrap/daemonModules/developmentAutomation.ts`）。协调器是真的——本 harness 的
@@ -858,6 +859,7 @@ export async function createEachProviderTaskExecution(
     materializingSpaces,
     launchResources,
     persistence: provider.persistence,
+    realtime,
     composeLegacyMissionLaunchers(options: LegacyMissionActionLauncherOptions) {
       const deps = {
         db: postgresql,

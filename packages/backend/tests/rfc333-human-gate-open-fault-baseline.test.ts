@@ -272,7 +272,8 @@ async function seedClarify(db: PersistenceDb): Promise<{
     id: sourceRunId,
     taskId,
     nodeId: 'source',
-    status: 'done',
+    // The run that has asked: the round it is stored with ends it.
+    status: 'running',
     retryIndex: 0,
     iteration: 0,
   })
@@ -594,11 +595,11 @@ describeEachProvider('RFC-333 open fault witnesses', (harness) => {
       const { taskQuestions, collaborationGateOperations } = tablesOf(db)
       const { clarifyRounds, nodeRuns } = tablesOf(db)
       const rounds = await db.select().from(clarifyRounds).where(eq(clarifyRounds.taskId, taskId))
-      const clarifyRuns = await db
+      const runs = await db
         .select(nodeRunFixtureColumns(db))
         .from(nodeRuns)
         .where(eq(nodeRuns.taskId, taskId))
-        .then((rows) => rows.filter((row) => row.nodeId === 'clarify'))
+      const clarifyRuns = runs.filter((row) => row.nodeId === 'clarify')
       const task = (await readTaskFixtures(db, { id: taskId }))[0]!
       const questions = await db
         .select()
@@ -611,6 +612,7 @@ describeEachProvider('RFC-333 open fault witnesses', (harness) => {
 
       const observed = {
         rounds: rounds.length,
+        asker: runs.find((row) => row.id === sourceRunId)!.status,
         clarifyRuns: clarifyRuns.map((row) => row.status),
         questions: questions.length,
         taskStatus: task.status,
@@ -618,6 +620,8 @@ describeEachProvider('RFC-333 open fault witnesses', (harness) => {
       }
       expect(observed).toEqual({
         rounds: 0,
+        // Were it `done`, nothing would tell a later start that it had asked (`a-question-that-was-not-stored.test.ts`).
+        asker: 'running',
         clarifyRuns: [],
         questions: 0,
         taskStatus: 'running',
@@ -627,8 +631,13 @@ describeEachProvider('RFC-333 open fault witnesses', (harness) => {
       expect(operations[0]).toMatchObject({ state: 'prepared', gateKind: 'clarify' })
 
       await removeFault()
+      const secondAttempt = Date.now()
       const retried = await createClarifyRound(withO2Closure(request))
       expect(retried.round.id).toBe(operations[0]!.id + ':round')
+      const asker = (await readNodeRunFixtures(db, { id: sourceRunId }))[0]!
+      expect(asker.status).toBe('done')
+      // It ends when its question is there, and not when that was first prepared.
+      expect(asker.finishedAt).toBeGreaterThanOrEqual(secondAttempt)
       expect(
         (
           await db

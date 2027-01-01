@@ -11,8 +11,10 @@ import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { ulid } from 'ulid'
 
+import { taskMembershipSubquery } from '@/modules/collaboration/infrastructure/taskMembershipSubquery'
 import { createLocalIsolationWorkspaceFactory } from '@/modules/source-control/composition'
 import type { IsolationWorkspaceFactory } from '@/modules/source-control/public/types'
+import { bindTaskGateQueries } from '@/modules/task-execution/composition'
 import {
   createDaemonRecoveryAuthorityProof,
   runTaskExecutionBootRecovery,
@@ -181,9 +183,14 @@ async function live(life: TaskLife): Promise<void> {
       })
   }
   if (life.staysOn === true) await new Promise(() => {})
+  const gates = bindTaskGateQueries(taskMembershipSubquery)(db)
   await eventually(
-    async () => (await readTaskFixtures(db, { id: taskId }))[0]!.status,
-    (status) => !['pending', 'running', 'interrupted'].includes(status),
+    async () => ({
+      status: (await readTaskFixtures(db, { id: taskId }))[0]!.status,
+      // The task waits for a person as soon as a question is stored, and the agent that has asked ends after that.
+      isDriven: await gates.isDriven(taskId),
+    }),
+    ({ status, isDriven }) => !isDriven && !['pending', 'running', 'interrupted'].includes(status),
     { what: 'the task comes to rest', timeoutMs: 120_000 },
   )
   await stopDrives(execution)

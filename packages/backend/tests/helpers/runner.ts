@@ -7,6 +7,7 @@ import { runNativeTaskAgent as runNodeWithProvider } from './nativeTaskAgentRun'
 import { selectLocalAgentMaterialDefinition } from '@/modules/runtime-management/composition/localAgentMaterial'
 import { type RunNodeOptions as ProviderRunNodeOptions } from './nativeTaskAgentRunOptions'
 import { sqliteMemoryInjectionQueries } from './memoryInjection'
+import { patchNodeRunFixture } from './model'
 import { createRuntimeSessionLeaseOperations } from '../../src/modules/task-execution/infrastructure/runtimeSessionLeaseOperations'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createTaskExecutionPersistence } from '../../src/modules/task-execution/composition/taskExecutionPersistence'
@@ -42,6 +43,17 @@ export type RunNodeOptions = Omit<
       | 'observationInvocations'
     >
   >
+
+/** Stands in for the one who stores the question of an agent: the round that holds it ends the run that has asked. */
+export const storesQuestions = (
+  db: PersistenceDb,
+  nodeRunId: string,
+): Pick<Required<RunNodeOptions>, 'storeQuestion'> => ({
+  storeQuestion: async () => {
+    await patchNodeRunFixture(db, { id: nodeRunId }, { status: 'done', finishedAt: Date.now() })
+    return undefined
+  },
+})
 
 export async function runNode(options: RunNodeOptions) {
   const { db, realtime, ...providerOptions } = options

@@ -34,7 +34,7 @@ import { join, resolve } from 'node:path'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { runNode } from './helpers/runner'
+import { runNode, storesQuestions } from './helpers/runner'
 import { AGENT_MECHANICS_SOURCE } from './helpers/executionMechanismSources'
 import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
@@ -134,6 +134,7 @@ function runOptionalNode(h: Harness, nodeRunId: string) {
     binaryOverride: ['bun', 'run', MOCK_OPENCODE],
     db: h.db,
     clarifyChannel: { kind: 'self', directive: 'optional', injectStopNotice: false },
+    ...storesQuestions(h.db, nodeRunId),
   })
 }
 

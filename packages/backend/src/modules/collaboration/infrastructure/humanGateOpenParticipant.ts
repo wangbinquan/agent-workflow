@@ -366,7 +366,18 @@ export async function projectClarifyGateOpen(
   nodeRuns: TaskNodeRunReads,
   textEvents: HumanGateTextEvents,
   manifest: ClarifyGateOpenManifest,
+  now: number,
 ): Promise<void> {
+  // The run that has asked ends here, in one piece with its round. That may have been prepared by a service before this one.
+  const asking = await nodeRuns.readFields(manifest.round.askingNodeRunId, ['status'])
+  if (asking?.status === 'running')
+    await nodeRunLifecycle.set({
+      nodeRunId: manifest.round.askingNodeRunId,
+      to: 'done',
+      allowedFrom: ['running'],
+      extra: { identity: { finishedAt: now } },
+      reason: 'has-asked',
+    })
   const node = manifest.node
   if (node.mode === 'mint') {
     const existing = await nodeRuns.readFields(node.id, ['id'])
@@ -865,6 +876,7 @@ export class DatabaseHumanGateOpenParticipantInTx implements HumanGateOpenPartic
         this.nodeRuns,
         this.textEvents,
         clarifyManifest,
+        input.now,
       )
       collaborationEventRef = await appendHumanGateOpenedCommittedEvent(this.tx, {
         family: 'clarify',

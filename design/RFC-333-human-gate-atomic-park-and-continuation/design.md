@@ -378,6 +378,7 @@ clarify envelope parsed
   │       self/cross identity, iteration, questions, truncation warnings,
   │       asking/intermediary/source refs, eager asker entries
   └─ TaskParkTx
+       ├─ asking run running → done（2026-12-31 补）
        ├─ mint/reuse intermediary node projection
        ├─ insert clarify_round
        ├─ insert task_questions snapshot rows
@@ -385,6 +386,17 @@ clarify envelope parsed
        ├─ operation=committed + event
        └─ commit → WS
 ```
+
+> 2026-12-31 补：提问的那次运行到这一笔才记 `done`，此前一直是 `running`，代理的执行也到这一笔之后才了结。从前先记 `done`、
+> 随后才存这一轮：服务停在中间，或者这一笔没写成，就没有人知道它问过，写到一半的改动当成做完了合并进去，后面的节点读到空的
+> （`docs/audit-backlog.md` 积压第 42 条）。现在停在中间的当作还在执行：单机上任务停在“已中断”，继续之后代理重新做、重新问；
+> 托管上下一个服务接着读它说过的话，已经 prepared 的那一份照用。
+>
+> 这一笔由执行代理的那一层（`task-execution` 的 `taskAgentRun.ts`）请调用方去写：问题存进哪个节点、存成哪一种，由调用方说；写成
+> 时那次运行随这一笔记 `done`，没写成时怎样收场、代理的执行何时了结，只归那一层管。没写成的，这一次执行失败并写明原因（连收场也
+> 写不进去的，只写得出 `runtime-spawn-failed`）；节点照它的重试次数再做、再问，次数用完了任务失败，工作组里是那张卡、那个回合
+> 失败，不重做。写成了、只是应答丢了的，以那次运行已经是 `done` 为准，照样等人。工作组里问题刚存好、最后一个人就走了的，那一轮
+> 关掉，那次运行再改成 `failed`（RFC-181）。
 
 `task_questions` 的 legacy read-time reconciliation 保留为旧数据兼容读路径：仅当历史 clarify round 没有 materialized snapshot
 时补齐，且不能成为新 open 的正确性前提。implementation gate 记录新 operation 全量覆盖后，再由单独 cleanup task 删除 fallback；

@@ -13,16 +13,23 @@ import { composeTaskMemorySnapshotPort } from '@/modules/memory/composition'
 // agent reads the rules; when absent, the standard output-only block is the
 // only protocol block present.
 
-import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
+import {
+  nodeRunFixture,
+  patchNodeRunFixture,
+  readNodeRunFixtures,
+  taskFixture,
+  workflowFixture,
+} from './helpers/model'
 import { describeEachProvider } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { Agent } from '@agent-workflow/shared'
+import { tablesOf } from '@/platform/persistence/sessionTables'
+import { DAEMON_SHUTDOWN_ABORT_REASON, type Agent } from '@agent-workflow/shared'
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { ulid } from 'ulid'
-import { runNode } from './helpers/runner'
+import { runNode, storesQuestions, type RunNodeOptions } from './helpers/runner'
 import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
@@ -104,24 +111,24 @@ describeEachProvider('runNode envelope branching (RFC-023)', (harness) => {
   })
   afterEach(() => h.cleanup())
 
-  test('clarify-only envelope: status=done, result.clarify populated, outputs empty', async () => {
-    const agent = makeAgent()
+  type StoreQuestion = NonNullable<RunNodeOptions['storeQuestion']>
+  /** An agent asks one question. What becomes of it is up to the one who stores it, if there is anybody. */
+  const askedQuestion = async (
+    store?: (nodeRunId: string) => StoreQuestion,
+    signal?: AbortSignal,
+  ) => {
     const nodeRunId = await insertPendingNodeRun(h.db, h.taskId)
-    const clarifyBody = JSON.stringify({
-      questions: [
-        {
-          id: 'q1',
-          title: 'Pick a DB?',
-          kind: 'single',
-          recommended: true,
-          options: ['Postgres', 'MySQL'],
-        },
-      ],
-    })
-
+    const question = {
+      id: 'q1',
+      title: 'Pick a DB?',
+      kind: 'single',
+      recommended: true,
+      options: ['Postgres', 'MySQL'],
+    }
     const result = await withEnv(
       {
-        MOCK_OPENCODE_CLARIFY_BODY: clarifyBody,
+        MOCK_OPENCODE_CLARIFY_BODY: JSON.stringify({ questions: [question] }),
+        MOCK_OPENCODE_EMIT_SESSION_ID: 'ses_of_the_asker',
       },
       () =>
         runNode({
@@ -129,7 +136,7 @@ describeEachProvider('runNode envelope branching (RFC-023)', (harness) => {
           taskId: h.taskId,
           nodeRunId,
           nodeId: 'asker',
-          agent,
+          agent: makeAgent(),
           inputs: {},
           worktreePath: h.worktreePath,
           templateMeta: { repoPath: '/tmp/repo', baseBranch: 'main', taskId: h.taskId },
@@ -138,16 +145,125 @@ describeEachProvider('runNode envelope branching (RFC-023)', (harness) => {
           binaryOverride: ['bun', 'run', MOCK_OPENCODE],
           db: h.db,
           clarifyChannel: { kind: 'self', directive: 'mandatory', injectStopNotice: false },
+          ...(store === undefined ? {} : { storeQuestion: store(nodeRunId) }),
+          ...(signal === undefined ? {} : { signal }),
         }),
     )
+    return { result, run: (await readNodeRunFixtures(h.db, { id: nodeRunId }))[0]! }
+  }
+  const stores = (nodeRunId: string): StoreQuestion =>
+    storesQuestions(h.db, nodeRunId).storeQuestion
+  const breaksOff = () => {
+    throw new Error('the connection was reset')
+  }
+
+  test('clarify-only envelope: status=done, result.clarify populated, outputs empty', async () => {
+    const handedOver: unknown[] = []
+    const { result, run } = await askedQuestion((nodeRunId) => async (asked) => {
+      const { runtimeSessionLeases } = tablesOf(h.db)
+      handedOver.push(
+        asked.questions.map(({ id }) => id),
+        asked.sessionId,
+        (await readNodeRunFixtures(h.db, { id: nodeRunId }))[0],
+        await h.db.select({ held: runtimeSessionLeases.leaseNodeRunId }).from(runtimeSessionLeases),
+      )
+      return stores(nodeRunId)(asked)
+    })
 
     expect(result.status).toBe('done')
     expect(result.outputs).toEqual({})
     expect(result.clarify).toBeDefined()
     expect(result.clarify?.questions).toHaveLength(1)
     expect(result.clarify?.questions[0]?.id).toBe('q1')
+    // The run ends with the round that holds its question. When that is to be stored, what is known of its end is there, and
+    // whoever hears the answer can go on in its session.
+    expect(handedOver).toEqual([
+      ['q1'],
+      'ses_of_the_asker',
+      expect.objectContaining({
+        status: 'running',
+        finishedAt: null,
+        exitCode: 0,
+        tokInput: result.tokenUsage.input,
+        tokOutput: result.tokenUsage.output,
+      }),
+      [{ held: null }],
+    ])
+    expect(run.status).toBe('done')
     // RFC-100: the mandatory ask-back block must be in the prompt when the clarify channel directive is 'mandatory'
     expect(result.prompt).toContain('MANDATORY ASK-BACK')
+  })
+
+  test.each<[string, StoreQuestion | undefined, string, string | null]>([
+    [
+      'it is refused',
+      async () => ({
+        errorMessage: 'nobody is left to answer',
+        failureCode: 'clarify-forbidden',
+      }),
+      'nobody is left to answer',
+      'clarify-forbidden',
+    ],
+    [
+      'storing it breaks off',
+      breaksOff,
+      'the question of this agent could not be stored: the connection was reset',
+      null,
+    ],
+    [
+      'there is nobody to store it',
+      undefined,
+      'the question of this agent could not be stored: there is nobody to put it to',
+      null,
+    ],
+  ])(
+    'a question is not stored, since %s: the run fails and says why',
+    async (_, store, errorMessage, failureCode) => {
+      const { result, run } = await askedQuestion(store === undefined ? undefined : () => store)
+      expect(result).toMatchObject({ status: 'failed', outputs: {}, errorMessage })
+      expect([result.clarify, result.failureCode ?? null]).toEqual([undefined, failureCode])
+      expect(run).toMatchObject({
+        status: 'failed',
+        finishedAt: expect.any(Number),
+        exitCode: 0,
+        errorMessage,
+        failureCode,
+      })
+    },
+  )
+
+  test('a question is stored, and only the answer to the request is lost: the run has asked', async () => {
+    const { result, run } = await askedQuestion((nodeRunId) => async (asked) => {
+      await stores(nodeRunId)(asked)
+      return breaksOff()
+    })
+    expect([result.status, result.errorMessage]).toEqual(['done', undefined])
+    expect(result.clarify?.questions).toHaveLength(1)
+    expect(run).toMatchObject({ status: 'done', errorMessage: null })
+  })
+
+  test('a person cancels the task while a question is being stored: the run stays canceled', async () => {
+    const canceled = { status: 'canceled' as const, finishedAt: 1, errorMessage: 'by a person' }
+    const { result, run } = await askedQuestion((nodeRunId) => async () => {
+      await patchNodeRunFixture(h.db, { id: nodeRunId }, canceled)
+      return breaksOff()
+    })
+    expect([result.status, result.clarify]).toEqual(['canceled', undefined])
+    expect(run).toMatchObject(canceled)
+  })
+
+  test('the service stops while a question is being stored: the run is interrupted', async () => {
+    const service = new AbortController()
+    const { result, run } = await askedQuestion(
+      () => async () => {
+        service.abort(DAEMON_SHUTDOWN_ABORT_REASON)
+        return breaksOff()
+      },
+      service.signal,
+    )
+    expect([result.status, result.clarify]).toEqual(['canceled', undefined])
+    expect(run.status).toBe('interrupted')
+    expect(run.errorMessage).toStartWith(DAEMON_SHUTDOWN_ABORT_REASON)
   })
 
   // RFC-100: while a clarify channel is ACTIVE, `both` (output + clarify) is a
@@ -284,6 +400,7 @@ describeEachProvider('runNode envelope branching (RFC-023)', (harness) => {
         binaryOverride: ['bun', 'run', MOCK_OPENCODE],
         db: h.db,
         clarifyChannel: { kind: 'self', directive: 'mandatory', injectStopNotice: false },
+        ...storesQuestions(h.db, nodeRunId),
       }),
     )
     expect(result.status).toBe('done')

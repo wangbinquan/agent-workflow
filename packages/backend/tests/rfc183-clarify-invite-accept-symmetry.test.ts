@@ -42,7 +42,7 @@ import {
   continuesClarifyLineage,
   resolveEffectiveClarifyChannel,
 } from '../src/modules/task-execution/domain/clarifyRules'
-import { runNode } from './helpers/runner'
+import { runNode, storesQuestions } from './helpers/runner'
 import { AGENT_MECHANICS_SOURCE } from './helpers/executionMechanismSources'
 import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
@@ -148,6 +148,7 @@ function runClarifyingNode(
         channel.kind === 'none'
           ? { kind: 'none' }
           : { kind: channel.kind, directive: channel.directive, injectStopNotice: false },
+      ...storesQuestions(h.db, nodeRunId),
       ...extra,
     }),
   )

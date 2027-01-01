@@ -1,6 +1,7 @@
 // RFC-491: moved from `src/modules/task-execution/infrastructure/local/` — only the RFC-370 contract tests use this
 // native compatibility run (RFC-375 retained it for them; the architecture gate listed it as unreachable production
 // code). Unchanged, with the relative imports written as aliases.
+import type { TaskAgentRunPolicy } from '@/modules/task-execution/application/ports/taskAgentRun'
 import type { TaskMemorySnapshotPort } from '@/modules/task-execution/application/ports/taskMemorySnapshots'
 import type { ClarifyMindmapConfig } from '@agent-workflow/shared'
 import type { RepositoryRef, WorkspaceRef } from '@/modules/source-control/public/types'
@@ -201,6 +202,8 @@ export interface RunNodeOptions {
    * (ordinary nodes keep their RFC-123 'stopped' directive semantics).
    */
   clarifySuppressed?: () => Promise<boolean>
+  /** Puts what the agent has asked to a person, and ends the run with it; `storesQuestions` of `./runner` stands in for it. */
+  storeQuestion?: TaskAgentRunPolicy['storeQuestion']
   /** RFC-164: workgroup protocol block replacing the agent-outputs protocol
    *  (threaded to renderUserPrompt.workgroupProtocolBlock; design §5). */
   workgroupProtocolBlock?: string

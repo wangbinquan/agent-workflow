@@ -35,15 +35,16 @@ export interface HumanGateNodeRunMintInput {
 
 /**
  * RFC-359 W4-D25 —— 同样窄的 node-run 停靠能力：把一条既有 run 从其唯一合法源状态 CAS 到
- * 停靠态。Task Execution 供给实现，collaboration 仍然拿不到任何 DB 句柄。
+ * 停靠态；提问的那次运行随它的那一轮一起收尾（`done`）。Task Execution 供给实现，collaboration
+ * 仍然拿不到任何 DB 句柄。
  */
 export interface HumanGateNodeRunLifecycleParticipantInTx {
   set(input: {
     readonly nodeRunId: string
-    readonly to: 'awaiting_review' | 'awaiting_human'
+    readonly to: 'awaiting_review' | 'awaiting_human' | 'done'
     readonly allowedFrom: readonly ('pending' | 'running')[]
     readonly extra?: Readonly<{
-      identity?: Readonly<{ startedAt?: number | null }>
+      identity?: Readonly<{ startedAt?: number | null; finishedAt?: number }>
       inputs?: Readonly<{ consumedUpstreamRunsJson?: string | null }>
     }>
     readonly reason?: string

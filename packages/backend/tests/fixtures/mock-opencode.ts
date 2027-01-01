@@ -112,6 +112,10 @@
 //                                    Used by scheduler integration tests to drive
 //                                    "first attempt drops envelope cleanly, retry
 //                                    must same-session follow up" flows.
+//   MOCK_OPENCODE_ASK_UNTIL          integer; with MOCK_OPENCODE_CLARIFY_BODY and
+//                                    MOCK_OPENCODE_OUTPUTS both set, the mock asks while
+//                                    the MOCK_OPENCODE_FAIL_COUNTER value is <= this
+//                                    number, and gives its outputs from then on.
 //   MOCK_OPENCODE_EXPECT_FOLLOWUP_ARGV
 //                                    RFC-042: alias of MOCK_OPENCODE_CAPTURE_ARGV_TO
 //                                    intended for follow-up tests; identical semantics
@@ -371,11 +375,8 @@ let forceSkipEnvelope = false
 const counterFile = env.MOCK_OPENCODE_FAIL_COUNTER
 const failUntil = Number(env.MOCK_OPENCODE_FAIL_UNTIL ?? '0')
 const skipEnvelopeUntil = Number(env.MOCK_OPENCODE_SKIP_ENVELOPE_UNTIL ?? '0')
-if (
-  counterFile !== undefined &&
-  ((Number.isFinite(failUntil) && failUntil > 0) ||
-    (Number.isFinite(skipEnvelopeUntil) && skipEnvelopeUntil > 0))
-) {
+const askUntil = Number(env.MOCK_OPENCODE_ASK_UNTIL ?? '0')
+if (counterFile !== undefined && [failUntil, skipEnvelopeUntil, askUntil].some((n) => n > 0)) {
   let n = 0
   if (existsSync(counterFile)) {
     n = Number(readFileSync(counterFile, 'utf-8').trim()) || 0
@@ -384,6 +385,8 @@ if (
   writeFileSync(counterFile, String(n))
   if (failUntil > 0 && n <= failUntil) forceFail = true
   if (skipEnvelopeUntil > 0 && n <= skipEnvelopeUntil) forceSkipEnvelope = true
+  if (askUntil > 0)
+    delete env[n <= askUntil ? 'MOCK_OPENCODE_OUTPUTS' : 'MOCK_OPENCODE_CLARIFY_BODY']
 }
 
 // Scheduler boundary audit: simulate an agent that DIRTIES the worktree on a

@@ -14,7 +14,10 @@ import type { IsoHandle } from '../../../application/ports/isolationHandle'
 import { retryAttemptCap } from '@/platform/contracts/retryAttemptCap'
 import { borrowDuplicateExecutionRejection } from '../../../application/agentNodeErrors'
 import { nodeRunMintIdentityForSlot } from '../../../application/nodeRunMintIdentity'
-import type { AgentNodeExecutionPorts } from '../../../application/ports/agentNodeExecution'
+import type {
+  AgentNodeExecutionPorts,
+  AgentRunRequest,
+} from '../../../application/ports/agentNodeExecution'
 import type { RunResult } from '../../../application/ports/taskAgentRun'
 import {
   describeEffectError,
@@ -317,10 +320,10 @@ export async function runAgentSingleNode(
   // RFC-287 T7：本线迁入装配骨架（**模式 B**——一次许可 + 一棵 iso 贯穿全部 attempt，
   // 窗口内由 retryPolicy 驱动多次 spawn；D17 要求同会话续跑必须落在同一棵树上）。
   //
-  // **拆分手术**：窗口只到「合并相位收束」为止，clarify 落库那段收尾**留在窗口外**。
-  // 现状顺序是「先释放许可 + 按 keep 清理 iso，再建 clarify 轮次」；把收尾挪进窗口
-  // 会让 daemon 级 agent 许可多握住一段 DB 写——那是行为变更，不是重构。故 TResult
-  // 取判别式：窗口内已定局的直接回传，需要窗口外收尾的回 `{ kind: 'ran' }`。
+  // 窗口到「合并相位收束」为止，窗口外只把结果翻成调度器的说法。代理提的问题在窗口里存
+  // （2026-12-31 起，RFC-333 §5.2）：存好之前那次执行不算完，没存成的照节点的重试次数再来；
+  // 许可因此多握住存一轮的那几次写库。TResult 取判别式：窗口内已定局的直接回传，其余回
+  // `{ kind: 'ran' }`。
   type AgentWindowOut =
     | { kind: 'settled'; out: NodeStepOutcome }
     | { kind: 'ran'; result: RunResult | null }
@@ -526,6 +529,83 @@ export async function runAgentSingleNode(
         }
       }
     }
+  }
+
+  // RFC-026: persist opencode session id captured from the JSON event
+  // stream so the NEXT clarify-driven rerun on this lineage can pass
+  // it back via `--session`. NULL on failed / canceled runs is fine.
+  const keepSession = async (sessionId: string | undefined): Promise<void> => {
+    if (sessionId === undefined || sessionId === '') return
+    await ledger.patch({ nodeRunId, values: { runtime: { opencodeSessionId: sessionId } } })
+  }
+
+  /** Puts the question of the run at work to a person: as a round of the gate that this agent is wired to. */
+  const storeQuestion: NonNullable<AgentRunRequest['storeQuestion']> = async ({
+    questions,
+    truncationWarnings,
+    sessionId,
+  }) => {
+    await keepSession(sessionId)
+    const run = await ledger.read(nodeRunId)
+    const asked = {
+      taskId,
+      askingNodeId: node.id,
+      askingNodeRunId: nodeRunId,
+      // RFC-354 (PR-3 gate P1): the park row lives in the asking run's frame —
+      // generation row + round. Minted at the top frame, a gate inside a loop /
+      // git wrapper was invisible to the frame-scoped frontier after the answer,
+      // which then visited the "empty" gate and settled it idle (`skipped`).
+      frame: { containerRunId: run?.containerRunId ?? null, iteration: run?.iteration ?? 0 },
+      questions,
+      ...(truncationWarnings.length > 0 ? { truncationWarnings } : {}),
+    }
+    // RFC-056: prefer the cross-clarify route if the questioner's
+    // __clarify__ port is wired to a clarify-cross-agent node. The
+    // shared helper short-circuits when no cross-clarify target exists,
+    // falling through to the RFC-023 self-clarify path below.
+    const crossClarifyNodeId = findCrossClarifyNodeForQuestioner(definition, node.id)
+    if (crossClarifyNodeId !== undefined) {
+      // Defensive: persistent stop would have been short-circuited at
+      // dispatch already. If the questioner still emitted clarify, treat
+      // as protocol violation. Caller's retries (RFC-042) kick in.
+      await collaboration.openAgentClarify({
+        kind: 'cross',
+        ...asked,
+        intermediaryNodeId: crossClarifyNodeId,
+        targetConsumerNodeId:
+          findDesignerNodeForCrossClarify(definition, crossClarifyNodeId) ?? null,
+        // The round INSIDE the frame (the cross round's `loop_iter` column).
+        loopIter: asked.frame.iteration,
+      })
+      return undefined
+    }
+    const clarifyNodeId = findClarifyNodeForAgent(definition, node.id)
+    // Agent emitted clarify but has no clarify channel — protocol abuse.
+    if (clarifyNodeId === undefined) return { errorMessage: 'clarify-no-channel' }
+    // RFC-074 PR-C: the clarify round index is the asking run's generation —
+    // the count of its prior completed generations (id-order) — not the retired
+    // clarifyIteration counter. First clarify round → generation 0.
+    const askingShardKey = run?.shardKey ?? null
+    const askingGeneration = run
+      ? (
+          await history.priorDoneGenerationsForRun({
+            taskId,
+            nodeId: node.id,
+            iteration: run.iteration,
+            shardKey: askingShardKey,
+            id: run.id,
+            seq: run.seq,
+          })
+        ).length
+      : 0
+    await collaboration.openAgentClarify({
+      kind: 'self',
+      ...asked,
+      askingShardKey,
+      intermediaryNodeId: clarifyNodeId,
+      iteration: askingGeneration,
+    })
+    return undefined
   }
 
   /**
@@ -978,6 +1058,7 @@ export async function runAgentSingleNode(
                       : ('suppressed' as const),
                 injectStopNotice: clarifyStopNotice,
               },
+          ...(hasClarifyChannel ? { storeQuestion } : {}),
 
           dependents,
           mcps,
@@ -991,20 +1072,8 @@ export async function runAgentSingleNode(
         },
       )
 
-      // RFC-026: persist opencode session id captured from the JSON event
-      // stream so the NEXT clarify-driven rerun on this lineage can pass
-      // it back via `--session`. NULL on failed / canceled runs is fine.
-      if (lastResult.sessionId !== undefined && lastResult.sessionId !== '') {
-        const persistedSessionId = lastResult.sessionId
-        await ledger.patch({
-          nodeRunId,
-          values: {
-            runtime: {
-              opencodeSessionId: persistedSessionId,
-            },
-          },
-        })
-      }
+      // One that has asked has kept it with its question.
+      if (lastResult.clarify === undefined) await keepSession(lastResult.sessionId)
       // RFC-026: post-spawn fallback — opencode rejected the resume id we
       // passed. Treat the run as a fail-soft signal: leave the failure to
       // surface naturally (status will be 'failed' or have empty outputs),
@@ -1294,101 +1363,23 @@ export async function runAgentSingleNode(
     }
   }
   // RFC-023: when the agent reply was a <workflow-clarify> envelope, runner
-  // returns status='done' AND populates result.clarify. The scheduler is the
-  // only piece with access to the workflow definition, so it owns mapping
-  // the asking agent → clarify node id and parking the clarify node_run
-  // awaiting_human. After this returns 'awaiting_human', the scope loop
-  // bubbles up and the task transitions to status='awaiting_human' until the
-  // user POSTs answers via /api/clarify.
+  // returns status='done' AND populates result.clarify; its question is
+  // stored by then (`storeQuestion`). After this returns 'awaiting_human', the
+  // scope loop bubbles up and the task transitions to status='awaiting_human'
+  // until the user POSTs answers via /api/clarify.
   if (lastResult.clarify !== undefined) {
-    // RFC-056: prefer the cross-clarify route if the questioner's
-    // __clarify__ port is wired to a clarify-cross-agent node. The
-    // shared helper short-circuits when no cross-clarify target exists,
-    // falling through to the RFC-023 self-clarify path below.
     const crossClarifyNodeId = findCrossClarifyNodeForQuestioner(definition, node.id)
-    if (crossClarifyNodeId !== undefined) {
-      const currentRunRowXc = await ledger.read(nodeRunId)
-      const designerNodeId = findDesignerNodeForCrossClarify(definition, crossClarifyNodeId)
-      // Defensive: persistent stop would have been short-circuited at
-      // dispatch already. If the questioner still emitted clarify, treat
-      // as protocol violation. Caller's retries (RFC-042) kick in.
-      await collaboration.openAgentClarify({
-        kind: 'cross',
-        taskId,
-        intermediaryNodeId: crossClarifyNodeId,
-        askingNodeId: node.id,
-        askingNodeRunId: nodeRunId,
-        targetConsumerNodeId: designerNodeId ?? null,
-        // RFC-354: the park row lives in the asking run's frame; loopIter is
-        // the round INSIDE that frame (the cross round's `loop_iter` column).
-        frame: {
-          containerRunId: currentRunRowXc?.containerRunId ?? null,
-          iteration: currentRunRowXc?.iteration ?? 0,
-        },
-        loopIter: currentRunRowXc?.iteration ?? 0,
-        questions: lastResult.clarify.questions,
-        ...(lastResult.clarify.truncationWarnings.length > 0
-          ? { truncationWarnings: lastResult.clarify.truncationWarnings }
-          : {}),
-      })
-      return {
-        kind: 'awaiting_human',
-        summary: `questioner ${node.id} asked back via cross-clarify node ${crossClarifyNodeId}`,
-        message: 'cross-clarify-awaiting-human',
-      }
-    }
-
-    const clarifyNodeId = findClarifyNodeForAgent(definition, node.id)
-    if (clarifyNodeId === undefined) {
-      // Agent emitted clarify but has no clarify channel — protocol abuse.
-      return {
-        kind: 'failed',
-        summary: `agent ${agent.name} emitted <workflow-clarify> but node ${node.id} has no clarify channel`,
-        message: 'clarify-no-channel',
-      }
-    }
-    const currentRunRow = await ledger.read(nodeRunId)
-    // RFC-074 PR-C: the clarify round index is the asking run's generation —
-    // the count of its prior completed generations (id-order) — not the retired
-    // clarifyIteration counter. First clarify round → generation 0.
-    const askingGeneration = currentRunRow
-      ? (
-          await history.priorDoneGenerationsForRun({
-            taskId,
-            nodeId: node.id,
-            iteration: currentRunRow.iteration,
-            shardKey: currentRunRow.shardKey ?? null,
-            id: currentRunRow.id,
-            seq: currentRunRow.seq,
-          })
-        ).length
-      : 0
-    await collaboration.openAgentClarify({
-      kind: 'self',
-      taskId,
-      askingNodeId: node.id,
-      askingNodeRunId: nodeRunId,
-      askingShardKey: currentRunRow?.shardKey ?? null,
-      // RFC-354 (PR-3 gate P1): the park row lives in the asking run's frame —
-      // generation row + round. Minted at the top frame, a gate inside a loop /
-      // git wrapper was invisible to the frame-scoped frontier after the answer,
-      // which then visited the "empty" gate and settled it idle (`skipped`).
-      frame: {
-        containerRunId: currentRunRow?.containerRunId ?? null,
-        iteration: currentRunRow?.iteration ?? 0,
-      },
-      intermediaryNodeId: clarifyNodeId,
-      iteration: askingGeneration,
-      questions: lastResult.clarify.questions,
-      ...(lastResult.clarify.truncationWarnings.length > 0
-        ? { truncationWarnings: lastResult.clarify.truncationWarnings }
-        : {}),
-    })
-    return {
-      kind: 'awaiting_human',
-      summary: `agent ${node.id} asked back via clarify node ${clarifyNodeId}`,
-      message: 'clarify-awaiting-human',
-    }
+    return crossClarifyNodeId === undefined
+      ? {
+          kind: 'awaiting_human',
+          summary: `agent ${node.id} asked back via clarify node ${findClarifyNodeForAgent(definition, node.id)}`,
+          message: 'clarify-awaiting-human',
+        }
+      : {
+          kind: 'awaiting_human',
+          summary: `questioner ${node.id} asked back via cross-clarify node ${crossClarifyNodeId}`,
+          message: 'cross-clarify-awaiting-human',
+        }
   }
   return { kind: 'ok', summary: '', message: '' }
 }

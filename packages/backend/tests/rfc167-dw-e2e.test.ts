@@ -11,7 +11,9 @@ import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 //      discarded) → parked awaiting_review with dw.phase='awaiting_confirm' +
 //      dw-gate holder → approve through the production confirm command (holder
 //      close + atomic swap; RFC-424) → runScope executes the CONFIRMED DAG
-//      (real node run, envelope port captured) → task done.
+//      (real node run, envelope port captured) → task done. The same when the
+//      orchestrator asks a person first: nobody can answer it, so that attempt
+//      fails and says so, and the next one gives the workflow.
 //   2. daemon-restart recovery in the executing phase: an interrupted
 //      dynamic task is picked up by boot auto-resume (RFC-167 carve-out) and
 //      runScope re-runs the swapped DAG to done — the recovery path Codex
@@ -111,8 +113,18 @@ const GENERATED = {
   edges: [],
 }
 
+const QUESTION = {
+  id: 'q1',
+  title: 'Which database?',
+  kind: 'single',
+  recommended: true,
+  options: ['Postgres', 'MySQL'],
+}
+
 describe('RFC-167 T13 — dynamic workflow end to end (mock opencode)', () => {
-  test('generate → confirm → execute: one task crosses all three phases to done', async () => {
+  const ALL_PHASES = 'generate → confirm → execute: one task crosses all three phases to done'
+  /** `asks`: how often the orchestrator asks a person before it gives the workflow. */
+  const crossesAllPhases = (asks: number) => async () => {
     const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc167-e2e-'))
     const db = createInMemoryDb()
     await seedTestDefaultOpencodeRuntime(db)
@@ -157,6 +169,13 @@ describe('RFC-167 T13 — dynamic workflow end to end (mock opencode)', () => {
         withScopedEnv(
           {
             MOCK_OPENCODE_OUTPUTS: JSON.stringify({ workflow: JSON.stringify(GENERATED) }),
+            ...(asks > 0
+              ? {
+                  MOCK_OPENCODE_CLARIFY_BODY: JSON.stringify({ questions: [QUESTION] }),
+                  MOCK_OPENCODE_FAIL_COUNTER: join(appHome, 'calls'),
+                  MOCK_OPENCODE_ASK_UNTIL: String(asks),
+                }
+              : {}),
           },
           () =>
             // RFC-359 AC-1（plan §5hn 批次二 ⑧）：改走**生产那条路**——参与者的工作组臂 → 根内核。
@@ -189,7 +208,11 @@ describe('RFC-167 T13 — dynamic workflow end to end (mock opencode)', () => {
       const generatedDef = WorkflowDefinitionSchema.parse(dwGen?.generatedDef)
       expect(generatedDef.nodes.map((n) => n.id)).toEqual(['plan-step'])
       const runsGen = await readNodeRunFixtures(db, { taskId: task.id })
-      const orchRun = runsGen.find((r) => r.rerunCause === DW_GENERATE_CAUSE)
+      const attempts = runsGen.filter((r) => r.rerunCause === DW_GENERATE_CAUSE)
+      const orchRun = attempts.pop()
+      expect(attempts.map((r) => [r.status, r.errorMessage])).toEqual(
+        Array(asks).fill(['failed', 'clarify-no-channel']),
+      )
       expect(orchRun?.status).toBe('done')
       // the generation run's iso delta is discarded, never merged (Codex P1)
       expect(orchRun?.mergeState).toBe('abandoned')
@@ -264,7 +287,9 @@ describe('RFC-167 T13 — dynamic workflow end to end (mock opencode)', () => {
       db.$client.close()
       rmSync(appHome, { recursive: true, force: true })
     }
-  }, 30000)
+  }
+  test(ALL_PHASES, crossesAllPhases(0), 30000)
+  test(`${ALL_PHASES}, also when the orchestrator first asks a person`, crossesAllPhases(1), 30000)
 
   test('daemon-restart recovery: an interrupted EXECUTING dynamic task auto-resumes through runScope to done', async () => {
     const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc167-e2e-rec-'))

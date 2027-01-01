@@ -167,9 +167,9 @@
           [24, "park"]
         ],
         "stepDetails": "fd2f67e37046b2f330c84bf7",
-        "statementCount": 66,
-        "statements": "78f14c9bb10b852fc0fce753",
-        "rows": "266bbd2a357ba52c9a50cb12",
+        "statementCount": 71,
+        "statements": "5a14b8f67c4d37185cd9548e",
+        "rows": "0b48436c03cd9eb756194ec0",
         "logs": []
       },
       {
@@ -189,9 +189,9 @@
           [24, "park"]
         ],
         "stepDetails": "bb27b81e86438e010265557b",
-        "statementCount": 66,
-        "statements": "80301d07d00ef5fdd0c4c2d6",
-        "rows": "94ba6f69f8a2cd7339cf0679",
+        "statementCount": 71,
+        "statements": "05b7c2eb0fda9d3fbbf4bf2b",
+        "rows": "263b8f84f3c0e2c1544eeb7e",
         "logs": []
       },
       {
@@ -211,9 +211,9 @@
           [24, "park"]
         ],
         "stepDetails": "ccaa737e544f6bab8d97d94e",
-        "statementCount": 62,
-        "statements": "a8ccc27cba1518a4d9525dc9",
-        "rows": "f184524696e00c130df4d353",
+        "statementCount": 67,
+        "statements": "bcb15e621b326a7a8cf45156",
+        "rows": "46e1bf8767b02b3730df1d4a",
         "logs": []
       },
       {
@@ -253,14 +253,14 @@
           [19, "prepared"],
           [19, "ambientContext"],
           [19, "park"],
-          [25, "clock"],
-          [27, "clock"],
-          [38, "clock"]
+          [30, "clock"],
+          [32, "clock"],
+          [43, "clock"]
         ],
         "stepDetails": "015ee3c617349bea71bcf8f7",
-        "statementCount": 71,
-        "statements": "fa70b28121c7f41bacabc28d",
-        "rows": "d566a526ed4625a86510a703",
+        "statementCount": 76,
+        "statements": "4b3f0d0140620f5d2f48c347",
+        "rows": "5746a47aa2ddc9f1cff7202b",
         "logs": []
       },
       {
@@ -277,16 +277,16 @@
           [24, "prepared"],
           [24, "ambientContext"],
           [24, "park"],
-          [30, "clock"],
-          [32, "clock"],
-          [43, "clock"]
+          [31, "clock"],
+          [33, "clock"],
+          [44, "clock"]
         ],
         "stepDetails": "2026f4dc896fa2a96ef9ed1c",
-        "statementCount": 78,
-        "statements": "f80bd64cd22fea2cd5de3d67",
+        "statementCount": 79,
+        "statements": "3a87027b422da11a56d7d656",
         "rows": "dd07ca4533455366cfb1bc02",
         "logs": [
-          "78 WARN  [clarify] cross-clarify envelope truncated to limits sessionId=<ulid2>:round warnings=[\"question-truncated\"]"
+          "79 WARN  [clarify] cross-clarify envelope truncated to limits sessionId=<ulid2>:round warnings=[\"question-truncated\"]"
         ]
       },
       {
@@ -303,13 +303,13 @@
           [19, "prepared"],
           [19, "ambientContext"],
           [19, "park"],
-          [25, "clock"],
-          [27, "clock"],
-          [38, "clock"]
+          [26, "clock"],
+          [28, "clock"],
+          [39, "clock"]
         ],
         "stepDetails": "09dea3aacc4c3090d8d10637",
-        "statementCount": 63,
-        "statements": "c2ed0a07d9c6c1b969804f7b",
+        "statementCount": 64,
+        "statements": "bf888d2b1d4ae4e67284526c",
         "rows": "4c3ac3b3af382cc7026eddc1",
         "logs": []
       },
@@ -327,13 +327,13 @@
           [19, "prepared"],
           [19, "ambientContext"],
           [19, "park"],
-          [25, "clock"],
-          [28, "clock"],
-          [39, "clock"]
+          [26, "clock"],
+          [29, "clock"],
+          [40, "clock"]
         ],
         "stepDetails": "a2b9bebae1dc2f76982f5452",
-        "statementCount": 64,
-        "statements": "640bfb3b71b04dca4625607e",
+        "statementCount": 65,
+        "statements": "35849adb9f61c8f4ed163b0f",
         "rows": "d8083359b7062f740f34df6f",
         "logs": []
       }
@@ -586,14 +586,14 @@
           [19, "prepared"],
           [19, "ambientContext"],
           [19, "park"],
-          [25, "clock"],
-          [27, "clock"],
-          [38, "clock"]
+          [30, "clock"],
+          [32, "clock"],
+          [43, "clock"]
         ],
         "stepDetails": "67d94940d4b96c468ad830f0",
-        "statementCount": 71,
-        "statements": "164ca95f44c8a4fbdf0fa994",
-        "rows": "00a1f10cc3145879f8daf3e0",
+        "statementCount": 76,
+        "statements": "4efe078df334af7859ededb6",
+        "rows": "fa7951ba20069ecff8cbef01",
         "logs": []
       },
       {
@@ -632,8 +632,8 @@
           [25, "park"]
         ],
         "stepDetails": "a24b643ffa306d125815dabf",
-        "statementCount": 57,
-        "statements": "242e08e3ad3bf45466cc3a8c",
+        "statementCount": 58,
+        "statements": "6c7768a05ba83902b73713da",
         "rows": "e721f609daf72454c42760c7",
         "logs": []
       }
@@ -727,14 +727,14 @@
           [20, "prepared"],
           [20, "ambientContext"],
           [20, "park"],
-          [26, "clock"],
-          [28, "clock"],
-          [39, "clock"]
+          [31, "clock"],
+          [33, "clock"],
+          [44, "clock"]
         ],
         "stepDetails": "3324aa352a3dcfe1a7372a8a",
-        "statementCount": 74,
-        "statements": "9eb787af151d885d80bc0ef3",
-        "rows": "ad22b5814a560a49adb32d40",
+        "statementCount": 79,
+        "statements": "2590fcc7e6c0ce0cbce29322",
+        "rows": "bd489bebc0362504e90e7ee6",
         "logs": []
       },
       {
@@ -772,13 +772,13 @@
           [20, "prepared"],
           [20, "ambientContext"],
           [20, "park"],
-          [26, "clock"],
-          [28, "clock"],
-          [39, "clock"]
+          [27, "clock"],
+          [29, "clock"],
+          [40, "clock"]
         ],
         "stepDetails": "6899bdaca1c3398c11f8aa4d",
-        "statementCount": 66,
-        "statements": "39842a09944d0b2ac77b189e",
+        "statementCount": 67,
+        "statements": "eeab8465d1952e92ee8efe57",
         "rows": "8ea46d8a82b45620df96a536",
         "logs": []
       }
@@ -960,9 +960,9 @@
           [29, "park"]
         ],
         "stepDetails": "4f861ee724d99a00a0270433",
-        "statementCount": 71,
-        "statements": "ea2049332a54344deca91792",
-        "rows": "43be8d6ed99499d55011f003",
+        "statementCount": 76,
+        "statements": "f9c5dc9eea4fb45fcf62a392",
+        "rows": "67f92d58e4bc969804e9e10c",
         "logs": []
       },
       {
@@ -979,13 +979,13 @@
           [19, "prepared"],
           [19, "ambientContext"],
           [19, "park"],
-          [25, "clock"],
-          [28, "clock"],
-          [39, "clock"]
+          [26, "clock"],
+          [29, "clock"],
+          [40, "clock"]
         ],
         "stepDetails": "3d293a41829ffddb857f7a98",
-        "statementCount": 64,
-        "statements": "512fd67f2722552d477e090a",
+        "statementCount": 65,
+        "statements": "aec88818fd4e365fbcd37bf9",
         "rows": "5c2d06820c1811e45d7a121b",
         "logs": []
       },
@@ -1004,13 +1004,13 @@
           [24, "prepared"],
           [24, "ambientContext"],
           [24, "park"],
-          [30, "clock"],
-          [33, "clock"],
-          [44, "clock"]
+          [31, "clock"],
+          [34, "clock"],
+          [45, "clock"]
         ],
         "stepDetails": "53325736e28f2b3d15b33565",
-        "statementCount": 69,
-        "statements": "100c3e84c7584a5b2c6cecd5",
+        "statementCount": 70,
+        "statements": "bb5a7b5ac8b8a18560c85bf6",
         "rows": "56f5e8687323b9e43058294a",
         "logs": []
       }
@@ -1384,9 +1384,9 @@
           [28, "clock"]
         ],
         "stepDetails": "0697816ba92f7c1202ca88be",
-        "statementCount": 88,
-        "statements": "00345b52d4e07d67905334c5",
-        "rows": "f4432ccd7ff6ebaf8c552c76",
+        "statementCount": 95,
+        "statements": "7e0fc4fe44a827aa22b81ad8",
+        "rows": "68e3c330cd3333dcc67a8f94",
         "logs": []
       },
       {
@@ -1411,9 +1411,9 @@
           [28, "clock"]
         ],
         "stepDetails": "57a9a9170e1728b23f3a4c87",
-        "statementCount": 88,
-        "statements": "0b995769225b4e78d3c1c2b7",
-        "rows": "c9d8ac609276418450824201",
+        "statementCount": 95,
+        "statements": "ba483a0635c533ac05ee4d84",
+        "rows": "86a5568b6a611c4c199757c3",
         "logs": []
       },
       {
@@ -1438,9 +1438,9 @@
           [28, "clock"]
         ],
         "stepDetails": "00d999884934ae7cf4f1819a",
-        "statementCount": 82,
-        "statements": "f47813ed387ad43adcca90aa",
-        "rows": "bf6b29ec38ac37a277f75eff",
+        "statementCount": 89,
+        "statements": "e15a7110225e21b4cefccb91",
+        "rows": "ea27dee05268ae82ddcf9451",
         "logs": []
       },
       {
@@ -1658,14 +1658,14 @@
           [22, "ambientContext"],
           [22, "park"],
           [22, "clock"],
-          [29, "clock"],
-          [31, "clock"],
-          [48, "clock"]
+          [36, "clock"],
+          [38, "clock"],
+          [55, "clock"]
         ],
         "stepDetails": "134d3b11db9f3ebef09cb90e",
-        "statementCount": 97,
-        "statements": "4d2bc38faeff356f665a1d64",
-        "rows": "397ed39b6969b73707c3bc9b",
+        "statementCount": 104,
+        "statements": "4aba13741a59d73cb1fffd02",
+        "rows": "3be5c1a9807afad8386c2b75",
         "logs": []
       },
       {
@@ -1686,16 +1686,16 @@
           [27, "ambientContext"],
           [27, "park"],
           [27, "clock"],
-          [34, "clock"],
-          [36, "clock"],
-          [53, "clock"]
+          [35, "clock"],
+          [37, "clock"],
+          [54, "clock"]
         ],
         "stepDetails": "4fe1233ae86adadcf0dec4ba",
-        "statementCount": 104,
-        "statements": "221721fc0c31456d613152e2",
+        "statementCount": 105,
+        "statements": "7a5759ea0a45b3228ae3a1f4",
         "rows": "f166f8cdae0f7c610079527a",
         "logs": [
-          "104 WARN  [clarify] cross-clarify envelope truncated to limits sessionId=<ulid2>:round warnings=[\"question-truncated\"]"
+          "105 WARN  [clarify] cross-clarify envelope truncated to limits sessionId=<ulid2>:round warnings=[\"question-truncated\"]"
         ]
       },
       {
@@ -1716,13 +1716,13 @@
           [22, "ambientContext"],
           [22, "park"],
           [22, "clock"],
-          [29, "clock"],
-          [31, "clock"],
-          [48, "clock"]
+          [30, "clock"],
+          [32, "clock"],
+          [49, "clock"]
         ],
         "stepDetails": "49c19d1d1bbd493be8e9c9f7",
-        "statementCount": 84,
-        "statements": "9fdccf22705542b1635db602",
+        "statementCount": 85,
+        "statements": "39c145f11bc5762472453d41",
         "rows": "b5363694c03722495831f8e2",
         "logs": []
       },
@@ -1744,13 +1744,13 @@
           [22, "ambientContext"],
           [22, "park"],
           [22, "clock"],
-          [29, "clock"],
-          [32, "clock"],
-          [49, "clock"]
+          [30, "clock"],
+          [33, "clock"],
+          [50, "clock"]
         ],
         "stepDetails": "6ab97a708a8be2562ca05649",
-        "statementCount": 85,
-        "statements": "6245186d4923bcb1ec326ebd",
+        "statementCount": 86,
+        "statements": "ddedf22d3b2bf16143f8868c",
         "rows": "6ea57643abe0f928caa7cea4",
         "logs": []
       }
@@ -2054,9 +2054,9 @@
           [34, "clock"]
         ],
         "stepDetails": "8c7a2f2af00526fd335c9fe6",
-        "statementCount": 94,
-        "statements": "8c86bfb479c283fbbb1363d8",
-        "rows": "3996ed9d10cab465b6d409b1",
+        "statementCount": 101,
+        "statements": "d72ed74c33093b0ed92b48fb",
+        "rows": "e0a9a93785e717fb0f2aa253",
         "logs": []
       },
       {
@@ -2077,13 +2077,13 @@
           [22, "ambientContext"],
           [22, "park"],
           [22, "clock"],
-          [29, "clock"],
-          [32, "clock"],
-          [49, "clock"]
+          [30, "clock"],
+          [33, "clock"],
+          [50, "clock"]
         ],
         "stepDetails": "ad355d4a618de51ffeb23500",
-        "statementCount": 85,
-        "statements": "5ab63bd154c274aa80c9de17",
+        "statementCount": 86,
+        "statements": "7971016fc8b597d691f466c9",
         "rows": "8185d86475f8dc60c923422b",
         "logs": []
       },
@@ -2107,13 +2107,13 @@
           [28, "ambientContext"],
           [28, "park"],
           [28, "clock"],
-          [35, "clock"],
-          [38, "clock"],
-          [55, "clock"]
+          [36, "clock"],
+          [39, "clock"],
+          [56, "clock"]
         ],
         "stepDetails": "290a6353543df516b7664f78",
-        "statementCount": 91,
-        "statements": "4d85a671ea456c5b3a265665",
+        "statementCount": 92,
+        "statements": "9ff6b323994efab9288d7cb7",
         "rows": "8c8c6066ea8ccebdb8f15c60",
         "logs": []
       }
@@ -2170,14 +2170,14 @@
           [23, "ambientContext"],
           [23, "park"],
           [23, "clock"],
-          [30, "clock"],
-          [32, "clock"],
-          [49, "clock"]
+          [37, "clock"],
+          [39, "clock"],
+          [56, "clock"]
         ],
         "stepDetails": "8d53f53ea6f397e023dd2b88",
-        "statementCount": 101,
-        "statements": "d904bc6dede4458149c38aa6",
-        "rows": "9f700f638e7496aa7391232c",
+        "statementCount": 108,
+        "statements": "e93c31b7b2316a6527b35988",
+        "rows": "03f7e237951720c21c4cccd0",
         "logs": []
       },
       {
@@ -2219,13 +2219,13 @@
           [23, "ambientContext"],
           [23, "park"],
           [23, "clock"],
-          [30, "clock"],
-          [32, "clock"],
-          [49, "clock"]
+          [31, "clock"],
+          [33, "clock"],
+          [50, "clock"]
         ],
         "stepDetails": "5510d6d8a57ed21b5204fa4b",
-        "statementCount": 88,
-        "statements": "e933cd80ca9c5b3486abaaf4",
+        "statementCount": 89,
+        "statements": "5394e503e17891c6fe0905f5",
         "rows": "d4015164839e167e5c95c88f",
         "logs": []
       }
@@ -2249,14 +2249,14 @@
           [22, "ambientContext"],
           [22, "park"],
           [22, "clock"],
-          [29, "clock"],
-          [31, "clock"],
-          [48, "clock"]
+          [36, "clock"],
+          [38, "clock"],
+          [55, "clock"]
         ],
         "stepDetails": "29d0473e56b4795fb7846b59",
-        "statementCount": 97,
-        "statements": "ab495636b765125c37123a0d",
-        "rows": "914162c7d6a6f20a191bfa6d",
+        "statementCount": 104,
+        "statements": "f43f0a348c7d02c9ae428ef7",
+        "rows": "48e9005e75a18cee111cde95",
         "logs": []
       },
       {
@@ -2302,8 +2302,8 @@
           [29, "clock"]
         ],
         "stepDetails": "553d7980ead916b4d561fa5d",
-        "statementCount": 73,
-        "statements": "d9eca1a62f5bc7d2677b3199",
+        "statementCount": 74,
+        "statements": "e8163df46c1d47cff87e8f8f",
         "rows": "c7279d1af322fb12d5bd6173",
         "logs": []
       }

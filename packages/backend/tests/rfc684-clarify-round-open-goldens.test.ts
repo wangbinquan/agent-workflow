@@ -20,6 +20,9 @@
 // RFC-751 re-recorded (2026-12-30): a dispatch reads where the runs of the task are and what each of them has read, to say who follows the
 // nodes that start again. Checked on the unhashed recordings of both engines: that read is all that was added; every outcome, row and
 // committed event is as before.
+//
+// Re-recorded on 2026-12-31: the run that has asked is at work until its question is there, and ends in the transaction that stores the
+// round (`docs/audit-backlog.md`, item 42). With that piece taken out the recordings of both engines are as they were.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

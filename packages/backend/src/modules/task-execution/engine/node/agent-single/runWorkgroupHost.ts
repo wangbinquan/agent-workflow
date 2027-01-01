@@ -1,7 +1,12 @@
 import { findClarifyNodeForAgent } from '@agent-workflow/shared'
 import type { IsoHandle } from '../../../application/ports/isolationHandle'
 import type { AgentNodeExecutionPorts } from '../../../application/ports/agentNodeExecution'
-import type { RunResult } from '../../../application/ports/taskAgentRun'
+import type { AgentClarifyGateReceipt } from '../../../application/ports/collaborationNodeGate'
+import type {
+  AskedQuestion,
+  QuestionRefusal,
+  RunResult,
+} from '../../../application/ports/taskAgentRun'
 import type {
   WorkgroupHostExecutionRequest,
   WorkgroupHostExecutionResult,
@@ -170,6 +175,83 @@ export async function runWorkgroupHost(
           req.hostOutputPorts !== undefined
             ? { ...injection.spec.agent, outputs: [...req.hostOutputPorts], outputKinds: undefined }
             : injection.spec.agent
+        const suppressedMessage = (dropped: number) =>
+          `${rules.clarifyForbiddenPrefix}: ask-back disabled mid-run (autonomous); dropped ${dropped} question(s)`
+        const clarifyNodeId = findClarifyNodeForAgent(definition, req.nodeId)
+        let storedRound: AgentClarifyGateReceipt | undefined
+        // Check (a) asks the whole question again: a human member left, the asker's budget, its stop directive. A budget
+        // lowered or a stop set between it and the insert leaves this one question open, like any question already asked
+        // (RFC-207 design.md §1.3).
+        const storeQuestion = async (
+          asked: AskedQuestion,
+        ): Promise<QuestionRefusal | undefined> => {
+          if (
+            req.clarifyEnabled !== undefined &&
+            (await collaboration.isTaskClarifySuppressed({
+              taskId,
+              nodeId: req.nodeId,
+              shardKey: runShardKey,
+            }))
+          ) {
+            return {
+              errorMessage: suppressedMessage(asked.questions.length),
+              failureCode: 'clarify-forbidden',
+            }
+          }
+          // RFC-172 (route 2, R2-T7): human ask-back is now enabled for EVERY workgroup host node
+          // (leader AND members), no longer leader-only. The dispatch/mint pipeline (S0–S3) mints each
+          // member's clarify-answer rerun on ITS OWN shard, and selectAgentQueue (R2-T3) + the run's
+          // shardKey passed to buildClarifyQueueContext below scope the queue per assignment — so a
+          // member's answer round-trips to its own run with no cross-contamination between concurrent
+          // members and no dangling `processing` entry. (The interim reject that guarded the unwired
+          // member path — a failed result with a not-supported error — is removed.)
+          if (clarifyNodeId === undefined) return { errorMessage: 'clarify-no-channel' }
+          storedRound = await openRound(clarifyNodeId, asked)
+          return undefined
+        }
+        // Opened again, when only the answer to the first request was lost, it is the same round.
+        const openRound = async (
+          intermediaryNodeId: string,
+          { questions, truncationWarnings }: AskedQuestion,
+        ): Promise<AgentClarifyGateReceipt> => {
+          const currentRunRow = await ledger.read(req.nodeRunId)
+          // RFC-172 (route 2, R2-T6): host clarify GENERATION — count this (node, iteration, shard)'s
+          // prior DONE clarify generations (shardKey-aware; mirrors the normal-node path ~scheduler.ts
+          // 3540) instead of the old hardcoded 0. A host run (leader OR member) asking a SECOND round
+          // otherwise shares the first round's clarify node_run (findClarifyNodeRunForShard is
+          // idempotent on iterationIndex → its questions overwrite the first's and selectAgentQueue's
+          // per-origin resolve turns ambiguous). shardKey-scoped so concurrent members count only
+          // their OWN prior generations.
+          const askingGeneration = currentRunRow
+            ? (
+                await history.priorDoneGenerationsForRun({
+                  taskId,
+                  nodeId: req.nodeId,
+                  iteration: currentRunRow.iteration,
+                  shardKey: currentRunRow.shardKey ?? null,
+                  id: currentRunRow.id,
+                  seq: currentRunRow.seq,
+                })
+              ).length
+            : 0
+          return await collaboration.openAgentClarify({
+            kind: 'self',
+            taskId,
+            askingNodeId: req.nodeId,
+            askingNodeRunId: req.nodeRunId,
+            askingShardKey: currentRunRow?.shardKey ?? null,
+            // RFC-354: the park row lives in the asking run's frame — the
+            // generation row AND the round inside it.
+            frame: {
+              containerRunId: currentRunRow?.containerRunId ?? null,
+              iteration: currentRunRow?.iteration ?? 0,
+            },
+            intermediaryNodeId,
+            iteration: askingGeneration,
+            questions,
+            ...(truncationWarnings.length > 0 ? { truncationWarnings } : {}),
+          })
+        }
         const result = await ports.runtime.runAgent(
           {
             taskId,
@@ -228,6 +310,7 @@ export async function runWorkgroupHost(
             // time (live both ways) and closes a suppressed run as
             // failed:clarify-forbidden BEFORE terminal persistence.
             clarifyChannel: { kind: 'self', directive: 'delegated', injectStopNotice: false },
+            storeQuestion,
             ...(req.clarifyEnabled !== undefined
               ? {
                   clarifySuppressed: () =>
@@ -274,20 +357,17 @@ export async function runWorkgroupHost(
           if (result.clarify !== undefined) {
             // RFC-181 C — a clarify envelope survived runNode's envelope-time
             // oracle (resolver said "allowed" when it fired). That can still change
-            // BETWEEN that read and the session insert below (impl-gate P1-③), so:
-            // (a) one fresh pre-create check asks the whole question again (a human
-            // member left, the asker's budget, its stop directive); (b) after the
-            // insert the round's own state decides, and only a round closed without an
-            // answer ends the turn — both return the same suppressed failure the
-            // workgroup runner re-prompts on. A budget lowered or a stop
-            // set between (a) and the insert leaves this one question open, like any
-            // question already asked (RFC-207 design.md §1.3). The row is already
-            // terminal `done` here (valid clarify keeps status=done), hence the
-            // allowTerminal correction so the DB row, the broadcast and the RFC-182
-            // room card all tell the truth.
+            // BETWEEN that read and the session insert (impl-gate P1-③), so:
+            // (a) one fresh pre-create check asks the whole question again
+            // (`storeQuestion`); (b) after the insert the round's own state decides, and
+            // only a round closed without an answer ends the turn — both end in the same
+            // suppressed failure the workgroup runner re-prompts on. The row is already
+            // terminal `done` here (its round ended it), hence the allowTerminal
+            // correction so the DB row, the broadcast and the RFC-182 room card all tell
+            // the truth.
+            const { questions } = result.clarify
             const lateSuppress = async (): Promise<WorkgroupHostExecutionResult> => {
-              const dropped = result.clarify?.questions.length ?? 0
-              const suppressedMsg = `${rules.clarifyForbiddenPrefix}: ask-back disabled mid-run (autonomous); dropped ${dropped} question(s)`
+              const suppressedMsg = suppressedMessage(questions.length)
               await ledger.setNodeRunStatus({
                 nodeRunId: req.nodeRunId,
                 to: 'failed',
@@ -313,66 +393,7 @@ export async function runWorkgroupHost(
                 failureCode: 'clarify-forbidden',
               }
             }
-            if (
-              req.clarifyEnabled !== undefined &&
-              (await collaboration.isTaskClarifySuppressed({
-                taskId,
-                nodeId: req.nodeId,
-                shardKey: runShardKey,
-              }))
-            ) {
-              return await lateSuppress()
-            }
-            // RFC-172 (route 2, R2-T7): human ask-back is now enabled for EVERY workgroup host node
-            // (leader AND members), no longer leader-only. The dispatch/mint pipeline (S0–S3) mints each
-            // member's clarify-answer rerun on ITS OWN shard, and selectAgentQueue (R2-T3) + the run's
-            // shardKey passed to buildClarifyQueueContext below scope the queue per assignment — so a
-            // member's answer round-trips to its own run with no cross-contamination between concurrent
-            // members and no dangling `processing` entry. (The interim reject that guarded the unwired
-            // member path — a failed result with a not-supported error — is removed.)
-            const clarifyNodeId = findClarifyNodeForAgent(definition, req.nodeId)
-            if (clarifyNodeId === undefined) {
-              return { status: 'failed', outputs: {}, errorMessage: 'clarify-no-channel' }
-            }
-            const currentRunRow = await ledger.read(req.nodeRunId)
-            // RFC-172 (route 2, R2-T6): host clarify GENERATION — count this (node, iteration, shard)'s
-            // prior DONE clarify generations (shardKey-aware; mirrors the normal-node path ~scheduler.ts
-            // 3540) instead of the old hardcoded 0. A host run (leader OR member) asking a SECOND round
-            // otherwise shares the first round's clarify node_run (findClarifyNodeRunForShard is
-            // idempotent on iterationIndex → its questions overwrite the first's and selectAgentQueue's
-            // per-origin resolve turns ambiguous). shardKey-scoped so concurrent members count only
-            // their OWN prior generations.
-            const askingGeneration = currentRunRow
-              ? (
-                  await history.priorDoneGenerationsForRun({
-                    taskId,
-                    nodeId: req.nodeId,
-                    iteration: currentRunRow.iteration,
-                    shardKey: currentRunRow.shardKey ?? null,
-                    id: currentRunRow.id,
-                    seq: currentRunRow.seq,
-                  })
-                ).length
-              : 0
-            const stored = await collaboration.openAgentClarify({
-              kind: 'self',
-              taskId,
-              askingNodeId: req.nodeId,
-              askingNodeRunId: req.nodeRunId,
-              askingShardKey: currentRunRow?.shardKey ?? null,
-              // RFC-354: the park row lives in the asking run's frame — the
-              // generation row AND the round inside it.
-              frame: {
-                containerRunId: currentRunRow?.containerRunId ?? null,
-                iteration: currentRunRow?.iteration ?? 0,
-              },
-              intermediaryNodeId: clarifyNodeId,
-              iteration: askingGeneration,
-              questions: result.clarify.questions,
-              ...(result.clarify.truncationWarnings.length > 0
-                ? { truncationWarnings: result.clarify.truncationWarnings }
-                : {}),
-            })
+            const stored = storedRound ?? (await openRound(clarifyNodeId!, result.clarify))
             // Whether the turn now waits is decided by the state of the round it has just
             // stored. Answered: the answer counts and its continuation takes over; rejecting
             // the turn would show「已回答并续跑」and「反问已压制」on the SAME turn (182 impl-gate
@@ -407,7 +428,7 @@ export async function runWorkgroupHost(
             return {
               status: 'awaiting',
               outputs: {},
-              clarifyQuestionCount: result.clarify.questions.length,
+              clarifyQuestionCount: questions.length,
             }
           }
           if (result.status !== 'done') {

@@ -65,6 +65,7 @@ import type {
 } from '@/modules/task-execution/application/ports/agentExecution'
 
 import { createLogger } from '@/platform/logging/logger'
+import { recordedFailure } from '@/platform/persistence/queryErrorCause'
 import {
   BRANCH_MARKER_MALFORMED_PREFIX,
   BRANCH_PORT_NOT_DECLARED_PREFIX,
@@ -804,6 +805,25 @@ export async function runNode(
     })
   }
   let planArtifactsCleaned = false
+  const releaseLease = async (): Promise<void> => {
+    try {
+      await releaseHeldRuntimeLease()
+    } catch (error) {
+      log.warn('runtime-session-lease-release-failed', {
+        nodeRunId: opts.nodeRunId,
+        error: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
+  const storeQuestion: NonNullable<TaskAgentRunPolicy['storeQuestion']> = async (asked) => {
+    try {
+      if (opts.storeQuestion === undefined) throw new Error('there is nobody to put it to')
+      return await opts.storeQuestion(asked)
+    } catch (error) {
+      const why = recordedFailure(error, 'Error').message
+      return { errorMessage: `the question of this agent could not be stored: ${why}` }
+    }
+  }
   const finalizePlan = async (): Promise<void> => {
     if (!planArtifactsCleaned) {
       planArtifactsCleaned = true
@@ -863,7 +883,8 @@ export async function runNode(
   const graceMs = opts.killEscalationGraceMs ?? KILL_ESCALATION_GRACE_MS
   // RFC-371 v2 §4 — one call row per process: accepted before spawn, metered
   // by the selected driver, written in place at most every few seconds, ended
-  // once with the node-run's final status.
+  // once, as the process has ended: with the node-run's final status, unless a
+  // question could not be stored afterwards (the run fails, its call did not).
   let callAccepted = false
   let callFinished = false
   let finalUsage: RuntimeUsageSnapshot | null = null
@@ -877,6 +898,10 @@ export async function runNode(
     log,
     callId: invocationId,
   })
+  const whyStopped = () =>
+    isDaemonInterruptionAbortReason(opts.signal?.reason)
+      ? `${String(opts.signal?.reason)}: node interrupted mid-run; resume re-runs it from its pre-run snapshot`
+      : 'aborted by signal'
   const finishCall = async (status: string, endedAt: number) => {
     if (!callAccepted || callFinished) return
     callFinished = true
@@ -1605,9 +1630,7 @@ export async function runNode(
       // RFC-712: every daemon-level interruption — shutdown, provider-session pause (a provider switch) or close —
       // persists `interrupted`, as the script node does; only a user cancel is `canceled`.
       status = 'canceled'
-      errorMessage = isDaemonInterruptionAbortReason(opts.signal?.reason)
-        ? `${String(opts.signal?.reason)}: node interrupted mid-run; resume re-runs it from its pre-run snapshot`
-        : 'aborted by signal'
+      errorMessage = whyStopped()
     } else if (timedOut) {
       status = 'failed'
       errorMessage = `node-timeout: exceeded ${opts.timeoutMs ?? 0}ms`
@@ -2146,32 +2169,36 @@ export async function runNode(
     // running → {done, failed, canceled}. Non-status fields are batched in
     // `extra`. Two writes: status via CAS helper, then the columns lifecycle
     // doesn't know about (inventory / token usage / portValidation / etc.).
-    const persistedStatus =
+    const persistedStatus = () =>
       status === 'canceled' && isDaemonInterruptionAbortReason(opts.signal?.reason)
         ? 'interrupted'
         : status
-    await finishCall(childUnkillable ? 'interrupted' : persistedStatus, processEndedAt)
-    await opts.persistence.nodeRuns.set({
-      nodeRunId: opts.nodeRunId,
-      to: persistedStatus,
-      allowedFrom: ['running'],
-      reason: 'runner-exit',
-      extra: {
-        identity: {
-          finishedAt: Date.now(),
-          exitCode: exitCode ?? null,
-          errorMessage: errorMessage ?? null,
-          failureCode: failureCode ?? null,
-        },
-        result: {
-          tokInput: tokenUsage.input,
-          tokOutput: tokenUsage.output,
-          tokCacheCreate: tokenUsage.cacheCreate,
-          tokCacheRead: tokenUsage.cacheRead,
-          tokTotal: tokenUsage.total,
-        },
-      },
+    await finishCall(childUnkillable ? 'interrupted' : persistedStatus(), processEndedAt)
+    const howItEnded = () => ({
+      exitCode: exitCode ?? null,
+      errorMessage: errorMessage ?? null,
+      failureCode: failureCode ?? null,
     })
+    const tokens = {
+      tokInput: tokenUsage.input,
+      tokOutput: tokenUsage.output,
+      tokCacheCreate: tokenUsage.cacheCreate,
+      tokCacheRead: tokenUsage.cacheRead,
+      tokTotal: tokenUsage.total,
+    }
+    const endRun = () =>
+      opts.persistence.nodeRuns.set({
+        nodeRunId: opts.nodeRunId,
+        to: persistedStatus(),
+        allowedFrom: ['running'],
+        reason: 'runner-exit',
+        extra: { identity: { finishedAt: Date.now(), ...howItEnded() }, result: tokens },
+      })
+    // A run that has asked ends with the round that holds its question, further down. A service that stops before that finds it
+    // still at work. Were it `done` already, nobody would know that it had asked: what it has written so far would be merged as
+    // its result, and the nodes behind it would go on with nothing.
+    const hasAsked = clarifyResult !== undefined
+    if (!hasAsked) await endRun()
     // RFC-132 PR-D 步骤2 (T4): RFC-070 消费戳废弃——派生老化 isTargetNodeConsumed
     // (clarifyRerunLedger) 已是唯一老化判据（读 run 状态，零持久戳）。此处不再落戳。
     // Runner-specific JSON fields not in NodeRunStatusUpdateExtra — write
@@ -2180,6 +2207,7 @@ export async function runNode(
     await opts.persistence.nodeExecution.patch({
       nodeRunId: opts.nodeRunId,
       values: {
+        ...(hasAsked ? { identity: howItEnded() } : {}),
         config: {
           runtimeInventoryJson,
           // RFC-046: persist the post-budget-clip snapshot captured at inject
@@ -2191,6 +2219,7 @@ export async function runNode(
           startupVerificationJson,
         },
         result: {
+          ...(hasAsked ? tokens : {}),
           // RFC-049: structured port-validation failure payload.
           portValidationFailuresJson:
             portValidationFailures.length > 0
@@ -2200,7 +2229,42 @@ export async function runNode(
       },
     })
 
-    const result: RunResult = { status, exitCode, outputs, tokenUsage, prompt }
+    // A reset boundary invalidates the outgoing resume id immediately. Until
+    // a later bookend reveals and rotates to the replacement, never return the
+    // stale id to callers that persist RunResult.sessionId again.
+    const resumableSession =
+      sessionId !== undefined &&
+      pendingConversationReset === undefined &&
+      nativeSessionProtocolFailure === undefined
+        ? { sessionId }
+        : {}
+    if (clarifyResult !== undefined) {
+      // Whoever hears the answer may go on in its session.
+      await releaseLease()
+      const refusal = await storeQuestion({ ...clarifyResult, ...resumableSession })
+      const run =
+        refusal === undefined ? null : await opts.persistence.nodeExecution.read(opts.nodeRunId)
+      // The run ends with its round: when it is done, only the answer to the request was lost.
+      if (refusal !== undefined && run?.status !== 'done') {
+        clarifyResult = undefined
+        // A person who cancels the task has ended the run already.
+        const isStillOpen = run?.status === 'running'
+        const wasStopped = opts.signal?.aborted === true || !isStillOpen
+        status = wasStopped ? 'canceled' : 'failed'
+        errorMessage = wasStopped ? whyStopped() : refusal.errorMessage
+        failureCode = wasStopped ? undefined : refusal.failureCode
+        if (isStillOpen) await endRun()
+      }
+    }
+
+    const result: RunResult = {
+      status,
+      exitCode,
+      outputs,
+      tokenUsage,
+      prompt,
+      ...resumableSession,
+    }
     // RFC-306: only attach when non-empty so every existing result object stays
     // byte-identical (several tests compare whole RunResults).
     if (inactiveOutputs.length > 0) result.inactiveOutputs = inactiveOutputs
@@ -2208,16 +2272,6 @@ export async function runNode(
     if (portFilePaths.length > 0) result.portFilePaths = portFilePaths
     if (errorMessage !== undefined) result.errorMessage = errorMessage
     if (failureCode !== undefined) result.failureCode = failureCode
-    // A reset boundary invalidates the outgoing resume id immediately. Until
-    // a later bookend reveals and rotates to the replacement, never return the
-    // stale id to callers that persist RunResult.sessionId again.
-    if (
-      sessionId !== undefined &&
-      pendingConversationReset === undefined &&
-      nativeSessionProtocolFailure === undefined
-    ) {
-      result.sessionId = sessionId
-    }
     if (clarifyResult !== undefined) result.clarify = clarifyResult
     return result
   } catch (error) {
@@ -2242,14 +2296,7 @@ export async function runNode(
     // recovery. Otherwise the child is reaped (or never spawned): release the
     // lease and run plan cleanup.
     if (!preserveLiveRuntimeState) {
-      try {
-        await releaseHeldRuntimeLease()
-      } catch (error) {
-        log.warn('runtime-session-lease-release-failed', {
-          nodeRunId: opts.nodeRunId,
-          error: error instanceof Error ? error.message : String(error),
-        })
-      }
+      await releaseLease()
       await finalizePlan()
     } else {
       log.warn('runtime-process-left-live-after-reap-deadline', {

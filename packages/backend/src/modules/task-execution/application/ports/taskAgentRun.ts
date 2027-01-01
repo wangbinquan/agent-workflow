@@ -142,16 +142,24 @@ export interface RunResult {
   sessionId?: string
   /**
    * RFC-023: present when the agent reply parsed as a `<workflow-clarify>`
-   * envelope (status will still be 'done' — the agent successfully expressed
-   * an ask). The scheduler reads this and forwards questions/warnings into
-   * `clarify.createClarifySession`, then parks the task at `awaiting_human`.
-   * `outputs` is empty in this case — clarify defers all port outputs to
-   * the next round per the protocol block in the user prompt.
+   * envelope and the question is stored (`TaskAgentRunPolicy.storeQuestion`);
+   * status is 'done' — the agent successfully expressed an ask. `outputs` is
+   * empty in this case — clarify defers all port outputs to the next round per
+   * the protocol block in the user prompt.
    */
-  clarify?: {
-    questions: ClarifyQuestion[]
-    truncationWarnings: ClarifyTruncationWarning[]
-  }
+  clarify?: AskedQuestion
+}
+
+/** What an agent has asked, in place of its output. */
+export interface AskedQuestion {
+  questions: ClarifyQuestion[]
+  truncationWarnings: ClarifyTruncationWarning[]
+}
+
+/** Why a question is not put to anybody: the run that has asked fails with it. */
+export interface QuestionRefusal {
+  errorMessage: string
+  failureCode?: FailureCode
 }
 // RFC-143 PR-4: SkillSource / ResolvedSkill moved to runtime/types.ts (drivers
 // type their skill inputs there); re-exported so scheduler/tests keep resolving.
@@ -259,6 +267,16 @@ export interface TaskAgentRunPolicy {
    * (ordinary nodes keep their RFC-123 'stopped' directive semantics).
    */
   clarifySuppressed?: () => Promise<boolean>
+  /**
+   * Puts what the agent has asked to a person, as a round that waits for the
+   * answer; the transaction that stores the round ends the run (`done`). Until
+   * then the run and its execution are open, so that a service which stops in
+   * between finds an agent at work, and not one that is through with nothing.
+   * A refusal or an error fails the run. Needed with a `clarifyChannel`.
+   */
+  storeQuestion?: (
+    asked: AskedQuestion & { sessionId?: string },
+  ) => Promise<QuestionRefusal | undefined>
   /** RFC-164: workgroup protocol block replacing the agent-outputs protocol
    *  (threaded to renderUserPrompt.workgroupProtocolBlock; design §5). */
   workgroupProtocolBlock?: string

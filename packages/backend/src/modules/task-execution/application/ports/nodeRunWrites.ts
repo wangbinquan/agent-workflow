@@ -56,7 +56,7 @@ export interface NodeRunProjectionWrite {
   readonly identity?: Partial<
     Pick<
       NodeRunIdentitySnapshot,
-      'childTaskId' | 'errorMessage' | 'failureCode' | 'finishedAt' | 'startedAt'
+      'childTaskId' | 'errorMessage' | 'exitCode' | 'failureCode' | 'finishedAt' | 'startedAt'
     >
   >
   readonly config?: Partial<Omit<NodeRunConfigView, 'agentOverrideName' | 'agentOverrideId'>>
