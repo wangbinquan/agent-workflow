@@ -10,6 +10,9 @@
 // Others went wrong either way:
 //   - A git wrapper whose merge was finished by the next start reported no changed files.
 //   - A fan-out's child whose merge nobody could resolve after a restart passed for one that had done its part.
+//   - Until 2026-12-31 a fan-out whose agents had been cut short failed when it went on: a child is done again in its own
+//     row, and there its new agent was refused, because the row had the session of the one before. No case had shown it,
+//     because no agent of these scenes said its session.
 //   - In a hosted deployment the next service started a second merge agent in the directory of the first, which had only
 //     been asked to end; what that one still wrote reached the task.
 //
@@ -29,6 +32,7 @@ import {
 } from './helpers/restartScene'
 import {
   conflicting,
+  conversations,
   fanOut,
   inTask,
   mergeAgent,
@@ -140,6 +144,16 @@ describeEachProvider('RFC-370 a restart goes on with the work that was open', (h
             expect(await outputs(f, 'fan')).toEqual({ report: 'both' })
             expect(f.work.count()).toBe(next)
             expect(f.inTask('lost.txt')).toBe(at === 'shards' ? null : 'before the switch\n')
+            // The page tells what the agent that did the work has said, not the one before it. (Those of the hosted scene
+            // say nothing but their session.)
+            if (!deployment.workOutlivesService) {
+              const told = [
+                ...(await conversations(f, 'shard')),
+                ...(await conversations(f, 'aggregate')),
+              ]
+              expect(told).toHaveLength(3)
+              expect(told.map(({ shown }) => shown)).toEqual(told.map(({ session }) => session!))
+            }
           })
         }, 60_000)
     })

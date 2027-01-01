@@ -489,13 +489,15 @@ for (;;) {
   }
 }
 const config = process.env.OPENCODE_CONFIG_CONTENT
+const sessionID = args.includes('--session') ? args[args.indexOf('--session') + 1] : 'ses_' + number
+const say = (type, part) => console.log(JSON.stringify({ type, timestamp: Date.now(), sessionID, part }))
+if (!script) say('step_start', { type: 'step-start' })
 writeFileSync(at(number + '.new'), JSON.stringify({ prompt, directory: process.cwd(), config }))
 renameSync(at(number + '.new'), at(number + '.started'))
 while (!existsSync(at(number + '.end'))) await Bun.sleep(10)
 const text = readFileSync(at(number + '.end'), 'utf8')
 if (script) process.exit(text === '' ? 1 : 0)
-if (text !== '')
-  console.log(JSON.stringify({ type: 'text', timestamp: Date.now(), part: { type: 'text', text } }))
+if (text !== '') say('text', { type: 'text', text })
 `
 
 /** One process, local worktrees, and agents that are children of the service. */

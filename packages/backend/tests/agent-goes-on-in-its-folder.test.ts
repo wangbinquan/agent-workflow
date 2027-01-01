@@ -435,13 +435,14 @@ describeEachProvider('an agent that has asked goes on in its folder', (provider)
   // There git runs in the container of the task, and an agent outlives the service that has started it.
   describe('on the hosted deployment', () => {
     type Hosted = RestartScene<HostedRestartScene>
+    type Place = { readonly directory: string; readonly session: string | null }
     /**
      * The agent has written `early.txt` in its folder and asked; `x.txt` has come into the task since. Then the person
      * answers, and the service carries that on. `before`: what happens right before the answer.
      */
     const answered = <T>(
       before: (f: Hosted) => T,
-      then: (f: Hosted, first: HostedRestartService, folder: string, held: T) => Promise<void>,
+      then: (f: Hosted, first: HostedRestartService, asker: Place, held: T) => Promise<void>,
     ) =>
       withRestartScene(
         provider,
@@ -473,8 +474,8 @@ describeEachProvider('an agent that has asked goes on in its folder', (provider)
           await f.work.started(1)
           const [asker, one] = [await workOf(f, 'asker'), await workOf(f, 'one')]
           const { directory } = await f.work.started(asker)
+          const session = f.deployed.sessionOf(asker)
           await write(f, asker, { 'early.txt': '1\n' })
-          f.deployed.inSession(asker, SESSION)
           f.work.ask(asker, [question])
           await runIs(f, 'gate', 'awaiting_human')
           await write(f, one, { 'x.txt': '1\n' })
@@ -486,16 +487,14 @@ describeEachProvider('an agent that has asked goes on in its folder', (provider)
           const held = before(f)
           await first.answer((await f.runs('gate'))[0]!.id)
           first.carriesOn()
-          await then(f, first, directory, held)
+          await then(f, first, { directory, session }, held)
         },
       )
     /** Where the agent is at work again, the session it goes on in, and the files that it finds. */
     const atWork = async (f: Hosted) => {
       const { directory } = await f.work.started(2)
-      const session = f.deployed.sessionOf(2)
-      f.deployed.inSession(2, session ?? 'ses_anew')
       const files = readdirSync(directory).filter((name) => name.endsWith('.txt'))
-      return { directory, session, files: files.sort() }
+      return { directory, session: f.deployed.sessionOf(2), files: files.sort() }
     }
     /** It writes `late.txt` and ends; the files that the task has then. */
     const ends = async (f: Hosted) => {
@@ -511,9 +510,26 @@ describeEachProvider('an agent that has asked goes on in its folder', (provider)
       () =>
         answered(
           () => {},
-          async (f, _, directory) => {
-            const files = ['early.txt', 'x.txt']
-            expect(await atWork(f)).toEqual({ directory, session: SESSION, files })
+          async (f, _, asker) => {
+            expect(await atWork(f)).toEqual({ ...asker, files: ['early.txt', 'x.txt'] })
+            expect(await ends(f)).toEqual(['early.txt', 'late.txt', 'x.txt'])
+          },
+        ),
+      TURNS_LIMIT,
+    )
+
+    test.each([
+      ['an orderly stop', (service: HostedRestartService) => service.stop()],
+      ['a hand-over to a new release', (service: HostedRestartService) => service.loseLease()],
+    ])(
+      'after %s the next service finds the agent at work there, and merges all that it has written',
+      (_, end) =>
+        answered(
+          () => {},
+          async (f, first, asker) => {
+            expect(await atWork(f)).toEqual({ ...asker, files: ['early.txt', 'x.txt'] })
+            await end(first)
+            await (await f.service()).start()
             expect(await ends(f)).toEqual(['early.txt', 'late.txt', 'x.txt'])
           },
         ),
@@ -526,14 +542,15 @@ describeEachProvider('an agent that has asked goes on in its folder', (provider)
       () =>
         answered(
           (f) => f.deployed.holdCommand(/^catchUp$/),
-          async (f, first, directory, held) => {
+          async (f, first, asker, held) => {
             await held.reached
             first.loseLease()
             await goesOnByHand(await f.service())
             held.release()
             const now = await atWork(f)
-            expect(now).toMatchObject({ session: undefined, files: ['x.txt'] })
-            expect(now.directory).not.toBe(directory)
+            expect(now.files).toEqual(['x.txt'])
+            expect(now.session).not.toBe(asker.session)
+            expect(now.directory).not.toBe(asker.directory)
             expect(await ends(f)).toEqual(['late.txt', 'x.txt'])
           },
         ),

@@ -68,10 +68,14 @@ export async function goesOnByHand(service: RestartService): Promise<void> {
 }
 
 export interface HostedRestartScene extends RestartDeploymentScene {
-  /** The agent says which session it works in. */
-  inSession(index: number, sessionId: string): void
-  /** The session that an agent was told to go on in, if it was told one. */
-  sessionOf(index: number): string | undefined
+  /** The session an agent works in: the one it was told to go on in, or else one of its own. A script has none. */
+  sessionOf(index: number): string | null
+  /** An agent says at once which session it works in. From now on those that start keep it to themselves. */
+  holdSessions(): void
+  /** … until this one says it. */
+  saysItsSession(index: number): void
+  /** An agent says something that is no answer. */
+  says(index: number, words: string): void
   /** What the platform was asked to end. */
   readonly cancelled: readonly string[]
   /** The platform ends an execution on its own account; without a reason, those it was asked to end and has not yet. */
@@ -128,6 +132,7 @@ function fakePlatform(root: string) {
     readonly events: BusinessEvent[]
   }[] = []
   const cancelled: string[] = []
+  let holdsSessions = false
   let holdsEnds = false
   let refusal: Error | null = null
   let refused = 0
@@ -167,6 +172,12 @@ function fakePlatform(root: string) {
       truncated: false,
       finalCursor,
     }))
+  const sessionOf = (index: number) => {
+    const { request } = executions[index]!
+    return request.kind === 'agent' ? (request.resumeSessionId ?? `ses_${index}`) : null
+  }
+  const saysItsSession = (index: number) =>
+    publish(index, 'session', () => ({ sessionId: sessionOf(index) }))
   const endCancelled = () => {
     for (const index of new Set(cancelled.map(indexOf)))
       if (!over(index)) result(index, 'cancelled')
@@ -208,6 +219,7 @@ function fakePlatform(root: string) {
       if (known >= 0) return subtask(known)
       const index = executions.push({ request, events: [] }) - 1
       publish(index, 'execution-state', () => ({ state: 'running', process: 'live' }))
+      if (request.kind === 'agent' && !holdsSessions) saysItsSession(index)
       return subtask(index)
     },
     async cancelSubtask(_taskId, subtaskId) {
@@ -252,12 +264,12 @@ function fakePlatform(root: string) {
   }
   return {
     api,
-    inSession: (index: number, sessionId: string) =>
-      publish(index, 'session', () => ({ sessionId })),
-    sessionOf(index: number) {
-      const { request } = executions[index]!
-      return request.kind === 'agent' ? request.resumeSessionId : undefined
+    sessionOf,
+    holdSessions() {
+      holdsSessions = true
     },
+    saysItsSession,
+    says: (index: number, words: string) => say(index, () => words),
     cancelled,
     end(index?: number, reason = 'cancelled') {
       if (index === undefined) endCancelled()
@@ -353,8 +365,10 @@ export const hostedDeployment: RestartDeployment<HostedRestartScene> = {
         hostedWorkspaceReference(taskId, `/work${directory.slice(root.length)}`),
       heldScript: 'true',
       work: remote.work,
-      inSession: remote.inSession,
       sessionOf: remote.sessionOf,
+      holdSessions: remote.holdSessions,
+      saysItsSession: remote.saysItsSession,
+      says: remote.says,
       cancelled: remote.cancelled,
       end: remote.end,
       holdEnds: remote.holdEnds,

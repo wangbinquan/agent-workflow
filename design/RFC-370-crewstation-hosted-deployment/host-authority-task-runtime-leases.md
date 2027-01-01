@@ -18,6 +18,8 @@ Task runner 在 `preparation.compile`／实际 spawn 前依次 preclaimResume、
 | discard          | issued-ACK | 原已持有租约清理、原会话行删除和原 run 投影                                           |
 | release          | issued-ACK | 原已持有租约释放 CAS 与原 boolean 结果                                                |
 
+2026-12-31 补记：claimNew 从前只认还没有会话的运行。接手的实例会把平台存着的事件从头听一遍，同一次运行因此又报同一个 sessionId；分片包装器里在原来那一行重做的，会报另一个 sessionId。前一种现在等于续租（校验与 preclaimResume 相同），后一种登记新会话、行上改指它。目的仍是 issued-ACK。
+
 load 仍是原读取。旧 repairAfterOrphanReap、启动恢复与 child recovery 合同完整保留，在单独的具名 recovery／terminal-control 批次适配。resource-catalog 的 MCP 测试租约是另一份合同，不属于本 Task 切面。
 
 ## 分层与所选实例

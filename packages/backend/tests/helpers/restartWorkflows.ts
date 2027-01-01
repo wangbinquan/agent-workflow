@@ -3,7 +3,13 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { WorkflowDefinition, WorkgroupRuntimeConfig } from '@agent-workflow/shared'
+import {
+  composeNodeRunPromptOperations,
+  createFileNodeRunPromptContent,
+} from '@/modules/task-execution/composition/nodeRunPrompts'
 import { buildWorkgroupHostSnapshot } from '@/modules/task-execution/domain/workgroupRuntimeConfig'
+import { getSessionTree } from '@/modules/task-execution/infrastructure/sessionTreeRead'
+import { createTaskExecutionOwnReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -76,6 +82,20 @@ export async function outcomes(f: RestartScene): Promise<Record<string, string[]
     if (run.parentNodeRunId === null)
       (byNode[run.nodeId] ??= []).push(`${run.status} ${run.mergeState}`)
   return byNode
+}
+
+/** The session of each run of this node, and the one whose conversation the page shows for it. */
+export async function conversations(f: RestartScene, nodeId: string) {
+  const prompts = composeNodeRunPromptOperations(
+    createFileNodeRunPromptContent(join(f.root, 'runs')),
+  )
+  const { sessions } = createTaskExecutionOwnReadModels(f.db)
+  return Promise.all(
+    (await f.runs(nodeId)).map(async (run) => ({
+      session: run.opencodeSessionId,
+      shown: (await getSessionTree(sessions, f.taskId, run.id, {}, prompts)).tree.sessionId,
+    })),
+  )
 }
 
 export const outputs = async (f: RestartScene, nodeId: string) =>

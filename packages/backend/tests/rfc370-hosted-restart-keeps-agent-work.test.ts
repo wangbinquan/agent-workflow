@@ -15,6 +15,9 @@
 //   6. An agent at work beside an open review or question was left behind as well: it was cancelled, and once the person
 //      had answered another one started from nothing.
 //   7. An agent that ran out of its time was reported as one the platform had cancelled, and not tried again.
+//   8. Until 2026-12-31 an agent was only taken up if it had not said yet which session it works in, and a real one says so
+//      with its first event. The next service was told that session again and refused it: the run ended as failed, with
+//      `runtime-session-identity-invalid`. No case had shown it, because no agent of these scenes said its session.
 //
 // A release before that still ends in its old way when the first one after it takes over: the workspace of the agent at
 // work is gone, so its process is ended and the agent starts again.
@@ -104,6 +107,7 @@ async function acrossRestart(f: Scene, end: Ending, attempt = 0) {
     id: run.id,
     status: 'done',
     mergeState: 'merged',
+    opencodeSessionId: f.deployed.sessionOf(attempt),
     isoWorktreePath: run.isoWorktreePath,
     checkpoints: [
       {
@@ -241,6 +245,54 @@ describeEachProvider(
         withScene(kind, (f) => acrossRestart(f, stop, 1)),
         60_000,
       )
+
+    test(
+      'agent: one that is asked in its session for the answer it has left out is adopted there',
+      withScene('agent', async (f) => {
+        const first = await f.service()
+        await first.start()
+        await atWork(f, 0)
+        f.deployed.says(0, 'All done.')
+        f.work.finish(0, null)
+        const asked = await atWork(f, 1)
+        expect(f.deployed.sessionOf(1)).toBe(f.deployed.sessionOf(0))
+        first.loseLease()
+
+        const second = await f.service()
+        expect(await second.recover()).toEqual([f.taskId])
+        await second.resume()
+        await atWork(f, 1)
+        f.work.finish(1, { summary: 'noted' })
+        expect(await f.settled()).toBe('done')
+        const session = f.deployed.sessionOf(0)
+        expect(await f.runs('writer')).toMatchObject([
+          { status: 'failed', opencodeSessionId: session },
+          { id: asked.run.id, status: 'done', opencodeSessionId: session },
+        ])
+        expect([f.work.count(), f.deployed.cancelled]).toEqual([2, []])
+      }),
+      60_000,
+    )
+
+    test(
+      'so is an agent that has not said yet which session it works in',
+      withScene('agent', async (f) => {
+        f.deployed.holdSessions()
+        const first = await f.service()
+        await first.start()
+        const { run } = await atWork(f, 0)
+        first.loseLease()
+        await (await f.service()).start()
+        f.deployed.saysItsSession(0)
+        f.work.finish(0, { summary: 'noted' })
+        expect(await f.settled()).toBe('done')
+        expect(await f.runs('writer')).toMatchObject([
+          { id: run.id, status: 'done', opencodeSessionId: f.deployed.sessionOf(0) },
+        ])
+        expect([f.work.count(), f.deployed.cancelled]).toEqual([1, []])
+      }),
+      60_000,
+    )
 
     const replaced: readonly (readonly [
       string,
@@ -399,7 +451,9 @@ describeEachProvider(
           f.work.finish(1, { summary: 'noted' })
           expect(await f.settled()).toBe('done')
           expect(f.inTask('by-process.txt')).toBe('once more\n')
-          expect((await f.runs('writer')).map((r) => [r.id, r.status])).toEqual([[run.id, 'done']])
+          expect(await f.runs('writer')).toMatchObject([
+            { id: run.id, status: 'done', opencodeSessionId: f.deployed.sessionOf(1) },
+          ])
           expect(f.work.count()).toBe(2)
           expect(new Set(f.deployed.cancelled)).toEqual(new Set(['subtask-0']))
         }),

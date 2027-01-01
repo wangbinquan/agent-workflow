@@ -7,6 +7,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor, engineOf } from '@/platform/persistence/databaseTransaction'
 import type { EngineCapabilities } from '@/platform/persistence/capabilities'
 import {
+  type NormalizedRuntimeSessionLeaseClaimInput,
   type RuntimeSessionLeaseOperations,
   type RuntimeSessionLeaseToken,
   RuntimeSessionLeaseError,
@@ -46,6 +47,83 @@ async function fence(tx: TaskExecutionTransaction, taskId: string, now: number):
   await taskAggregateWrite.lockTaskAggregateRoot(tx, taskId)
 }
 
+/** The session that the run asking for one has had so far. */
+async function sessionOfClaimingRun(
+  tx: TaskExecutionTransaction,
+  input: NormalizedRuntimeSessionLeaseClaimInput,
+): Promise<string | null> {
+  const { nodeRuns, nodeRunRuntimeStates } = tablesOf(tx)
+  const [run] = await tx
+    .select({ sessionId: nodeRunRuntimeStates.sessionId })
+    .from(nodeRuns)
+    .leftJoin(nodeRunRuntimeStates, eq(nodeRunRuntimeStates.nodeRunId, nodeRuns.id))
+    .where(
+      and(
+        eq(nodeRuns.id, input.currentNodeRunId),
+        eq(nodeRuns.taskId, input.taskId),
+        eq(nodeRuns.nodeId, input.nodeId),
+        eq(nodeRuns.status, 'running'),
+      ),
+    )
+    .limit(1)
+  if (run === undefined) fail('run-not-claimable')
+  return run.sessionId
+}
+
+/** Gives the run the lease of a session that is there already and that nobody holds. */
+async function leaseExisting(
+  tx: TaskExecutionTransaction,
+  input: NormalizedRuntimeSessionLeaseClaimInput,
+): Promise<RuntimeSessionLeaseToken> {
+  const { runtimeSessionLeases } = tablesOf(tx)
+  const owners = await tx
+    .select()
+    .from(runtimeSessionLeases)
+    .where(
+      and(
+        eq(runtimeSessionLeases.protocol, input.protocol),
+        eq(runtimeSessionLeases.sessionId, input.sessionId),
+      ),
+    )
+    .limit(1)
+  const owner = owners[0]
+  if (owner === undefined) fail('owner-missing')
+  if (owner.taskId !== input.taskId || owner.nodeId !== input.nodeId) fail('owner-mismatch')
+  if (owner.resetPending) fail('reset-pending')
+
+  const before = await sessionOfClaimingRun(tx, input)
+  if (before !== null && before !== input.sessionId) fail('run-not-claimable')
+
+  const claimed = await tx
+    .update(runtimeSessionLeases)
+    .set({
+      leaseNodeRunId: input.currentNodeRunId,
+      leaseNonceDigest: input.leaseNonceDigest,
+      leasedAt: input.leasedAt,
+      resetPending: false,
+    })
+    .where(
+      and(
+        eq(runtimeSessionLeases.protocol, input.protocol),
+        eq(runtimeSessionLeases.sessionId, input.sessionId),
+        eq(runtimeSessionLeases.taskId, input.taskId),
+        eq(runtimeSessionLeases.nodeId, input.nodeId),
+        eq(runtimeSessionLeases.resetPending, false),
+        isNull(runtimeSessionLeases.leaseNodeRunId),
+        isNull(runtimeSessionLeases.leaseNonceDigest),
+        isNull(runtimeSessionLeases.leasedAt),
+      ),
+    )
+    .returning({ sessionId: runtimeSessionLeases.sessionId })
+  if (claimed.length !== 1) fail('lease-held')
+  return {
+    protocol: input.protocol,
+    sessionId: input.sessionId,
+    nodeRunId: input.currentNodeRunId,
+    leaseNonceDigest: input.leaseNonceDigest,
+  }
+}
+
 export function createRuntimeSessionLeaseOperations(
   db: PersistenceDb,
 ): RuntimeSessionLeaseOperations {
@@ -70,24 +148,11 @@ export function createRuntimeSessionLeaseOperations(
       try {
         return await withTaskExecutionAggregateWrite(db, async (tx) => {
           await fence(tx, input.taskId, input.leasedAt)
+          const before = await sessionOfClaimingRun(tx, input)
+          // A hosted service has taken the run over under its own id while its agent is at work (RFC-370 §9.2), and is told
+          // the session of that agent again.
+          if (before === input.sessionId) return await leaseExisting(tx, input)
           const { runtimeSessionLeases } = tablesOf(tx)
-          const { nodeRuns, nodeRunRuntimeStates } = tablesOf(tx)
-          const runs = await tx
-            .select({ id: nodeRuns.id })
-            .from(nodeRuns)
-            .leftJoin(nodeRunRuntimeStates, eq(nodeRunRuntimeStates.nodeRunId, nodeRuns.id))
-            .where(
-              and(
-                eq(nodeRuns.id, input.currentNodeRunId),
-                eq(nodeRuns.taskId, input.taskId),
-                eq(nodeRuns.nodeId, input.nodeId),
-                eq(nodeRuns.status, 'running'),
-                isNull(nodeRunRuntimeStates.sessionId),
-              ),
-            )
-            .limit(1)
-          if (runs[0] === undefined) fail('run-not-claimable')
-
           await insertOne(tx, runtimeSessionLeases, {
             protocol: input.protocol,
             sessionId: input.sessionId,
@@ -99,11 +164,12 @@ export function createRuntimeSessionLeaseOperations(
             leasedAt: input.leasedAt,
             resetPending: false,
           })
+          // It has had another session when it starts over in its own row, as a child of a fan-out does that was cut short.
           if (
             !(await compareAndWriteRunSessionInTx(
               tx,
               input.currentNodeRunId,
-              null,
+              before,
               input.sessionId,
               { taskId: input.taskId, nodeId: input.nodeId, status: 'running' },
             ))
@@ -127,67 +193,7 @@ export function createRuntimeSessionLeaseOperations(
     async preclaimResume(input) {
       return await withTaskExecutionAggregateWrite(db, async (tx) => {
         await fence(tx, input.taskId, input.leasedAt)
-        const { runtimeSessionLeases } = tablesOf(tx)
-        const { nodeRuns, nodeRunRuntimeStates } = tablesOf(tx)
-        const owners = await tx
-          .select()
-          .from(runtimeSessionLeases)
-          .where(
-            and(
-              eq(runtimeSessionLeases.protocol, input.protocol),
-              eq(runtimeSessionLeases.sessionId, input.sessionId),
-            ),
-          )
-          .limit(1)
-        const owner = owners[0]
-        if (owner === undefined) fail('owner-missing')
-        if (owner.taskId !== input.taskId || owner.nodeId !== input.nodeId) fail('owner-mismatch')
-        if (owner.resetPending) fail('reset-pending')
-
-        const runs = await tx
-          .select({ id: nodeRuns.id })
-          .from(nodeRuns)
-          .leftJoin(nodeRunRuntimeStates, eq(nodeRunRuntimeStates.nodeRunId, nodeRuns.id))
-          .where(
-            and(
-              eq(nodeRuns.id, input.currentNodeRunId),
-              eq(nodeRuns.taskId, input.taskId),
-              eq(nodeRuns.nodeId, input.nodeId),
-              eq(nodeRuns.status, 'running'),
-              isNull(nodeRunRuntimeStates.sessionId),
-            ),
-          )
-          .limit(1)
-        if (runs[0] === undefined) fail('run-not-claimable')
-
-        const claimed = await tx
-          .update(runtimeSessionLeases)
-          .set({
-            leaseNodeRunId: input.currentNodeRunId,
-            leaseNonceDigest: input.leaseNonceDigest,
-            leasedAt: input.leasedAt,
-            resetPending: false,
-          })
-          .where(
-            and(
-              eq(runtimeSessionLeases.protocol, input.protocol),
-              eq(runtimeSessionLeases.sessionId, input.sessionId),
-              eq(runtimeSessionLeases.taskId, input.taskId),
-              eq(runtimeSessionLeases.nodeId, input.nodeId),
-              eq(runtimeSessionLeases.resetPending, false),
-              isNull(runtimeSessionLeases.leaseNodeRunId),
-              isNull(runtimeSessionLeases.leaseNonceDigest),
-              isNull(runtimeSessionLeases.leasedAt),
-            ),
-          )
-          .returning({ sessionId: runtimeSessionLeases.sessionId })
-        if (claimed.length !== 1) fail('lease-held')
-        return {
-          protocol: input.protocol,
-          sessionId: input.sessionId,
-          nodeRunId: input.currentNodeRunId,
-          leaseNonceDigest: input.leaseNonceDigest,
-        }
+        return await leaseExisting(tx, input)
       })
     },
 
@@ -229,11 +235,13 @@ export function createRuntimeSessionLeaseOperations(
           )
           .limit(1)
         if (held === undefined) fail('lease-mismatch')
-        return compareAndWriteRunSessionInTx(tx, token.nodeRunId, null, token.sessionId, {
-          taskId: owner.taskId,
-          nodeId: owner.nodeId,
-          status: 'running',
-        })
+        const link = (before: string | null) =>
+          compareAndWriteRunSessionInTx(tx, token.nodeRunId, before, token.sessionId, {
+            taskId: owner.taskId,
+            nodeId: owner.nodeId,
+            status: 'running',
+          })
+        return (await link(null)) || (await link(token.sessionId))
       })
     },
 

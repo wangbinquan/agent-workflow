@@ -161,7 +161,7 @@ export async function getSessionTree(
     })),
   ].sort((a, b) => (a.ts === b.ts ? a.id - b.id : a.ts - b.ts))
 
-  const rootSessionId = deriveRootSessionId(events)
+  const rootSessionId = deriveRootSessionId(events, run.opencodeSessionId)
 
   const tree = parseSessionTree({
     rootSessionId,
@@ -228,7 +228,12 @@ function resolveNodeMetaFromSnapshot(
   return { nodeKind: null, primaryAgentName: null }
 }
 
-function deriveRootSessionId(events: ParseSessionInputEvent[]): string | null {
+/** A run that has started over in its own row holds the events of the session before as well: the one that it is in now counts. */
+function deriveRootSessionId(
+  events: ParseSessionInputEvent[],
+  sessionOfRun: string | null,
+): string | null {
+  if (sessionOfRun !== null && events.some((e) => e.sessionId === sessionOfRun)) return sessionOfRun
   for (const e of events) {
     if (e.parentSessionId === null && e.sessionId !== null) return e.sessionId
   }

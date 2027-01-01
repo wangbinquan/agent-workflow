@@ -303,6 +303,7 @@ F14 随 `b1c28ff0b` 提交。其 CI `39354883311` 红在 backend 分片 7/24 与
   9. **切换数据库**：暂停时平台上的执行被取消，恢复后读到的还是那份旧结果，fan-out 因此失败；现在换一个执行 id 重新做。
   10. **脚本结果**：没有写出结果文件就结束时被记成 `done`；现在进程没有以 0 退出的记 `script-nonzero-exit`（平台按自己的时限结束的也是），服务自己计的时限到了记 `script-timeout`。结果一时取不到就再取；以 0 退出却没有结果、结果太大或读不懂、平台查不到这次执行的，记新的 `script-result-unavailable`。都照全局的 `defaultNodeRetries` 重试；此前整个任务失败。
   11. **不再有人要的执行**：任务已经结束、运行却还停在等待或运行中，它的执行一直算着在用；现在后台收掉。
+  12. **已经报过会话的代理**（2026-12-31 补）：接手的实例把平台存着的事件从头听一遍，里面有代理的会话。记会话的那一步只认还没有会话的运行，于是接手失败，代理在平台上照样做完，做的东西没有人要；从第一个原生事件起就报会话，所以切流时正在干活的多半接不上，上面 v0.6.16 → v0.6.18 那次为什么接上了没有查明。现在同一次运行又听到同一个会话，就接着用。单机上是另一个样子：分片包装器做到一半，服务重启或者切换数据库，没做完的几份在原来那一行里重做，行上还记着上一次的会话，重做的代理一报新会话就失败，整个任务跟着失败，再点一次“继续任务”才过得去；现在换成新的会话。
 
   仍然成立的限制：
   - 只有重启前还有执行在平台上跑的任务会自动继续；其余任务停在「被打断」，等人恢复（或打开 `autoResumeOnBoot`）。父任务只是在等子任务时、切换数据库之后也是这样。
@@ -313,7 +314,7 @@ F14 随 `b1c28ff0b` 提交。其 CI `39354883311` 红在 backend 分片 7/24 与
   - 等人恢复的任务仍占着平台上的工作区，直到恢复或删除；停在「被打断」的任务不能取消。
   - 旧版本最后一次停止时关掉的成员卡片不会重新打开：组长会知道，自由协作组则可能什么都没做就结束。
 
-  哪些工作区还有执行在用，由 task-execution 经端口 `source-control/application/ports/isolationExecutions.ts` 告诉 source-control。第 5～7 条单机部署同样受益，其余只在托管部署出现。用例：`rfc370-hosted-restart-keeps-agent-work`、`rfc370-restart-continues-open-work`、`rfc370-restart-continues-workgroups`、`rfc370-restart-publishes-changes`、`rfc370-conflict-resolved-by-person`、`rfc370-script-cut-short`、`rfc370-hosted-isolation-executions` 与现有文件里的新增例，两个引擎；推送只在单机部署上核对。
+  哪些工作区还有执行在用，由 task-execution 经端口 `source-control/application/ports/isolationExecutions.ts` 告诉 source-control。第 5～7 条单机部署同样受益，第 12 条在单机上另有一种样子，其余只在托管部署出现。用例：`rfc370-hosted-restart-keeps-agent-work`、`rfc370-restart-continues-open-work`、`rfc370-restart-continues-workgroups`、`rfc370-restart-publishes-changes`、`rfc370-conflict-resolved-by-person`、`rfc370-script-cut-short`、`rfc370-hosted-isolation-executions` 与现有文件里的新增例，两个引擎；推送只在单机部署上核对。
   **M2 验收**：
 
 - **材料（技能 / MCP / 跨模型子 Agent）通过**：工作流 `rfc370-m2-materials` 的主 Agent `m2-lead` 走 `oc-glm` 运行时（`火山AI网关/glm-5.2`），挂托管技能 `m2-token-skill`、远程 MCP `m2-nonce`（本机 47813 端口的 nonce 服务，Pod 经 `host.docker.internal` 访问）与 dependsOn 子 Agent `m2-helper`（`oc-deepseek`：`opencode-go/deepseek-v4.1-flash`）。v0.6.12 上的 `01M5698XA6Q9AGV9ZKDM9W0XHX` done：三个端口逐字等于各自 nonce（`SKILL-716ac6ab` / `MCP-96841e4b` / `HELPER-b1927b8c`）；启动清单 verified（`m2-nonce` connected、`m2-helper` injected）；MCP 服务端记到一次 `tools/call m2_nonce`；CS 的用量快照按模型分列 `火山AI网关/glm-5.2` 与 `opencode-go/deepseek-v4.1-flash`——CS RFC-040 的跨模型子 Agent 委派在同一个 Agent 子任务内成立。Agent 子任务从创建到会话开始约 6 分钟，耗在平台侧（原因未归因），不影响结果。

@@ -454,6 +454,112 @@ describeEachProvider('natural runtime session leases', (harness) => {
     ).toEqual({ holder: null })
   })
 
+  /** A run asks for a session, as every process does that works on it. */
+  const claimBy = (currentNodeRunId: string, sessionId: string, leaseNonceDigest: string) => ({
+    protocol: 'opencode' as const,
+    sessionId,
+    taskId: 'task-lease',
+    nodeId: 'node-a',
+    currentNodeRunId,
+    leaseNonceDigest,
+  })
+  const sessionOf = async (db: PersistenceDb, id: string) =>
+    (await readNodeRunFixtures(db, { id }, { limit: 1 }))[0]?.opencodeSessionId
+
+  // Until 2026-12-31 a run could be given a session only once. So the next hosted service could not take over an agent at work.
+  test('a run that is taken over while its agent is at work goes on in the same session', async () => {
+    const db = await seedTaskRuns(harness.db)
+    const operations = createRuntimeSessionLeaseOperations(db)
+    const first = await claimNewRuntimeSession(operations, claimBy('run-1', 'native-1', 'nonce-1'))
+    // … but only when the service before it has left it.
+    await expect(
+      claimNewRuntimeSession(operations, claimBy('run-1', 'native-1', 'nonce-2')),
+    ).rejects.toMatchObject({ reason: 'lease-held' })
+    expect(await releaseRuntimeSessionLease(operations, first)).toBe(true)
+
+    // The agent says again which session it works in …
+    const second = await claimNewRuntimeSession(operations, claimBy('run-1', 'native-1', 'nonce-2'))
+    expect(second).toEqual({ ...first, leaseNonceDigest: 'nonce-2' })
+    expect(await releaseRuntimeSessionLease(operations, second)).toBe(true)
+    // … or it was told to go on in the session of an earlier run.
+    const third = await preclaimRuntimeSessionResume(
+      operations,
+      claimBy('run-1', 'native-1', 'nonce-3'),
+    )
+    expect(await confirmRuntimeSessionResume(operations, third)).toBe(true)
+    expect(await getRuntimeSessionLease(operations, 'opencode', 'native-1')).toMatchObject({
+      createdNodeRunId: 'run-1',
+      leaseNodeRunId: 'run-1',
+      leaseNonceDigest: 'nonce-3',
+    })
+    expect(await sessionOf(db, 'run-1')).toBe('native-1')
+  })
+
+  // … and a child of a fan-out that a restart had cut short failed as soon as its new agent said a word.
+  test('a run that starts over in its own row goes into the session of its new agent', async () => {
+    const db = await seedTaskRuns(harness.db)
+    const operations = createRuntimeSessionLeaseOperations(db)
+    const first = await claimNewRuntimeSession(operations, claimBy('run-1', 'native-1', 'nonce-1'))
+    expect(await releaseRuntimeSessionLease(operations, first)).toBe(true)
+    await claimNewRuntimeSession(operations, claimBy('run-1', 'native-2', 'nonce-2'))
+    expect(await sessionOf(db, 'run-1')).toBe('native-2')
+    expect(await getRuntimeSessionLease(operations, 'opencode', 'native-2')).toMatchObject({
+      createdNodeRunId: 'run-1',
+      leaseNodeRunId: 'run-1',
+    })
+    // The one before is left as it is. It is still there for a run that is told to go on in it, and this one is not.
+    expect(await getRuntimeSessionLease(operations, 'opencode', 'native-1')).toMatchObject({
+      createdNodeRunId: 'run-1',
+      leaseNodeRunId: null,
+    })
+    await expect(
+      preclaimRuntimeSessionResume(operations, claimBy('run-1', 'native-1', 'nonce-3')),
+    ).rejects.toMatchObject({ reason: 'run-not-claimable' })
+    const later = await preclaimRuntimeSessionResume(
+      operations,
+      claimBy('run-2', 'native-1', 'nonce-4'),
+    )
+    expect(await confirmRuntimeSessionResume(operations, later)).toBe(true)
+    // Nor does it get the session of another run by saying so.
+    await expect(
+      claimNewRuntimeSession(operations, claimBy('run-3', 'native-2', 'nonce-5')),
+    ).rejects.toMatchObject({ reason: 'owner-conflict' })
+  })
+
+  test('a run is given no session of another node, and none that is about to be exchanged for a new one', async () => {
+    const db = await seedTaskRuns(harness.db)
+    await nodeRunFixture(db, {
+      id: 'run-b',
+      taskId: 'task-lease',
+      nodeId: 'node-b',
+      status: 'running',
+    })
+    const operations = createRuntimeSessionLeaseOperations(db)
+    const first = await claimNewRuntimeSession(operations, claimBy('run-1', 'native-1', 'nonce-1'))
+    expect(await releaseRuntimeSessionLease(operations, first)).toBe(true)
+    await expect(
+      preclaimRuntimeSessionResume(operations, {
+        ...claimBy('run-b', 'native-1', 'nonce-2'),
+        nodeId: 'node-b',
+      }),
+    ).rejects.toMatchObject({ reason: 'owner-mismatch' })
+
+    const second = await preclaimRuntimeSessionResume(
+      operations,
+      claimBy('run-1', 'native-1', 'nonce-3'),
+    )
+    expect(await markRuntimeSessionResetPending(operations, second)).toBe(true)
+    await expect(
+      preclaimRuntimeSessionResume(operations, claimBy('run-2', 'native-1', 'nonce-4')),
+    ).rejects.toMatchObject({ reason: 'reset-pending' })
+    expect(await getRuntimeSessionLease(operations, 'opencode', 'native-1')).toMatchObject({
+      nodeId: 'node-a',
+      leaseNodeRunId: 'run-1',
+      resetPending: true,
+    })
+    for (const run of ['run-b', 'run-2']) expect(await sessionOf(db, run)).toBeNull()
+  })
+
   test('MCP turns resume under the same single-writer lease and release after proven reap', async () => {
     const db = await seedMcpTurn(harness.db)
     const leases = createMcpRuntimeTestLeaseOperations(db)

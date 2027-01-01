@@ -12,7 +12,7 @@
 //   1. 根仍是**父**会话（朴素保尾会在这里变成子代理，是本测试存在的全部理由）；
 //   2. 最近的内容还在（尾巴没被前缀挤掉）。
 
-import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
+import { nodeRunFixture, patchNodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -234,5 +234,40 @@ describeEachProvider('RFC-311 T13 — 会话树 DB 读有界且根不退化', (h
     )
     // 9 条事件 < 5 + 10，两种上限下应当得到同一棵树
     expect(JSON.stringify(tight)).toBe(JSON.stringify(bounded))
+  })
+
+  // 2026-12-31：一个运行可以在自己的行里重来（扇出的子项被打断之后就是这样），上一段会话的事件还留在这一行里。
+  // 根只按「最早的那条事件」定的时候，页面停在上一段会话，它现在说的话一句也看不到。
+  test('运行在自己的行里重来过：看到的是它现在的那段会话；它还没有说话时，仍是上一段', async () => {
+    const db = harness.db
+    await seed(db, 5)
+    const again = 'ses_again'
+    await patchNodeRunFixture(db, { id: 'nr1' }, { opencodeSessionId: again })
+    const read = async () =>
+      (
+        await getSessionTree(
+          createTaskExecutionOwnReadModels(db).sessions,
+          't1',
+          'nr1',
+          {},
+          composeNodeRunPromptOperations(createFileNodeRunPromptContent(Paths.runsDir)),
+        )
+      ).tree
+    expect(await read()).toMatchObject({ sessionId: PARENT })
+    await insertOne(db, tablesOf(db).nodeRunEvents, {
+      id: 100,
+      nodeRunId: 'nr1',
+      ts: 100,
+      kind: 'text',
+      sessionId: again,
+      parentSessionId: null,
+      payload: 'said-again',
+    })
+    const tree = await read()
+    expect(tree.sessionId).toBe(again)
+    expect(tree.messages.flatMap((m) => ('text' in m ? [m.text] : [m.kind]))).toEqual([
+      'do the work',
+      'said-again',
+    ])
   })
 })
