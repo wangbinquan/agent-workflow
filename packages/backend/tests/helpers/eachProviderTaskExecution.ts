@@ -62,7 +62,10 @@ import {
   createFileWorkspaceUploadContentFactory,
 } from '@/modules/source-control/composition'
 import type { WorkspacePresenceQueries } from '@/modules/source-control/public/queries'
-import type { IsolationWorkspaceFactory } from '@/modules/source-control/public/types'
+import type {
+  IsolationWorkspaceFactory,
+  RepositoryPublicationTransport,
+} from '@/modules/source-control/public/types'
 import { composeRunObservationCalls } from '@/modules/run-observability/composition/runObservation'
 import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
@@ -275,6 +278,8 @@ export async function createEachProviderTaskExecution(
     readonly taskRunSelection?: TaskRunRootSelection
     readonly workspaceExcludeProfiles?: WorkspaceExcludeProfileFactory
     readonly isolationWorkspaces?: IsolationWorkspaceFactory
+    /** The way to the remotes; without it git reaches them itself. */
+    readonly repositoryPublicationTransport?: RepositoryPublicationTransport
     /** Hears of every settled agent run (the daemon hands memory's distillation). */
     readonly agentRunSettled?: AgentRunSettledObserver
     /**
@@ -291,6 +296,8 @@ export async function createEachProviderTaskExecution(
   } = {},
 ) {
   const completionMode = options.completionMode ?? 'await-settle'
+  const repositoryPublicationTransport =
+    options.repositoryPublicationTransport ?? createTestRepositoryPublicationTransport()
   // RFC-711: this composition's host in-flight dependency builds (production: the standalone profile's).
   const scriptDepsBuilds = createScriptDepsBuilds()
   const taskRunRoot =
@@ -523,7 +530,7 @@ export async function createEachProviderTaskExecution(
           ),
           runtimeRegistry: composeRuntimeRegistryOperations(sqlite),
           nodeRunRuntime: composeNodeRunRuntimePersistence(sqlite),
-          repositoryPublicationTransport: createTestRepositoryPublicationTransport(),
+          repositoryPublicationTransport,
           codeHostConnections: unusedCapability('code-host connection'),
           codeHostRequests: unusedCapability('code-host requests'),
         },
@@ -742,7 +749,7 @@ export async function createEachProviderTaskExecution(
         workgroupTurns,
         dynamicWorkflow,
         identityAccess: runtimeIdentity,
-        repositoryPublicationTransport: createTestRepositoryPublicationTransport(),
+        repositoryPublicationTransport,
         codeHostConnections: unusedCapability('code-host connection'),
         codeHostRequests: unusedCapability('code-host requests'),
         executionPermits: testExecutionPermits,

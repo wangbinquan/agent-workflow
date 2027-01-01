@@ -74,15 +74,109 @@ class CommitAgentUnreapedError extends Error {
   }
 }
 
+/** What is known of an attempt so far. Every end reports all of it, also one that nobody has foreseen. */
+interface KnownOfAttempt {
+  commitSha: string | null
+  filesChanged: number
+  insertions: number
+  deletions: number
+  messageSource: CommitPushMeta['messageSource']
+  repairAttempts: number
+  /** RFC-210: the submodules that have been looked at, deepest path first. */
+  subrepos: SubrepoPushResult[]
+  readonly excludedPaths: Set<string>
+  exclusionPolicyDigest: string | null
+  exclusionHistoryBlocked: boolean
+  publicationReceipt: RepositoryPublicationReceipt | null
+  processUnreaped: boolean
+}
+
+type EndOfAttempt = readonly [outcome: CommitPushOutcome, pushError?: string | null]
+
+/** Why it broke off. What was cut short together with its caller has no outcome: that is thrown on. */
+function reasonOf(error: unknown, signal: AbortSignal | undefined): string {
+  if (signal?.aborted === true) throw error
+  return redactPushError(error instanceof Error ? error.message : String(error))
+}
+
 /**
- * Stage, commit and push one workspace. Never throws for an expected git
- * outcome — every one is reported in the returned `CommitPushMeta`; only truly
- * unexpected errors (e.g. the worktree vanished) propagate.
+ * Stage, commit and push one workspace. What git refuses is reported in the returned `CommitPushMeta`, and so is an error
+ * that nobody has foreseen (the workspace or the remote cannot be reached, a folder is gone): a push that did not go
+ * through, with its reason and all that is known of it. The next one looks at the workspace again, and sends whatever has
+ * not been sent. Only what is cut short together with its caller (`request.signal`) throws: it has no outcome.
  */
 export async function publishWorkspaceChanges(
   request: WorkspaceChangePublicationRequest,
   deps: WorkspaceChangePublicationDeps,
 ): Promise<WorkspaceChangePublicationResult> {
+  const known: KnownOfAttempt = {
+    commitSha: null,
+    filesChanged: 0,
+    insertions: 0,
+    deletions: 0,
+    messageSource: 'fallback',
+    repairAttempts: 0,
+    subrepos: [],
+    excludedPaths: new Set(),
+    exclusionPolicyDigest: null,
+    exclusionHistoryBlocked: false,
+    publicationReceipt: null,
+    processUnreaped: false,
+  }
+  // Assembles the attempt's `CommitPushMeta`; the caller records it (RFC-475: the node-run and effect writes stay with
+  // task-execution). Only here, so an end that has been reached is not written down before the session is closed.
+  const finalize = ([
+    outcome,
+    pushError = null,
+  ]: EndOfAttempt): WorkspaceChangePublicationResult => {
+    const { subrepos, excludedPaths, exclusionPolicyDigest, publicationReceipt } = known
+    const meta: CommitPushMeta = {
+      repoPath: deps.workspace.workspaceRef,
+      repoBranch: request.branch,
+      pushTarget: `${request.remote}/${request.branch}`,
+      baseRef: request.baseRef,
+      commitSha: known.commitSha,
+      filesChanged: known.filesChanged,
+      insertions: known.insertions,
+      deletions: known.deletions,
+      messageSource: known.messageSource,
+      repairAttempts: known.repairAttempts,
+      pushOutcome: outcome,
+      pushError,
+      ...(exclusionPolicyDigest !== null
+        ? {
+            exclusions: {
+              count: excludedPaths.size,
+              paths: [...excludedPaths].sort().slice(0, 100),
+              truncated: excludedPaths.size > 100,
+              policyDigest: exclusionPolicyDigest,
+              historyBlocked: known.exclusionHistoryBlocked,
+            },
+          }
+        : {}),
+      ...(subrepos.length > 0 ? { subrepos } : {}),
+      ...(publicationReceipt === null ? {} : { publicationReceipt }),
+    }
+    return { meta, ...(known.processUnreaped ? { processUnreaped: true as const } : {}) }
+  }
+  try {
+    const end = await attemptPublication(request, deps, known)
+    // Git may have been ended together with the caller: it comes back with an exit code then, and nothing is thrown.
+    const [outcome, reason] = end
+    if (reason !== undefined && request.signal?.aborted === true) throw new Error(reason ?? outcome)
+    return finalize(end)
+  } catch (error) {
+    const pushError = reasonOf(error, request.signal)
+    deps.log.warn('commit and push broke off', { nodeRunId: request.nodeRunId, error: pushError })
+    return finalize(['commit-local-failed', pushError])
+  }
+}
+
+async function attemptPublication(
+  request: WorkspaceChangePublicationRequest,
+  deps: WorkspaceChangePublicationDeps,
+  known: KnownOfAttempt,
+): Promise<EndOfAttempt> {
   const workspace = deps.workspace
   const runGit: RepositoryGit = (_repoPath, args, options) => workspace.run(args, options)
   const log = deps.log
@@ -99,61 +193,6 @@ export async function publishWorkspaceChanges(
   // can never leak into, or break, framework commits.
   const gc = (args: string[]) => runGit(W, args, { env: idEnv })
 
-  const pushTarget = `${remote}/${request.branch}`
-  let processUnreaped = false
-  // RFC-210: filled by the submodule stage below and attached by EVERY finalize
-  // path — threading it through each call site individually is how the happy
-  // path silently lost it the first time.
-  let subrepos: SubrepoPushResult[] = []
-  const excludedPaths = new Set<string>()
-  let exclusionPolicyDigest: string | null = null
-  let exclusionHistoryBlocked = false
-  let publicationReceipt: RepositoryPublicationReceipt | null = null
-
-  // Assembles the attempt's `CommitPushMeta`; the caller records it (RFC-475:
-  // the node-run and effect writes stay with task-execution).
-  const finalize = (
-    outcome: CommitPushOutcome,
-    extra: {
-      commitSha?: string | null
-      filesChanged?: number
-      insertions?: number
-      deletions?: number
-      messageSource?: CommitPushMeta['messageSource']
-      repairAttempts?: number
-      pushError?: string | null
-    },
-  ): WorkspaceChangePublicationResult => {
-    const meta: CommitPushMeta = {
-      repoPath: W,
-      repoBranch: request.branch,
-      pushTarget,
-      baseRef: request.baseRef,
-      commitSha: extra.commitSha ?? null,
-      filesChanged: extra.filesChanged ?? 0,
-      insertions: extra.insertions ?? 0,
-      deletions: extra.deletions ?? 0,
-      messageSource: extra.messageSource ?? 'fallback',
-      repairAttempts: extra.repairAttempts ?? 0,
-      pushOutcome: outcome,
-      pushError: extra.pushError ?? null,
-      ...(exclusionPolicyDigest !== null
-        ? {
-            exclusions: {
-              count: excludedPaths.size,
-              paths: [...excludedPaths].sort().slice(0, 100),
-              truncated: excludedPaths.size > 100,
-              policyDigest: exclusionPolicyDigest,
-              historyBlocked: exclusionHistoryBlocked,
-            },
-          }
-        : {}),
-      ...(subrepos.length > 0 ? { subrepos } : {}),
-      ...(publicationReceipt === null ? {} : { publicationReceipt }),
-    }
-    return { meta, ...(processUnreaped ? { processUnreaped: true as const } : {}) }
-  }
-
   // 0. RFC-210 — recurse into submodules FIRST.
   //
   // Two things go wrong without this. A submodule with uncommitted content makes
@@ -162,16 +201,16 @@ export async function publishWorkspaceChanges(
   // is silently dropped. And if the agent committed inside the submodule itself,
   // the parent happily pushes a gitlink pointing at a commit that exists only in
   // this worktree, leaving the remote with an unresolvable submodule.
-  subrepos = await commitPushSubmodules({
+  known.subrepos = await commitPushSubmodules({
     worktreePath: W,
     branch: request.branch,
     remote,
     idEnv,
     excludePatterns: request.excludePatterns,
     recordExclusion: (receipt) => {
-      exclusionPolicyDigest = receipt.policyDigest
-      for (const path of receipt.excludedPaths) excludedPaths.add(path)
-      if (receipt.historyBlocked === true) exclusionHistoryBlocked = true
+      known.exclusionPolicyDigest = receipt.policyDigest
+      for (const path of receipt.excludedPaths) known.excludedPaths.add(path)
+      if (receipt.historyBlocked === true) known.exclusionHistoryBlocked = true
     },
     writeLock: request.writeLock,
     workspace,
@@ -179,15 +218,17 @@ export async function publishWorkspaceChanges(
     publicationSubject,
     commits: deps.commits,
     subworkspace: deps.subworkspace,
+    signal: request.signal,
   })
-  const failedSub = subrepos.find((r) => r.error !== null)
+  const failedSub = known.subrepos.find((r) => r.error !== null)
   if (failedSub !== undefined) {
     // Atomicity (per-repo, matching RFC-066's per-repo commit-push loop): the
     // parent's gitlink bump is withheld so the remote never sees a gitlink whose
     // target was never published.
-    return finalize('commit-local-subrepo-failed', {
-      pushError: `submodule '${failedSub.path}': ${failedSub.error ?? 'unknown error'}`,
-    })
+    return [
+      'commit-local-subrepo-failed',
+      `submodule '${failedSub.path}': ${failedSub.error ?? 'unknown error'}`,
+    ]
   }
 
   // 1+2. Stage everything (respects .gitignore) and capture the change set —
@@ -214,56 +255,242 @@ export async function publishWorkspaceChanges(
       })
       .prepare()
     if (!prepared.ok) {
-      return finalize('commit-local-failed', {
-        pushError: redactPushError(prepared.error),
-      })
+      return ['commit-local-failed', redactPushError(prepared.error)]
     }
-    exclusionPolicyDigest = prepared.receipt.policyDigest
-    for (const path of prepared.receipt.excludedPaths) excludedPaths.add(path)
+    known.exclusionPolicyDigest = prepared.receipt.policyDigest
+    for (const path of prepared.receipt.excludedPaths) known.excludedPaths.add(path)
     preparedTree = prepared.preparedTree
     const numstatResult = await g(['diff', '--cached', '--numstat'])
     if (numstatResult.exitCode !== 0) {
-      return finalize('commit-local-failed', {
-        pushError: `git diff --numstat failed: ${redactPushError(numstatResult.stderr)}`,
-      })
+      return [
+        'commit-local-failed',
+        `git diff --numstat failed: ${redactPushError(numstatResult.stderr)}`,
+      ]
     }
     numstat = numstatResult.stdout
     const statResult = await g(['diff', '--cached', '--stat'])
     if (statResult.exitCode !== 0) {
-      return finalize('commit-local-failed', {
-        pushError: `git diff --stat failed: ${redactPushError(statResult.stderr)}`,
-      })
+      return [
+        'commit-local-failed',
+        `git diff --stat failed: ${redactPushError(statResult.stderr)}`,
+      ]
     }
     stat = statResult.stdout
     const diffResult = await g(['diff', '--cached'])
     if (diffResult.exitCode !== 0) {
-      return finalize('commit-local-failed', {
-        pushError: `git diff failed: ${redactPushError(diffResult.stderr)}`,
-      })
+      return ['commit-local-failed', `git diff failed: ${redactPushError(diffResult.stderr)}`]
     }
     diffRaw = diffResult.stdout
   } finally {
     writeLease?.release()
   }
-  // Nothing staged → skip (no commit).
   const { filesChanged, insertions, deletions } = parseNumstat(numstat)
-  if (filesChanged === 0) {
-    // RFC-210: reaching here with committed submodules would mean their gitlink
+  Object.assign(known, { filesChanged, insertions, deletions })
+  let message: string
+  if (filesChanged > 0) {
+    const made = await commitStaged(request, deps, known, { stat, diffRaw, preparedTree })
+    if (typeof made !== 'string') return made
+    message = made
+  } else {
+    const made = await commitOfAttemptBefore(request, deps.workspace, known)
+    // Nothing staged → skip (no commit). RFC-210: reaching here with committed submodules would mean their gitlink
     // bump produced no parent-level change, which cannot happen — but report the
     // results either way so the UI never loses them.
-    return finalize(excludedPaths.size > 0 ? 'skipped-excluded' : 'skipped-empty', {
-      filesChanged: 0,
-    })
+    if (made === null) {
+      return [known.excludedPaths.size > 0 ? 'skipped-excluded' : 'skipped-empty']
+    }
+    ;({ message, stat } = made)
   }
-  const diffTruncated = truncateDiff(diffRaw, request.diffMaxBytes)
+
+  // 5. Open one RFC-321 transport session for the WHOLE network transaction.
+  // Push, non-FF fetch, retry and post-verify all reuse its fixed endpoint and
+  // credential revision; an authentication failure never opens a fallback.
+  const remoteResult = await g(['remote', 'get-url', remote])
+  if (remoteResult.exitCode !== 0 || remoteResult.stdout.trim() === '') {
+    return ['commit-local-failed', 'cannot resolve push remote URL']
+  }
+  const opened = await publicationTransport.open({
+    subject: publicationSubject,
+    remoteUrl: remoteResult.stdout.trim(),
+  })
+  if (!opened.ok) {
+    const authFailure = opened.code.startsWith('code-host-push-credential-')
+    return [authFailure ? 'commit-local-auth' : 'commit-local-failed', opened.code]
+  }
+  const session = opened.session
+  known.publicationReceipt = session.receipt
+  const sessionRunGit: RepositoryGit = (repoPath, args, options) =>
+    session.runNetwork(repoPath as WorkspaceRef, args, options)
+  const remoteOverride = ['-c', `remote.${remote}.url=${session.endpointUrl}`]
+  try {
+    while (true) {
+      const tipResult = await g(['rev-parse', '--verify', 'HEAD^{commit}'])
+      const tipSha = tipResult.stdout.trim()
+      const publisher = deps.commits({
+        repoPath: W,
+        gitWorkspace: workspace,
+        configuredPatterns: request.excludePatterns,
+      })
+      const pushBase = await publisher.resolvePushBase({
+        remote,
+        branch: request.branch,
+        fallbackRef: request.baseRef,
+      })
+      if (tipResult.exitCode !== 0 || tipSha === '' || pushBase === null) {
+        return ['commit-local-failed', 'cannot resolve outgoing history range; push refused']
+      }
+      const publication = await deps
+        .commits({
+          repoPath: W,
+          gitWorkspace: workspace,
+          configuredPatterns: request.excludePatterns,
+          runNetworkGit: sessionRunGit,
+        })
+        .publish({
+          baseSha: pushBase,
+          tipSha,
+          mode: {
+            kind: 'normal',
+            remote,
+            branch: request.branch,
+            leadingArgs: remoteOverride,
+          },
+        })
+      if (publication.ok) {
+        known.exclusionPolicyDigest = publication.policyDigest
+        const verified = await session.runNetwork(W, [
+          ...remoteOverride,
+          'ls-remote',
+          '--heads',
+          remote,
+          request.branch,
+        ])
+        const remoteSha = verified.stdout
+          .split('\n')
+          .find((line) => line.trim() !== '')
+          ?.split(/\s+/)[0]
+        const remoteContainsTip =
+          verified.exitCode === 0 && remoteSha !== undefined && remoteSha !== tipSha
+            ? await g(['merge-base', '--is-ancestor', tipSha, remoteSha])
+            : null
+        if (
+          verified.exitCode !== 0 ||
+          remoteSha === undefined ||
+          (remoteSha !== tipSha && remoteContainsTip?.exitCode !== 0)
+        ) {
+          const managedFailure =
+            verified.exitCode === 0
+              ? null
+              : classifyRepositoryPushFailure(`${verified.stderr}\n${verified.stdout}`)
+          return [
+            managedFailure === null ? 'commit-local-failed' : 'commit-local-auth',
+            managedFailure ?? 'repository-push-remote-changed',
+          ]
+        }
+        return ['pushed']
+      }
+      if (publication.reason === 'excluded-history') {
+        known.exclusionPolicyDigest = publication.policyDigest
+        known.exclusionHistoryBlocked = true
+        for (const path of publication.excludedPaths) known.excludedPaths.add(path)
+        return [
+          'commit-local-excluded-history',
+          `push blocked: outgoing history contains ${publication.excludedPaths.length} excluded path(s)`,
+        ]
+      }
+      const stderr = publication.error
+      const cls = classifyPushFailure(stderr)
+      const managedFailure = classifyRepositoryPushFailure(stderr)
+      if (managedFailure !== null || cls === 'auth') {
+        log.warn('push rejected (auth); committed locally only', {
+          nodeRunId,
+          branch: request.branch,
+          credentialSource: session.receipt.credentialSource,
+        })
+        return ['commit-local-auth', managedFailure ?? 'repository-push-authentication-failed']
+      }
+      if (known.repairAttempts >= request.maxRepairRetries) {
+        return ['commit-local-failed', redactPushError(stderr)]
+      }
+      known.repairAttempts += 1
+
+      if (cls === 'non-fast-forward') {
+        const fetch = await session.runNetwork(W, [
+          ...remoteOverride,
+          'fetch',
+          remote,
+          request.branch,
+        ])
+        if (fetch.exitCode !== 0) {
+          const managedFailure = classifyRepositoryPushFailure(`${fetch.stderr}\n${fetch.stdout}`)
+          return [
+            managedFailure === null ? 'commit-local-failed' : 'commit-local-auth',
+            managedFailure ?? redactPushError(fetch.stderr),
+          ]
+        }
+        const merge = await gc(['merge', '--no-edit', 'FETCH_HEAD'])
+        if (merge.exitCode !== 0) {
+          await g(['merge', '--abort'])
+          return ['commit-local-failed', redactPushError(merge.stderr)]
+        }
+        continue
+      }
+
+      try {
+        const rep = await request.author.repair({
+          branch: request.branch,
+          stat,
+          pushStderr: redactPushError(stderr),
+          currentMessage: message,
+          priorAttempts: known.repairAttempts - 1,
+        })
+        if (rep.processUnreaped === true) {
+          known.processUnreaped = true
+          throw new CommitAgentUnreapedError()
+        }
+        if (rep.message != null && rep.message.trim() !== '') {
+          message = cleanText(rep.message.trim())
+          known.messageSource = 'llm-repair'
+          await gc(['commit', '--amend', '-m', message])
+          const amended = await g([...NEWEST_COMMIT, 'HEAD'])
+          if (amended.exitCode === 0) known.commitSha = amended.stdout.trim()
+        }
+      } catch (err) {
+        if (err instanceof CommitAgentUnreapedError) {
+          return ['commit-local-failed', err.message]
+        }
+        log.warn('push repair generation failed', {
+          nodeRunId,
+          error: err instanceof Error ? err.message : String(err),
+        })
+      }
+    }
+  } finally {
+    await session.close()
+  }
+}
+
+/** Commits what was staged, under a message that the commit agent has written, or else a plain one; returns the message. */
+async function commitStaged(
+  request: WorkspaceChangePublicationRequest,
+  deps: WorkspaceChangePublicationDeps,
+  known: KnownOfAttempt,
+  staged: {
+    readonly stat: string
+    readonly diffRaw: string
+    readonly preparedTree: string | undefined
+  },
+): Promise<string | EndOfAttempt> {
+  const { log } = deps
+  const { nodeRunId } = request
+  const W = deps.workspace.workspaceRef
 
   // 3. Generate the commit message (LLM), falling back to a template.
-  let messageSource: CommitPushMeta['messageSource'] = 'fallback'
   let message = buildFallbackMessage({
     agentName: request.agentName,
-    filesChanged,
-    insertions,
-    deletions,
+    filesChanged: known.filesChanged,
+    insertions: known.insertions,
+    deletions: known.deletions,
     taskId: request.taskId,
   })
   try {
@@ -271,27 +498,19 @@ export async function publishWorkspaceChanges(
       repoName: basenameOf(W),
       branch: request.branch,
       baseRef: request.baseRef,
-      stat,
-      diffTruncated,
+      stat: staged.stat,
+      diffTruncated: truncateDiff(staged.diffRaw, request.diffMaxBytes),
     })
     if (gen.processUnreaped === true) {
-      processUnreaped = true
+      known.processUnreaped = true
       throw new CommitAgentUnreapedError()
     }
     if (gen.message != null && gen.message.trim() !== '') {
       message = gen.message.trim()
-      messageSource = 'llm'
+      known.messageSource = 'llm'
     }
   } catch (err) {
-    if (err instanceof CommitAgentUnreapedError) {
-      return finalize('commit-local-failed', {
-        filesChanged,
-        insertions,
-        deletions,
-        messageSource,
-        pushError: err.message,
-      })
-    }
+    if (err instanceof CommitAgentUnreapedError) return ['commit-local-failed', err.message]
     log.warn('commit message generation failed; using fallback', {
       nodeRunId,
       error: err instanceof Error ? err.message : String(err),
@@ -307,7 +526,7 @@ export async function publishWorkspaceChanges(
       return await deps
         .commits({
           repoPath: W,
-          gitWorkspace: workspace,
+          gitWorkspace: deps.workspace,
           configuredPatterns: request.excludePatterns,
         })
         .commitPrepared({
@@ -315,7 +534,7 @@ export async function publishWorkspaceChanges(
           verification: 'normal',
           authorName: request.authorName,
           authorEmail: request.authorEmail,
-          ...(preparedTree === undefined ? {} : { preparedTree }),
+          ...(staged.preparedTree === undefined ? {} : { preparedTree: staged.preparedTree }),
         })
     } finally {
       commitLease?.release()
@@ -326,268 +545,40 @@ export async function publishWorkspaceChanges(
     // failed node but keep the staged changes for the user.
     const error = commit.reason === 'no-changes' ? 'prepared index became empty' : commit.error
     log.warn('git commit failed', { nodeRunId, error })
-    return finalize('commit-local-failed', {
-      filesChanged,
-      insertions,
-      deletions,
-      messageSource,
-      pushError: redactPushError(error),
-    })
+    return ['commit-local-failed', redactPushError(error)]
   }
-  const commitSha = commit.commitSha
+  known.commitSha = commit.commitSha
+  return message
+}
 
-  // 5. Open one RFC-321 transport session for the WHOLE network transaction.
-  // Push, non-FF fetch, retry and post-verify all reuse its fixed endpoint and
-  // credential revision; an authentication failure never opens a fallback.
-  const remoteResult = await g(['remote', 'get-url', remote])
-  if (remoteResult.exitCode !== 0 || remoteResult.stdout.trim() === '') {
-    return finalize('commit-local-failed', {
-      commitSha,
-      filesChanged,
-      insertions,
-      deletions,
-      messageSource,
-      pushError: 'cannot resolve push remote URL',
-    })
+/** The newest commit that was made on the branch itself: not a merge with the remote, nor what that has brought in. (When a
+ *  colleague has pushed on top of ours, theirs comes in without a merge, and is on the branch itself then.) */
+const NEWEST_COMMIT = ['rev-list', '--first-parent', '--no-merges', '-1'] as const
+
+/**
+ * Nothing is left to commit. The attempt before this one was cut short, and may have made its commit already. Nobody knows
+ * whether that has reached the remote, and it does no harm to send it again. `null` when it has made none: what is on the
+ * branch then was there before it. (Who had written the message is not known: `messageSource` stays at its default.)
+ */
+async function commitOfAttemptBefore(
+  { resumes }: WorkspaceChangePublicationRequest,
+  workspace: RepositoryGitWorkspaceScope,
+  known: KnownOfAttempt,
+): Promise<{ readonly message: string; readonly stat: string } | null> {
+  if (resumes === undefined || resumes.baseCommit === null) return null
+  const read = async (args: string[]): Promise<string> => {
+    const result = await workspace.run(args)
+    if (result.exitCode !== 0) throw new Error(result.stderr.trim() || `git ${args[0]} failed`)
+    return result.stdout.trim()
   }
-  const opened = await publicationTransport.open({
-    subject: publicationSubject,
-    remoteUrl: remoteResult.stdout.trim(),
-  })
-  if (!opened.ok) {
-    const authFailure = opened.code.startsWith('code-host-push-credential-')
-    return finalize(authFailure ? 'commit-local-auth' : 'commit-local-failed', {
-      commitSha,
-      filesChanged,
-      insertions,
-      deletions,
-      messageSource,
-      pushError: opened.code,
-    })
+  const made = await read([...NEWEST_COMMIT, `${resumes.baseCommit}..HEAD`])
+  if (made === '' || resumes.commitsOfOthers.includes(made)) return null
+  known.commitSha = made
+  Object.assign(known, parseNumstat(await read(['show', '--numstat', '--format=', made])))
+  return {
+    message: await read(['log', '-1', '--format=%B', made]),
+    stat: await read(['show', '--stat', '--format=', made]),
   }
-  const session = opened.session
-  publicationReceipt = session.receipt
-  const sessionRunGit: RepositoryGit = (repoPath, args, options) =>
-    session.runNetwork(repoPath as WorkspaceRef, args, options)
-  const remoteOverride = ['-c', `remote.${remote}.url=${session.endpointUrl}`]
-  let attempts = 0
-  const collectFinalization = (...args: Parameters<typeof finalize>): Parameters<typeof finalize> =>
-    args
-  const completedPublication = await (async (): Promise<Parameters<typeof finalize>> => {
-    try {
-      while (true) {
-        const tipResult = await g(['rev-parse', '--verify', 'HEAD^{commit}'])
-        const tipSha = tipResult.stdout.trim()
-        const publisher = deps.commits({
-          repoPath: W,
-          gitWorkspace: workspace,
-          configuredPatterns: request.excludePatterns,
-        })
-        const pushBase = await publisher.resolvePushBase({
-          remote,
-          branch: request.branch,
-          fallbackRef: request.baseRef,
-        })
-        if (tipResult.exitCode !== 0 || tipSha === '' || pushBase === null) {
-          return collectFinalization('commit-local-failed', {
-            commitSha,
-            filesChanged,
-            insertions,
-            deletions,
-            messageSource,
-            repairAttempts: attempts,
-            pushError: 'cannot resolve outgoing history range; push refused',
-          })
-        }
-        const publication = await deps
-          .commits({
-            repoPath: W,
-            gitWorkspace: workspace,
-            configuredPatterns: request.excludePatterns,
-            runNetworkGit: sessionRunGit,
-          })
-          .publish({
-            baseSha: pushBase,
-            tipSha,
-            mode: {
-              kind: 'normal',
-              remote,
-              branch: request.branch,
-              leadingArgs: remoteOverride,
-            },
-          })
-        if (publication.ok) {
-          exclusionPolicyDigest = publication.policyDigest
-          const verified = await session.runNetwork(W, [
-            ...remoteOverride,
-            'ls-remote',
-            '--heads',
-            remote,
-            request.branch,
-          ])
-          const remoteSha = verified.stdout
-            .split('\n')
-            .find((line) => line.trim() !== '')
-            ?.split(/\s+/)[0]
-          const remoteContainsTip =
-            verified.exitCode === 0 && remoteSha !== undefined && remoteSha !== tipSha
-              ? await g(['merge-base', '--is-ancestor', tipSha, remoteSha])
-              : null
-          if (
-            verified.exitCode !== 0 ||
-            remoteSha === undefined ||
-            (remoteSha !== tipSha && remoteContainsTip?.exitCode !== 0)
-          ) {
-            const managedFailure =
-              verified.exitCode === 0
-                ? null
-                : classifyRepositoryPushFailure(`${verified.stderr}\n${verified.stdout}`)
-            return collectFinalization(
-              managedFailure === null ? 'commit-local-failed' : 'commit-local-auth',
-              {
-                commitSha,
-                filesChanged,
-                insertions,
-                deletions,
-                messageSource,
-                repairAttempts: attempts,
-                pushError: managedFailure ?? 'repository-push-remote-changed',
-              },
-            )
-          }
-          return collectFinalization('pushed', {
-            commitSha,
-            filesChanged,
-            insertions,
-            deletions,
-            messageSource,
-            repairAttempts: attempts,
-          })
-        }
-        if (publication.reason === 'excluded-history') {
-          exclusionPolicyDigest = publication.policyDigest
-          exclusionHistoryBlocked = true
-          for (const path of publication.excludedPaths) excludedPaths.add(path)
-          return collectFinalization('commit-local-excluded-history', {
-            commitSha,
-            filesChanged,
-            insertions,
-            deletions,
-            messageSource,
-            repairAttempts: attempts,
-            pushError: `push blocked: outgoing history contains ${publication.excludedPaths.length} excluded path(s)`,
-          })
-        }
-        const stderr = publication.error
-        const cls = classifyPushFailure(stderr)
-        const managedFailure = classifyRepositoryPushFailure(stderr)
-        if (managedFailure !== null || cls === 'auth') {
-          log.warn('push rejected (auth); committed locally only', {
-            nodeRunId,
-            branch: request.branch,
-            credentialSource: session.receipt.credentialSource,
-          })
-          return collectFinalization('commit-local-auth', {
-            commitSha,
-            filesChanged,
-            insertions,
-            deletions,
-            messageSource,
-            repairAttempts: attempts,
-            pushError: managedFailure ?? 'repository-push-authentication-failed',
-          })
-        }
-        if (attempts >= request.maxRepairRetries) {
-          return collectFinalization('commit-local-failed', {
-            commitSha,
-            filesChanged,
-            insertions,
-            deletions,
-            messageSource,
-            repairAttempts: attempts,
-            pushError: redactPushError(stderr),
-          })
-        }
-        attempts += 1
-
-        if (cls === 'non-fast-forward') {
-          const fetch = await session.runNetwork(W, [
-            ...remoteOverride,
-            'fetch',
-            remote,
-            request.branch,
-          ])
-          if (fetch.exitCode !== 0) {
-            const managedFailure = classifyRepositoryPushFailure(`${fetch.stderr}\n${fetch.stdout}`)
-            return collectFinalization(
-              managedFailure === null ? 'commit-local-failed' : 'commit-local-auth',
-              {
-                commitSha,
-                filesChanged,
-                insertions,
-                deletions,
-                messageSource,
-                repairAttempts: attempts,
-                pushError: managedFailure ?? redactPushError(fetch.stderr),
-              },
-            )
-          }
-          const merge = await gc(['merge', '--no-edit', 'FETCH_HEAD'])
-          if (merge.exitCode !== 0) {
-            await g(['merge', '--abort'])
-            return collectFinalization('commit-local-failed', {
-              commitSha,
-              filesChanged,
-              insertions,
-              deletions,
-              messageSource,
-              repairAttempts: attempts,
-              pushError: redactPushError(merge.stderr),
-            })
-          }
-          continue
-        }
-
-        try {
-          const rep = await request.author.repair({
-            branch: request.branch,
-            stat,
-            pushStderr: redactPushError(stderr),
-            currentMessage: message,
-            priorAttempts: attempts - 1,
-          })
-          if (rep.processUnreaped === true) {
-            processUnreaped = true
-            throw new CommitAgentUnreapedError()
-          }
-          if (rep.message != null && rep.message.trim() !== '') {
-            message = cleanText(rep.message.trim())
-            messageSource = 'llm-repair'
-            await gc(['commit', '--amend', '-m', message])
-          }
-        } catch (err) {
-          if (err instanceof CommitAgentUnreapedError) {
-            return collectFinalization('commit-local-failed', {
-              commitSha,
-              filesChanged,
-              insertions,
-              deletions,
-              messageSource,
-              repairAttempts: attempts,
-              pushError: err.message,
-            })
-          }
-          log.warn('push repair generation failed', {
-            nodeRunId,
-            error: err instanceof Error ? err.message : String(err),
-          })
-        }
-      }
-    } finally {
-      await session.close()
-    }
-  })()
-  return finalize(...completedPublication)
 }
 
 function identityEnv(name: string | null, email: string | null): Record<string, string> {
@@ -653,7 +644,8 @@ function directParentOf(
  * pushes would stall every other writer for the duration.
  *
  * Errors are returned, never thrown: the caller decides (and it withholds the
- * parent, which is the whole point of collecting them).
+ * parent, which is the whole point of collecting them). Only what is cut short
+ * together with the caller throws.
  */
 async function commitPushSubmodules(args: {
   worktreePath: string
@@ -673,6 +665,7 @@ async function commitPushSubmodules(args: {
   commits: RepositoryCommitBinder
   subworkspace: RepositoryGitSubworkspaceBinder
   log?: RepositoryPublicationLogger
+  signal: AbortSignal | undefined
 }): Promise<SubrepoPushResult[]> {
   const { branch, remote, idEnv } = args
   if (!(await args.workspace.hasSubmodules())) return []
@@ -696,204 +689,216 @@ async function commitPushSubmodules(args: {
       pushed: false,
       error: null,
     }
-
-    // Only submodules this task actually changed are ours to touch. Design §5.1②
-    // says "对每个有本地新提交或脏内容的子仓"; the predicate was missing, so a
-    // clean, untouched submodule still got `checkout -B` + `push`. Two things
-    // followed, both bad and both measured:
-    //   * a vendored third-party submodule with a read-only remote failed to
-    //     push and withheld the ENTIRE parent commit-push — the parent never
-    //     even committed locally, inverting RFC-075's "a push that can't be
-    //     honored never loses the agent's work".
-    //   * every autoCommitPush task wrote a branch ref into every submodule's
-    //     remote, including repos we merely vendor.
-    // "Changed" = dirty working tree, or HEAD ahead of the gitlink the
-    // superproject currently records.
-    //
-    // Impl-gate A8-fix: the recorded gitlink must be read from the DIRECT
-    // parent repository. `rev-parse HEAD:vendor/inner` in the superproject
-    // cannot pierce the `vendor` gitlink (measured: exit 128), so a nested
-    // submodule the agent pre-committed (clean, but ahead of what its parent
-    // records) read as untouched and was skipped — while `vendor` and the
-    // superproject went on to publish gitlinks pointing at commits that never
-    // reached inner's remote. And a recorded lookup that fails (path absent
-    // from the parent's HEAD — a newly added submodule) means the sha is NOT
-    // on record anywhere, i.e. it must be pushed, not skipped.
-    const parent = directParentOf(s.path, subs)
-    const parentWorkspace =
-      parent === null ? args.workspace : args.subworkspace(args.workspace, parent.path)
-    const parentDir = parentWorkspace.workspaceRef
-    const relInParent = parent === null ? s.path : s.path.slice(parent.path.length + 1)
-    const parentPolicy = args.commits({
-      repoPath: parentDir,
-      gitWorkspace: parentWorkspace,
-      configuredPatterns: args.excludePatterns,
-    })
-    const parentPathPolicy = await parentPolicy.classifyPath({
-      path: relInParent,
-      directory: true,
-    })
-    if (parentPathPolicy.excluded) {
-      args.recordExclusion?.({
-        policyDigest: parentPathPolicy.policyDigest,
-        excludedPaths: [s.path],
-      })
-      continue
-    }
-    const recorded = await parentWorkspace.run(['rev-parse', `HEAD:${relInParent}`])
-    const dirty = await sg(['status', '--porcelain', '--untracked-files=all'])
-    const isDirty = dirty.exitCode === 0 && dirty.stdout.trim() !== ''
-    const movedAhead = recorded.exitCode !== 0 || recorded.stdout.trim() !== s.headSha
-    if (!isDirty && !movedAhead) continue
-
-    // --- local writes, under the lock ---
-    const lease = args.writeLock ? await args.writeLock.acquire() : null
     try {
-      if (isDirty) {
-        // Detached HEAD is the norm here; give the commit a branch to land on.
-        const co = await sg(['checkout', '-B', branch])
-        if (co.exitCode !== 0) {
-          entry.error = redactPushError(co.stderr)
-          out.push(entry)
-          break
+      // Only submodules this task actually changed are ours to touch. Design §5.1②
+      // says "对每个有本地新提交或脏内容的子仓"; the predicate was missing, so a
+      // clean, untouched submodule still got `checkout -B` + `push`. Two things
+      // followed, both bad and both measured:
+      //   * a vendored third-party submodule with a read-only remote failed to
+      //     push and withheld the ENTIRE parent commit-push — the parent never
+      //     even committed locally, inverting RFC-075's "a push that can't be
+      //     honored never loses the agent's work".
+      //   * every autoCommitPush task wrote a branch ref into every submodule's
+      //     remote, including repos we merely vendor.
+      // "Changed" = dirty working tree, or HEAD ahead of the gitlink the
+      // superproject currently records.
+      //
+      // Impl-gate A8-fix: the recorded gitlink must be read from the DIRECT
+      // parent repository. `rev-parse HEAD:vendor/inner` in the superproject
+      // cannot pierce the `vendor` gitlink (measured: exit 128), so a nested
+      // submodule the agent pre-committed (clean, but ahead of what its parent
+      // records) read as untouched and was skipped — while `vendor` and the
+      // superproject went on to publish gitlinks pointing at commits that never
+      // reached inner's remote. And a recorded lookup that fails (path absent
+      // from the parent's HEAD — a newly added submodule) means the sha is NOT
+      // on record anywhere, i.e. it must be pushed, not skipped.
+      const parent = directParentOf(s.path, subs)
+      const parentWorkspace =
+        parent === null ? args.workspace : args.subworkspace(args.workspace, parent.path)
+      const parentDir = parentWorkspace.workspaceRef
+      const relInParent = parent === null ? s.path : s.path.slice(parent.path.length + 1)
+      const parentPolicy = args.commits({
+        repoPath: parentDir,
+        gitWorkspace: parentWorkspace,
+        configuredPatterns: args.excludePatterns,
+      })
+      const parentPathPolicy = await parentPolicy.classifyPath({
+        path: relInParent,
+        directory: true,
+      })
+      if (parentPathPolicy.excluded) {
+        args.recordExclusion?.({
+          policyDigest: parentPathPolicy.policyDigest,
+          excludedPaths: [s.path],
+        })
+        continue
+      }
+      const recorded = await parentWorkspace.run(['rev-parse', `HEAD:${relInParent}`])
+      const dirty = await sg(['status', '--porcelain', '--untracked-files=all'])
+      if (dirty.exitCode !== 0) {
+        // It may hold changes, and nobody would hear that they were left behind.
+        entry.error = redactPushError(dirty.stderr) || `git status failed (${dirty.exitCode})`
+        out.push(entry)
+        break
+      }
+      const isDirty = dirty.stdout.trim() !== ''
+      const movedAhead = recorded.exitCode !== 0 || recorded.stdout.trim() !== s.headSha
+      if (!isDirty && !movedAhead) continue
+
+      // --- local writes, under the lock ---
+      const lease = args.writeLock ? await args.writeLock.acquire() : null
+      try {
+        if (isDirty) {
+          // Detached HEAD is the norm here; give the commit a branch to land on.
+          const co = await sg(['checkout', '-B', branch])
+          if (co.exitCode !== 0) {
+            entry.error = redactPushError(co.stderr)
+            out.push(entry)
+            break
+          }
+          const prepared = await args
+            .commits({
+              repoPath: dir,
+              gitWorkspace: workspace,
+              configuredPatterns: args.excludePatterns,
+            })
+            .prepare()
+          if (!prepared.ok) {
+            entry.error = redactPushError(prepared.error)
+            out.push(entry)
+            break
+          }
+          args.recordExclusion?.({
+            policyDigest: prepared.receipt.policyDigest,
+            excludedPaths: prepared.receipt.excludedPaths.map((path) => `${s.path}/${path}`),
+          })
+          const stagedDirty = await sg(['diff', '--cached', '--quiet', '--exit-code'])
+          if (stagedDirty.exitCode === 0) continue
+          const committed = await args
+            .commits({
+              repoPath: dir,
+              gitWorkspace: workspace,
+              configuredPatterns: args.excludePatterns,
+            })
+            .commitPrepared({
+              message: `aw: submodule changes (${branch})`,
+              verification: 'normal',
+              authorName: idEnv.GIT_AUTHOR_NAME,
+              authorEmail: idEnv.GIT_AUTHOR_EMAIL,
+            })
+          if (!committed.ok) {
+            entry.error =
+              committed.reason === 'no-changes'
+                ? 'prepared submodule index became empty'
+                : redactPushError(committed.error)
+            out.push(entry)
+            break
+          }
+          entry.committed = true
+        } else {
+          // Clean, but `movedAhead` — HEAD is a commit the agent made itself, past
+          // the gitlink the superproject records. Nothing to commit, but it still
+          // needs a branch and a push. (Reaching here at all now requires that;
+          // an untouched submodule was skipped before the lock.)
+          const co = await sg(['checkout', '-B', branch])
+          if (co.exitCode !== 0) {
+            entry.error = redactPushError(co.stderr)
+            out.push(entry)
+            break
+          }
         }
-        const prepared = await args
+        const head = await sg(['rev-parse', 'HEAD'])
+        if (head.exitCode === 0) entry.toSha = head.stdout.trim()
+      } finally {
+        lease?.release()
+      }
+
+      // --- network push, outside the lock ---
+      let historyBase = recorded.exitCode === 0 ? recorded.stdout.trim() : ''
+      if (historyBase === '') {
+        const parentSha = await sg(['rev-parse', '--verify', `${entry.toSha}^`])
+        historyBase = parentSha.exitCode === 0 ? parentSha.stdout.trim() : ''
+      }
+      if (historyBase === '') {
+        entry.error = 'cannot resolve submodule outgoing history range; push refused'
+        out.push(entry)
+        break
+      }
+      const remoteResult = await sg(['remote', 'get-url', remote])
+      if (remoteResult.exitCode !== 0 || remoteResult.stdout.trim() === '') {
+        entry.error = 'cannot resolve submodule push remote URL'
+        out.push(entry)
+        break
+      }
+      const opened = await args.publicationTransport.open({
+        subject: args.publicationSubject,
+        remoteUrl: remoteResult.stdout.trim(),
+      })
+      if (!opened.ok) {
+        entry.error = opened.code
+        out.push(entry)
+        break
+      }
+      const session = opened.session
+      entry.publicationReceipt = session.receipt
+      const sessionRunGit: RepositoryGit = (repoPath, gitArgs, options) =>
+        session.runNetwork(repoPath as WorkspaceRef, gitArgs, options)
+      const remoteOverride = ['-c', `remote.${remote}.url=${session.endpointUrl}`]
+      let publication: RepositoryPublishResult
+      try {
+        publication = await args
           .commits({
             repoPath: dir,
             gitWorkspace: workspace,
             configuredPatterns: args.excludePatterns,
+            runNetworkGit: sessionRunGit,
           })
-          .prepare()
-        if (!prepared.ok) {
-          entry.error = redactPushError(prepared.error)
-          out.push(entry)
-          break
-        }
-        args.recordExclusion?.({
-          policyDigest: prepared.receipt.policyDigest,
-          excludedPaths: prepared.receipt.excludedPaths.map((path) => `${s.path}/${path}`),
-        })
-        const stagedDirty = await sg(['diff', '--cached', '--quiet', '--exit-code'])
-        if (stagedDirty.exitCode === 0) continue
-        const committed = await args
-          .commits({
-            repoPath: dir,
-            gitWorkspace: workspace,
-            configuredPatterns: args.excludePatterns,
+          .publish({
+            baseSha: historyBase,
+            tipSha: entry.toSha,
+            mode: { kind: 'normal', remote, branch, leadingArgs: remoteOverride },
           })
-          .commitPrepared({
-            message: `aw: submodule changes (${branch})`,
-            verification: 'normal',
-            authorName: idEnv.GIT_AUTHOR_NAME,
-            authorEmail: idEnv.GIT_AUTHOR_EMAIL,
-          })
-        if (!committed.ok) {
-          entry.error =
-            committed.reason === 'no-changes'
-              ? 'prepared submodule index became empty'
-              : redactPushError(committed.error)
-          out.push(entry)
-          break
-        }
-        entry.committed = true
-      } else {
-        // Clean, but `movedAhead` — HEAD is a commit the agent made itself, past
-        // the gitlink the superproject records. Nothing to commit, but it still
-        // needs a branch and a push. (Reaching here at all now requires that;
-        // an untouched submodule was skipped before the lock.)
-        const co = await sg(['checkout', '-B', branch])
-        if (co.exitCode !== 0) {
-          entry.error = redactPushError(co.stderr)
-          out.push(entry)
-          break
-        }
+      } finally {
+        await session.close()
       }
-      const head = await sg(['rev-parse', 'HEAD'])
-      if (head.exitCode === 0) entry.toSha = head.stdout.trim()
-    } finally {
-      lease?.release()
-    }
-
-    // --- network push, outside the lock ---
-    let historyBase = recorded.exitCode === 0 ? recorded.stdout.trim() : ''
-    if (historyBase === '') {
-      const parentSha = await sg(['rev-parse', '--verify', `${entry.toSha}^`])
-      historyBase = parentSha.exitCode === 0 ? parentSha.stdout.trim() : ''
-    }
-    if (historyBase === '') {
-      entry.error = 'cannot resolve submodule outgoing history range; push refused'
-      out.push(entry)
-      break
-    }
-    const remoteResult = await sg(['remote', 'get-url', remote])
-    if (remoteResult.exitCode !== 0 || remoteResult.stdout.trim() === '') {
-      entry.error = 'cannot resolve submodule push remote URL'
-      out.push(entry)
-      break
-    }
-    const opened = await args.publicationTransport.open({
-      subject: args.publicationSubject,
-      remoteUrl: remoteResult.stdout.trim(),
-    })
-    if (!opened.ok) {
-      entry.error = opened.code
-      out.push(entry)
-      break
-    }
-    const session = opened.session
-    entry.publicationReceipt = session.receipt
-    const sessionRunGit: RepositoryGit = (repoPath, gitArgs, options) =>
-      session.runNetwork(repoPath as WorkspaceRef, gitArgs, options)
-    const remoteOverride = ['-c', `remote.${remote}.url=${session.endpointUrl}`]
-    let publication: RepositoryPublishResult
-    try {
-      publication = await args
-        .commits({
-          repoPath: dir,
-          gitWorkspace: workspace,
-          configuredPatterns: args.excludePatterns,
-          runNetworkGit: sessionRunGit,
+      if (!publication.ok) {
+        entry.error =
+          publication.reason === 'excluded-history'
+            ? `push blocked: outgoing history contains ${publication.excludedPaths.length} excluded path(s)`
+            : (classifyRepositoryPushFailure(publication.error) ??
+              redactPushError(publication.error))
+        if (publication.reason === 'excluded-history') {
+          args.recordExclusion?.({
+            policyDigest: publication.policyDigest,
+            excludedPaths: publication.excludedPaths.map((path) => `${s.path}/${path}`),
+            historyBlocked: true,
+          })
+        }
+        // NO fetch+merge repair here, deliberately — this used to mirror the
+        // parent's non-fast-forward repair, and inside a submodule that is
+        // destructive. Measured: superproject pins `vendor` at v1, upstream has
+        // moved to v2, the task runs with workingBranch `main`. `checkout -B main`
+        // puts the pinned commit on local main, the push is rejected non-FF,
+        // `merge FETCH_HEAD` FAST-FORWARDS to the upstream tip, the retry
+        // "succeeds", and the parent then commits the moved gitlink under the
+        // agent's message. The pin is destroyed and published, with nobody having
+        // asked for a submodule bump — exactly the drift `gitSubmoduleRemote` is
+        // defaulted off to prevent. A non-FF in a submodule means that branch is
+        // not ours; report it and let a human decide.
+        args.log?.warn('submodule push failed — withholding parent gitlink', {
+          subPath: s.path,
+          error: entry.error ?? '',
         })
-        .publish({
-          baseSha: historyBase,
-          tipSha: entry.toSha,
-          mode: { kind: 'normal', remote, branch, leadingArgs: remoteOverride },
-        })
-    } finally {
-      await session.close()
-    }
-    if (!publication.ok) {
-      entry.error =
-        publication.reason === 'excluded-history'
-          ? `push blocked: outgoing history contains ${publication.excludedPaths.length} excluded path(s)`
-          : (classifyRepositoryPushFailure(publication.error) ?? redactPushError(publication.error))
-      if (publication.reason === 'excluded-history') {
-        args.recordExclusion?.({
-          policyDigest: publication.policyDigest,
-          excludedPaths: publication.excludedPaths.map((path) => `${s.path}/${path}`),
-          historyBlocked: true,
-        })
+        out.push(entry)
+        break
       }
-      // NO fetch+merge repair here, deliberately — this used to mirror the
-      // parent's non-fast-forward repair, and inside a submodule that is
-      // destructive. Measured: superproject pins `vendor` at v1, upstream has
-      // moved to v2, the task runs with workingBranch `main`. `checkout -B main`
-      // puts the pinned commit on local main, the push is rejected non-FF,
-      // `merge FETCH_HEAD` FAST-FORWARDS to the upstream tip, the retry
-      // "succeeds", and the parent then commits the moved gitlink under the
-      // agent's message. The pin is destroyed and published, with nobody having
-      // asked for a submodule bump — exactly the drift `gitSubmoduleRemote` is
-      // defaulted off to prevent. A non-FF in a submodule means that branch is
-      // not ours; report it and let a human decide.
-      args.log?.warn('submodule push failed — withholding parent gitlink', {
-        subPath: s.path,
-        error: entry.error ?? '',
-      })
+      entry.pushed = true
+      out.push(entry)
+    } catch (error) {
+      entry.error = reasonOf(error, args.signal)
       out.push(entry)
       break
     }
-    entry.pushed = true
-    out.push(entry)
   }
   return out
 }

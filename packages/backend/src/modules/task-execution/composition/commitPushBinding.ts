@@ -113,6 +113,7 @@ export function createAutoCommitPushPorts(state: TaskMechanicsState): AutoCommit
           log: deps.log,
           publicationTransport: deps.publicationTransport,
           repositoryGitWorkspaces,
+          ...(state.opts.signal === undefined ? {} : { signal: state.opts.signal }),
         }),
       acquireWrite: () => state.writeSem.acquire(),
     },

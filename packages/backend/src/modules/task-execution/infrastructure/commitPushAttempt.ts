@@ -51,6 +51,8 @@ export interface CommitPushDeps {
   log?: Logger
   /** RFC-321 exact publication transport selected by bootstrap. */
   publicationTransport: RepositoryPublicationTransport
+  /** The drive's: once it is aborted, what breaks off was cut short with the drive. */
+  signal?: AbortSignal
 }
 
 /**
@@ -58,8 +60,10 @@ export interface CommitPushDeps {
  * a rejected push per RFC-075 (auth → commit-local + warn; everything else →
  * bounded repair / non-FF merge then re-push). Always returns the resulting
  * `CommitPushMeta` AND persists it (+ the node_run row) so the caller doesn't
- * have to. Never throws for an expected git outcome; only truly unexpected
- * errors (e.g. the worktree vanished) propagate.
+ * have to. A push that breaks off is one that failed. It throws when it cannot
+ * begin or its outcome cannot be written down, and when it is cut short with its
+ * drive: then the row stays at work, whoever takes the task up interrupts it, and
+ * the next drive goes on with it.
  */
 export async function runCommitPush(
   params: CommitPushParams,
@@ -129,105 +133,129 @@ export async function runCommitPush(
       `repository:${sha256Hex(`${params.repositoryIdentity}\u0000${remote}\u0000${params.repoBranch}`)}`,
     ],
   })
-  // Repository publication owns the remote branch turn. The existing short
-  // write semaphore owns only index capture; keeping a workspace fence for the
-  // whole LLM + network transaction would deadlock the nested message agent
-  // and serialize unrelated isolated writers long after the snapshot froze.
-  await repositoryEffect?.beforeAct()
-
-  // The latest non-null session id of a generator run that was reaped wins —
-  // the same rule the runner applied inline before the split.
-  const commitSession: { id: string | null } = { id: null }
-  const recordSession = (generated: GeneratedCommitMessage): WorkspaceChangeMessage => {
-    if (generated.processUnreaped !== true && generated.sessionId != null) {
-      commitSession.id = generated.sessionId
+  const publishAndRecord = async () => {
+    // The latest non-null session id of a generator run that was reaped wins —
+    // the same rule the runner applied inline before the split.
+    const commitSession: { id: string | null } = { id: null }
+    const recordSession = (generated: GeneratedCommitMessage): WorkspaceChangeMessage => {
+      if (generated.processUnreaped !== true && generated.sessionId != null) {
+        commitSession.id = generated.sessionId
+      }
+      return generated
     }
-    return generated
-  }
-  const acquireWrite = params.acquireWrite
-  const { meta, processUnreaped } = await bindWorkspaceChangePublication({
-    workspace,
-    transport: deps.publicationTransport,
-    log,
-  }).publish({
-    nodeRunId,
-    taskId: params.taskId,
-    agentName: params.agentName,
-    branch: params.repoBranch,
-    baseRef: params.baseRef,
-    remote,
-    subject: publicationSubject,
-    authorName: params.gitUserName,
-    authorEmail: params.gitUserEmail,
-    excludePatterns: params.excludePatterns ?? [],
-    maxRepairRetries: params.maxRepairRetries,
-    diffMaxBytes: params.diffMaxBytes,
-    author: {
-      compose: async (context) =>
-        recordSession(await params.generateMessage({ nodeRunId, ...context })),
-      repair: async (context) =>
-        recordSession(await params.generateRepair({ nodeRunId, ...context })),
-    },
-    // RFC-076 C4: the scheduler's per-task write semaphore, when it passed one.
-    ...(acquireWrite === undefined
-      ? {}
-      : {
-          writeLock: {
-            acquire: async () => {
-              const release = await acquireWrite()
-              return { release: () => release() }
+    const acquireWrite = params.acquireWrite
+    const { meta, processUnreaped } = await bindWorkspaceChangePublication({
+      workspace,
+      transport: deps.publicationTransport,
+      log,
+    }).publish({
+      nodeRunId,
+      taskId: params.taskId,
+      agentName: params.agentName,
+      branch: params.repoBranch,
+      baseRef: params.baseRef,
+      remote,
+      subject: publicationSubject,
+      authorName: params.gitUserName,
+      authorEmail: params.gitUserEmail,
+      excludePatterns: params.excludePatterns ?? [],
+      maxRepairRetries: params.maxRepairRetries,
+      diffMaxBytes: params.diffMaxBytes,
+      ...(params.resumes === undefined ? {} : { resumes: params.resumes }),
+      ...(deps.signal === undefined ? {} : { signal: deps.signal }),
+      author: {
+        compose: async (context) =>
+          recordSession(await params.generateMessage({ nodeRunId, ...context })),
+        repair: async (context) =>
+          recordSession(await params.generateRepair({ nodeRunId, ...context })),
+      },
+      // RFC-076 C4: the scheduler's per-task write semaphore, when it passed one.
+      ...(acquireWrite === undefined
+        ? {}
+        : {
+            writeLock: {
+              acquire: async () => {
+                const release = await acquireWrite()
+                return { release: () => release() }
+              },
             },
-          },
-        }),
-  })
+          }),
+    })
 
-  // `commit-local-failed` is the only failed status; everything else
-  // (pushed / commit-local-auth degraded / skipped-empty) is a done row so a
-  // push problem the framework can't fix never aborts the task.
-  // RFC-210: a withheld parent (because a submodule could not be pushed) is a
-  // FAILED row too — the node produced work that never reached the remote, and
-  // showing it as done would hide that.
-  const outcome = meta.pushOutcome
-  const status =
-    outcome === 'commit-local-failed' ||
-    outcome === 'commit-local-subrepo-failed' ||
-    outcome === 'commit-local-excluded-history'
-      ? 'failed'
-      : 'done'
-  const finishedAt = Date.now()
-  const patched = await deps.nodeExecution.patch({
-    nodeRunId,
-    values: {
-      result: {
-        commitPushJson: JSON.stringify(meta),
+    // `commit-local-failed` is the only failed status; everything else
+    // (pushed / commit-local-auth degraded / skipped-empty) is a done row so a
+    // push problem the framework can't fix never aborts the task.
+    // RFC-210: a withheld parent (because a submodule could not be pushed) is a
+    // FAILED row too — the node produced work that never reached the remote, and
+    // showing it as done would hide that.
+    const outcome = meta.pushOutcome
+    const status =
+      outcome === 'commit-local-failed' ||
+      outcome === 'commit-local-subrepo-failed' ||
+      outcome === 'commit-local-excluded-history'
+        ? 'failed'
+        : 'done'
+    const finishedAt = Date.now()
+    const patched = await deps.nodeExecution.patch({
+      nodeRunId,
+      values: {
+        result: {
+          commitPushJson: JSON.stringify(meta),
+        },
       },
-    },
-    now: finishedAt,
-  })
-  if (!patched) throw new Error(`commit-push node run '${nodeRunId}' disappeared`)
-  await deps.nodeRuns.set({
-    nodeRunId,
-    to: status,
-    allowedFrom: ['running'],
-    extra: {
-      identity: {
-        finishedAt,
+      now: finishedAt,
+    })
+    if (!patched) throw new Error(`commit-push node run '${nodeRunId}' disappeared`)
+    await deps.nodeRuns.set({
+      nodeRunId,
+      to: status,
+      allowedFrom: ['running'],
+      extra: {
+        identity: {
+          finishedAt,
+        },
+        runtime: {
+          ...(commitSession.id !== null ? { opencodeSessionId: commitSession.id } : {}),
+        },
       },
-      runtime: {
-        ...(commitSession.id !== null ? { opencodeSessionId: commitSession.id } : {}),
-      },
-    },
-    reason: 'commit-push-finished',
-  })
-  await repositoryEffect?.succeed({
-    outcome,
-    commitSha: meta.commitSha,
-    repairAttempts: meta.repairAttempts,
-    publicationReceipt: meta.publicationReceipt ?? null,
-  })
-  return {
-    nodeRunId,
-    meta,
-    ...(processUnreaped === true ? { processUnreaped: true as const } : {}),
+      reason: 'commit-push-finished',
+    })
+    await repositoryEffect?.succeed({
+      outcome,
+      commitSha: meta.commitSha,
+      repairAttempts: meta.repairAttempts,
+      publicationReceipt: meta.publicationReceipt ?? null,
+    })
+    return {
+      nodeRunId,
+      meta,
+      ...(processUnreaped === true ? { processUnreaped: true as const } : {}),
+    }
+  }
+  try {
+    // Repository publication owns the remote branch turn. The existing short
+    // write semaphore owns only index capture; keeping a workspace fence for the
+    // whole LLM + network transaction would deadlock the nested message agent
+    // and serialize unrelated isolated writers long after the snapshot froze.
+    await repositoryEffect?.beforeAct()
+    try {
+      return await publishAndRecord()
+    } catch (error) {
+      // Left at work, it would hold the branch until the drive has ended, and the next push of this drive waits for it.
+      await repositoryEffect?.fail(error)
+      throw error
+    }
+  } catch (error) {
+    if (deps.signal?.aborted !== true) {
+      const errorMessage = error instanceof Error ? error.message : String(error)
+      await deps.nodeRuns.set({
+        nodeRunId,
+        to: 'failed',
+        allowedFrom: ['running'],
+        extra: { identity: { finishedAt: Date.now(), errorMessage } },
+        reason: 'commit-push-broke-off',
+      })
+    }
+    throw error
   }
 }

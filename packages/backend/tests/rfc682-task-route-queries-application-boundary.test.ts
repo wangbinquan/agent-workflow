@@ -84,7 +84,6 @@ const PLACED: Readonly<Record<string, readonly string[]>> = {
   [QUERIES]: [
     'TASK_DIFF_MAX_BYTES',
     'TaskRouteMultipartParser',
-    'parseJson',
     'builtinCandidateWorkflow',
     'taskAccessRow',
     'assertTaskVisibleProjection',
@@ -93,7 +92,6 @@ const PLACED: Readonly<Record<string, readonly string[]>> = {
     'replaceTaskMembersProjection',
     'TaskRouteMultipartLaunchDependencies',
     'launchMultipartTask',
-    'commitPush',
     'taskNodeRunsProjection',
     'assertNodeRunOwner',
     'nodeRunEventsProjection',
@@ -127,14 +125,6 @@ const ADAPTER_EXPORTS = [
   'nodeRunStdoutTail',
   'taskListSummariesProjection',
 ]
-/** Unrelated task-execution declarations that share a placed name (they predate RFC-682), pinned one by one. */
-const HOMONYMS: Readonly<Record<string, readonly string[]>> = {
-  parseJson: [
-    `${TE}application/taskRoutes/taskRouteGates`,
-    `${TE}infrastructure/taskRouteReads`,
-    `${TE}infrastructure/workgroupTurnsPersistence`,
-  ],
-}
 
 const slash = (path: string) => path.split('\\').join('/')
 const parse = parseBackendBoundarySource
@@ -429,7 +419,7 @@ describe('RFC-682 ① placement', () => {
   )
 
   test(
-    'each placed name is declared once in task-execution, in its file (homonyms pinned)',
+    'each placed name is declared once in task-execution, in its file',
     () => {
       const files = walk(join(SRC, TE)).map((abs) => ({ abs, text: readBackendBoundaryAbs(abs) }))
       expect(files.length).toBeGreaterThanOrEqual(800)
@@ -443,12 +433,10 @@ describe('RFC-682 ① placement', () => {
       const expected = Object.fromEntries(
         names.map((name) => [
           name,
-          [
-            ...Object.entries(PLACED)
-              .filter(([, list]) => list.includes(name))
-              .map(([file]) => file),
-            ...(HOMONYMS[name] ?? []),
-          ].sort(),
+          Object.entries(PLACED)
+            .filter(([, list]) => list.includes(name))
+            .map(([file]) => file)
+            .sort(),
         ]),
       )
       for (const name of names) found[name]!.sort()

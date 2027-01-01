@@ -6,7 +6,6 @@
 // built-in candidate workflow read. Every read-side error construction site of HEAD's file is here (RFC-662).
 import {
   canonicalRepoKeysWire,
-  CommitPushMetaSchema,
   NodeRunSchema,
   StartTaskSchema,
   clarifyNavKindForRoundStatus,
@@ -27,6 +26,7 @@ import {
 import { workspaceRefFromStored, type WorkspaceRef } from '@/modules/source-control/public/types'
 import type { TaskNodeRunClarifyNavPort } from '../../composition/required-ports'
 import type { TaskRouteOperations } from '../../public/commands'
+import { storedCommitPush } from '../../domain/commitPushOutcome'
 import { branchTraceForTask } from '../branchTrace'
 import type { TaskExecutionLaunchParticipant } from '../launch/taskExecutionLaunchParticipant'
 import { requireNodeRunPromptOperations } from '../nodeRunPrompt'
@@ -47,15 +47,6 @@ const TASK_DIFF_MAX_BYTES = 1024 * 1024
 export type TaskRouteMultipartParser = (
   request: Parameters<TaskRouteOperations['launchMultipart']>[0],
 ) => Promise<Readonly<{ payloadJson: unknown; parts: readonly TaskRouteMultipartFilePart[] }>>
-
-function parseJson(raw: string | null | undefined, fallback: unknown): unknown {
-  if (raw === null || raw === undefined || raw === '') return fallback
-  try {
-    return JSON.parse(raw)
-  } catch {
-    return fallback
-  }
-}
 
 /**
  * RFC-359 W7（判据缺口账本 01a / 01b）—— 内置工作流只读锁要判的那一行。
@@ -227,12 +218,6 @@ export async function launchMultipartTask(
   })
 }
 
-function commitPush(raw: string | null) {
-  const value = parseJson(raw, null)
-  const parsed = CommitPushMetaSchema.safeParse(value)
-  return parsed.success ? parsed.data : null
-}
-
 /**
  * RFC-359 AC-1（plan §5hn 之后的盘点，第 1 刀）—— **任务 node-runs 投影的唯一实现**，两个引擎共用。
  *
@@ -332,7 +317,7 @@ export async function taskNodeRunsProjection(
         opencodeSessionId: row.opencodeSessionId,
         injectedMemories: dependencies.memorySnapshots.parseSnapshotJson(row.injectedMemoriesJson),
         portValidationFailures: parsePortValidationFailuresJson(row.portValidationFailuresJson),
-        commitPush: commitPush(row.commitPushJson),
+        commitPush: storedCommitPush(row.commitPushJson),
         reviewRoundStartedAt: timing?.roundStartedAt ?? null,
         reviewDecidedAt: timing?.decidedAt ?? null,
         reviewNavKind,

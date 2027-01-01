@@ -53,6 +53,7 @@ import { withO2Closure } from './o2Closure'
 import { seedBuiltinRuntimes } from './runtimeRegistryApplication'
 import { runtimeRegistryPersistence } from './runtimeRegistryPersistence'
 import { testTaskCommandContext } from './taskCommandContext'
+import { createTestRepositoryPublicationTransport } from './taskExecutionTestTopology'
 
 /** The agents and scripts of the task, in the order the services started them. */
 export interface HeldWork {
@@ -75,14 +76,14 @@ export interface RestartService {
   start(): Promise<void>
   /** Takes over what the service before it left, and no more: the task stays as it is. */
   boots(): Promise<void>
-  /** Ends the drives the way a stopping daemon does, and waits for them. */
-  stop(): Promise<void>
+  /** Ends the drives the way a stopping daemon does, and waits for them; `told` hears when they know that they shall end. */
+  stop(told?: () => void): Promise<void>
   /** Ends the drives before the database is switched, and waits for them; the service itself goes on. */
   pause(): Promise<void>
   /** A person resumes the task. */
   resumeByHand(): Promise<void>
-  /** A person cancels the task. */
-  cancel(): Promise<void>
+  /** A person cancels the task; `told` hears when its drive knows that it shall end. */
+  cancel(told?: () => void): Promise<void>
   /** A person repeats one of the task's nodes, by its run. */
   repeat(nodeRunId: string): Promise<void>
   /** A person brings the task up to date with its workflow, which has this version now; the task goes on. */
@@ -124,6 +125,7 @@ export interface RestartDeployment<Scene extends RestartDeploymentScene = Restar
     readonly taskId: string
     readonly userId: string
     readonly limits: RestartSceneLimits
+    readonly network?: typeof runGit
     readonly cleanups: (() => unknown)[]
   }): Scene
 }
@@ -142,8 +144,10 @@ export interface RestartSceneSpec extends RestartSceneLimits {
   }): Promise<void>
   /** The repositories of the task, each by the directory it has in the task; without it there is one, the task's own. */
   readonly mounts?: readonly string[]
+  /** Runs the git commands that reach a remote, on a standalone deployment; without it they run as they are. */
+  readonly network?: typeof runGit
   /** Adds to a repository before the task gets its worktree. */
-  repository?(directory: string, git: (args: string[]) => Promise<void>): Promise<void>
+  repository?(directory: string, git: (args: string[]) => Promise<unknown>): Promise<void>
 }
 
 /** The last nonce a prompt names: the envelope of the answer must carry it. */
@@ -158,9 +162,10 @@ export const answerEnvelope = (nonce: string, ports: Readonly<Record<string, str
 export const questionEnvelope = (nonce: string, questions: readonly unknown[]): string =>
   `<workflow-clarify nonce="${nonce}">${JSON.stringify({ questions })}</workflow-clarify>`
 
-async function git(cwd: string, args: string[]): Promise<void> {
+async function git(cwd: string, args: string[]): Promise<string> {
   const result = await runGit(cwd, args)
   if (result.exitCode !== 0) throw new Error(result.stderr)
+  return result.stdout.trim()
 }
 
 export async function openRestartScene<Deployed extends RestartDeploymentScene>(
@@ -175,7 +180,13 @@ export async function openRestartScene<Deployed extends RestartDeploymentScene>(
   const [userId, workflowId, taskId] = [ulid(), ulid(), ulid()]
   const worktree = join(root, 'worktrees', taskId)
   const branch = `agent-workflow/${taskId}`
-  const repositories: { mount: string; repository: string; worktree: string }[] = []
+  const repositories: {
+    mount: string
+    repository: string
+    worktree: string
+    /** What the workspace began with. */
+    baseCommit: string
+  }[] = []
   for (const mount of spec.mounts ?? ['']) {
     const repository = join(root, 'repos', mount === '' ? 'repo' : mount)
     const checkout = join(worktree, mount)
@@ -189,7 +200,8 @@ export async function openRestartScene<Deployed extends RestartDeploymentScene>(
     await spec.repository?.(repository, (args) => git(repository, args))
     await git(repository, ['worktree', 'add', '-q', '-b', branch, checkout])
     await git(checkout, ['submodule', 'update', '--init', '-q'])
-    repositories.push({ mount, repository, worktree: checkout })
+    const baseCommit = await git(checkout, ['rev-parse', 'HEAD'])
+    repositories.push({ mount, repository, worktree: checkout, baseCommit })
   }
 
   await insertOne(db, tablesOf(db).users, {
@@ -227,6 +239,7 @@ export async function openRestartScene<Deployed extends RestartDeploymentScene>(
         ? {}
         : { defaultPerNodeTimeoutMs: spec.defaultPerNodeTimeoutMs }),
     },
+    ...(spec.network === undefined ? {} : { network: spec.network }),
     cleanups,
   })
   const definition = JSON.stringify(spec.definition(agent, deployed.heldScript))
@@ -240,6 +253,7 @@ export async function openRestartScene<Deployed extends RestartDeploymentScene>(
     repoPath: deployed.reference(repositories[0]!.repository),
     worktreePath: deployed.reference(worktree),
     baseBranch: 'main',
+    baseCommit: repositories[0]!.baseCommit,
     branch,
     ...(spec.mounts === undefined
       ? {}
@@ -249,6 +263,7 @@ export async function openRestartScene<Deployed extends RestartDeploymentScene>(
             repoPath: deployed.reference(each.repository),
             branch,
             baseBranch: 'main',
+            baseCommit: each.baseCommit,
             worktreePath: deployed.reference(each.worktree),
             mountPath: each.mount,
           })),
@@ -326,9 +341,11 @@ type Execution = Awaited<ReturnType<typeof createEachProviderTaskExecution>>
 export async function stopDrives(
   { provider, decisionWorker }: Execution,
   reason: string = DAEMON_SHUTDOWN_ABORT_REASON,
+  told?: () => void,
 ): Promise<void> {
   await decisionWorker.stop()
   const tickets = await provider.executionModule.pause(reason)
+  told?.()
   await Promise.all(
     tickets.map((ticket) => provider.executionModule.runtimeRegistry.awaitStopped(ticket)),
   )
@@ -360,7 +377,7 @@ export async function recoverExecutions(
 /** What a service does with a task the same way on every deployment. */
 export function taskActions(execution: Execution, taskId: string, userId: string) {
   const { db, appHome, decisionWorker } = execution
-  const { autoResume, routes } = execution.provider
+  const { autoResume, routes, executionModule } = execution.provider
   const person = () =>
     buildActor({
       user: {
@@ -407,7 +424,11 @@ export function taskActions(execution: Execution, taskId: string, userId: string
         context: testTaskCommandContext(),
       })
     },
-    async cancel(): Promise<void> {
+    async cancel(told?: () => void): Promise<void> {
+      const { runtimeRegistry } = executionModule
+      const drive = runtimeRegistry.tokenForTask(taskId)
+      const signal = drive === null ? undefined : runtimeRegistry.controllerFor(drive)?.signal
+      if (told !== undefined) signal?.addEventListener('abort', told, { once: true })
       await routes.tasks.cancel(taskId, null)
     },
     async sync(expectedVersion: number): Promise<void> {
@@ -481,7 +502,7 @@ if (text !== '')
 export const standaloneDeployment: RestartDeployment = {
   name: 'standalone',
   workOutlivesService: false,
-  open({ harness, root, taskId, userId, limits, cleanups }) {
+  open({ harness, root, taskId, userId, limits, network, cleanups }) {
     const held = join(root, 'held')
     mkdirSync(held)
     const program = join(root, 'held-program.ts')
@@ -525,7 +546,10 @@ export const standaloneDeployment: RestartDeployment = {
             sessionRestartBudget: 0,
           },
           userId,
-          { ownExecutionModule: true },
+          {
+            ownExecutionModule: true,
+            repositoryPublicationTransport: createTestRepositoryPublicationTransport(network),
+          },
         )
         cleanups.push(async () => {
           await stopDrives(execution)
@@ -537,7 +561,7 @@ export const standaloneDeployment: RestartDeployment = {
           boots: () =>
             recoverExecutions(execution, createLocalBootExecutionRecoveryFactory(), ulid()),
           start: resume,
-          stop: () => stopDrives(execution),
+          stop: (told) => stopDrives(execution, DAEMON_SHUTDOWN_ABORT_REASON, told),
         }
       },
     }

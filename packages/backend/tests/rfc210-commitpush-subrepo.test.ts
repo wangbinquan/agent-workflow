@@ -179,7 +179,7 @@ describeEachProvider('RFC-370 recursive publication close completion', (harness)
   for (const rejectClose of [false, true]) {
     test(
       rejectClose
-        ? 'child close rejection preserves identity and prevents parent publication'
+        ? 'a close that is refused after the push of the submodule: it counts as not pushed, and the parent is not published'
         : 'held child close ACK prevents opening the parent publication',
       async () => {
         db = harness.db
@@ -215,7 +215,14 @@ describeEachProvider('RFC-370 recursive publication close completion', (harness)
           ).not.toBe(0)
           barrier.release()
           if (rejectClose) {
-            expect<unknown>(await pending.catch((error) => error)).toBe(failure)
+            expect((await pending).meta).toMatchObject({
+              pushOutcome: 'commit-local-subrepo-failed',
+              pushError: `submodule 'vendor': ${failure.message}`,
+              commitSha: null,
+              subrepos: [
+                { path: 'vendor', committed: true, pushed: false, error: failure.message },
+              ],
+            })
             expect(store.publicationOpens).toBe(1)
             expect(
               (await runGit(parentUrl, ['rev-parse', '--verify', 'refs/heads/agent-workflow/t1']))

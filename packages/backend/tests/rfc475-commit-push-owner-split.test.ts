@@ -139,7 +139,7 @@ describe('RFC-475 —— source-control 的发布合同', () => {
     expect('bindRepositoryGitSubworkspace' in sourceControlParticipants).toBe(false)
     expect(
       reExportedNamesFrom(SC + 'public/types.ts', read(SC + 'public/types.ts'), CONTRACT),
-    ).toEqual(['WorkspaceChangeMessage'])
+    ).toEqual(['InterruptedCommit', 'WorkspaceChangeMessage'])
   })
 
   test('public surface 偏差判据对新合同不报任何一条', () => {

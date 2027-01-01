@@ -45,6 +45,7 @@ import {
   enteredBeforeOutcome,
 } from './helpers/repositoryCandidatePublication'
 import { submitIntent } from './helpers/continuationAdmission'
+import { rejectionOf } from './helpers/rejectionOf'
 
 interface Fixture {
   repo: string
@@ -174,6 +175,48 @@ async function readMeta(
   const row = (await readNodeRunFixtures(f.db, { id: nodeRunId }))[0]!
   return { status: row.status, meta: JSON.parse(row.commitPush!) as CommitPushMeta }
 }
+
+/** The real drive of the task: what works in it has a ledger of its operations. */
+async function driveOf(f: Fixture, generation: string) {
+  const persistence = createTaskExecutionPersistence(f.db, {
+    terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+    humanGateOpen: composeHumanGateOpenParticipantFactory(),
+    historyRestrictions: epoch2RuntimeTestPorts(f.db).historyRestrictions,
+    collaborationReads: o2Ports(f.db).collaborationReads,
+    activeUsers: o2Ports(f.db).memberAdmission.activeUsers,
+    recoveryEvents: o2Ports(f.db).recoveryEvents,
+  })
+  const module = createProviderTaskExecutionModule({ daemonGeneration: generation, persistence })
+  const intentId = `${generation}-intent`
+  await submitIntent(f.db, {
+    intentId,
+    request: {
+      taskId: f.taskId,
+      kind: 'launch',
+      source: 'rest',
+      actorUserId: null,
+      expectedTaskRevision: 1,
+      scope: {
+        executionLineageId: f.taskId,
+        continuationSlotKey: f.taskId + ':root',
+        slotPath: [
+          { stableNodeKey: 'task-root', frozenOccurrenceKey: f.taskId, workflowRevision: null },
+        ],
+        operationGeneration: 0,
+      },
+      payload: { v: 1 },
+    },
+  })
+  const claimed = await module.claimPersisted({ intentId, leaseMs: 120_000 })
+  module.claimGate.leave(claimed.permit)
+  const context = createTaskExecutionContext({ intentId, token: claimed.token, persistence })
+  return <T>(work: () => Promise<T>) => runWithTaskExecutionContext(context, work)
+}
+
+const commitRows = async (f: Fixture) =>
+  (await readNodeRunFixtures(f.db, { taskId: f.taskId })).filter(
+    (row) => row.rerunCause === 'commit-push',
+  )
 
 describeEachProvider('提交并推送执行器（双引擎）', (harness) => {
   describe('runCommitPush', () => {
@@ -478,6 +521,9 @@ describeEachProvider('提交并推送执行器（双引擎）', (harness) => {
       expect(meta.pushOutcome).toBe('pushed')
       expect(meta.messageSource).toBe('llm-repair')
       expect(meta.repairAttempts).toBe(1)
+      // It is told as the commit that is on the remote, not as the one that was refused.
+      const accepted = await runGit(f.remote, ['rev-parse', 'refs/heads/feature/x'])
+      expect(meta.commitSha).toBe(accepted.stdout.trim())
       // The accepted commit carries the repaired message.
       const remoteMsg = (
         await runGit(f.remote, ['log', '-1', '--format=%s', 'feature/x'])
@@ -732,23 +778,10 @@ describeEachProvider('RFC-370 publication close precedes Task and effect success
   for (const rejectClose of [false, true]) {
     test(
       rejectClose
-        ? 'raw close rejection leaves real node/effect unfinalized after the actual push'
+        ? 'a close that is refused after the actual push: the attempt has failed, and nothing says that it was pushed'
         : 'close ACK precedes actual persisted node and repository-effect receipts',
       async () => {
         const f = await build(harness)
-        const persistence = createTaskExecutionPersistence(f.db, {
-          terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-          humanGateOpen: composeHumanGateOpenParticipantFactory(),
-          historyRestrictions: epoch2RuntimeTestPorts(f.db).historyRestrictions,
-          collaborationReads: o2Ports(f.db).collaborationReads,
-          activeUsers: o2Ports(f.db).memberAdmission.activeUsers,
-          recoveryEvents: o2Ports(f.db).recoveryEvents,
-        })
-        const module = createProviderTaskExecutionModule({
-          daemonGeneration: 'rfc370-publication-close',
-          persistence,
-        })
-        const intentId = 'rfc370-publication-close-intent'
         const barrier = completionBarrier()
         const failure = new Error('selected Task publication close rejected')
         const store = new CandidatePublicationStore()
@@ -760,38 +793,9 @@ describeEachProvider('RFC-370 publication close precedes Task and effect success
         })
         let pending: ReturnType<typeof runCommitPush> | undefined
         try {
-          await submitIntent(f.db, {
-            intentId,
-            request: {
-              taskId: f.taskId,
-              kind: 'launch',
-              source: 'rest',
-              actorUserId: null,
-              expectedTaskRevision: 1,
-              scope: {
-                executionLineageId: f.taskId,
-                continuationSlotKey: f.taskId + ':root',
-                slotPath: [
-                  {
-                    stableNodeKey: 'task-root',
-                    frozenOccurrenceKey: f.taskId,
-                    workflowRevision: null,
-                  },
-                ],
-                operationGeneration: 0,
-              },
-              payload: { v: 1 },
-            },
-          })
-          const claimed = await module.claimPersisted({ intentId, leaseMs: 120_000 })
-          module.claimGate.leave(claimed.permit)
-          const context = createTaskExecutionContext({
-            intentId,
-            token: claimed.token,
-            persistence,
-          })
+          const inDrive = await driveOf(f, 'rfc370-publication-close')
           writeFileSync(join(f.repo, 'close-ack.txt'), 'real durable publication\n')
-          pending = runWithTaskExecutionContext(context, () =>
+          pending = inDrive(() =>
             runCommitPush(
               // Production shape (implementation gate S2): the repository identity is the mount's source clone, not the
               // worktree — the fence below must come from the identity.
@@ -803,9 +807,7 @@ describeEachProvider('RFC-370 publication close precedes Task and effect success
           )
           await enteredBeforeOutcome(barrier.entered, pending)
           const { taskExecutionEffects, taskExecutionEffectAttempts } = tablesOf(f.db)
-          const running = (await readNodeRunFixtures(f.db, { taskId: f.taskId })).filter(
-            (row) => row.rerunCause === 'commit-push',
-          )
+          const running = await commitRows(f)
           const effects = await f.db
             .select()
             .from(taskExecutionEffects)
@@ -839,44 +841,31 @@ describeEachProvider('RFC-370 publication close precedes Task and effect success
             (await runGit(f.repo, ['rev-parse', 'HEAD'])).stdout.trim(),
           )
           barrier.release()
-          if (rejectClose) {
-            const result = await pending.catch((error) => error)
-            expect<unknown>(result).toBe(failure)
-            const row = (await readNodeRunFixtures(f.db, { id: running[0]!.id }))[0]!
-            const effect = (
-              await f.db
-                .select()
-                .from(taskExecutionEffects)
-                .where(eq(taskExecutionEffects.id, effects[0]!.id))
-            )[0]!
-            expect(row.status).toBe('running')
-            expect(row.commitPush).toBeNull()
-            expect(effect.state).toBe('open')
-            expect(effect.receiptJson).toBeNull()
-            expect(
-              (await runGit(f.remote, ['rev-parse', 'refs/heads/feature/x'])).stdout.trim(),
-            ).toBe(remote.stdout.trim())
-          } else {
-            const result = await pending
-            expect(result.meta.pushOutcome).toBe('pushed')
-            expect((await readMeta(f, result.nodeRunId)).status).toBe('done')
-            const effect = (
-              await f.db
-                .select()
-                .from(taskExecutionEffects)
-                .where(eq(taskExecutionEffects.id, effects[0]!.id))
-            )[0]!
-            expect(effect.state).toBe('succeeded')
-            expect(JSON.parse(effect.receiptJson!)).toMatchObject({
-              v: 1,
-              appliedAttemptNo: attempts[0]!.attemptNo,
-              priorAmbiguityCount: 0,
-              lastAttemptReceipt: {
-                outcome: 'pushed',
-                commitSha: result.meta.commitSha,
-              },
-            })
-          }
+          // 2026-12-31: a refused close used to leave the row and the operation open for good. Now it is an outcome like
+          // the others, and still not the good one.
+          const [outcome, status] = rejectClose
+            ? (['commit-local-failed', 'failed'] as const)
+            : (['pushed', 'done'] as const)
+          const result = await pending
+          expect(result.meta).toMatchObject({
+            pushOutcome: outcome,
+            pushError: rejectClose ? failure.message : null,
+            commitSha: remote.stdout.trim(),
+          })
+          expect(await readMeta(f, result.nodeRunId)).toEqual({ status, meta: result.meta })
+          const effect = (
+            await f.db
+              .select()
+              .from(taskExecutionEffects)
+              .where(eq(taskExecutionEffects.id, effects[0]!.id))
+          )[0]!
+          expect(effect.state).toBe('succeeded')
+          expect(JSON.parse(effect.receiptJson!)).toMatchObject({
+            v: 1,
+            appliedAttemptNo: attempts[0]!.attemptNo,
+            priorAmbiguityCount: 0,
+            lastAttemptReceipt: { outcome, commitSha: result.meta.commitSha },
+          })
           expect(store.publicationOpens).toBe(1)
           expect(store.publicationCloses).toBe(1)
         } finally {
@@ -888,4 +877,284 @@ describeEachProvider('RFC-370 publication close precedes Task and effect success
       120_000,
     )
   }
+})
+
+// 2026-12-31: what broke off in a way that nobody had foreseen ended nothing. Its row stayed at work for ever, and its
+// operation kept the branch, so that the next commit of the task waited for it and the task never ended.
+describeEachProvider('an attempt that breaks off ends all the same', (harness) => {
+  let f: Fixture
+  afterEach(() => f.cleanup())
+
+  const gone = new Error('the way is gone')
+  /** Real git, up to the first command that `stops`. */
+  const gitUntil = (stops: (args: readonly string[]) => boolean): typeof runGit =>
+    async function (directory, args, options) {
+      if (stops(args)) throw gone
+      return runGit(directory, args, options)
+    }
+
+  test('the workspace cannot be read any more: a push that failed, and nobody waits for its lock', async () => {
+    f = await build(harness)
+    writeFileSync(join(f.repo, 'b.txt'), 'x\n')
+    let locks = 0
+    const { nodeRunId, meta } = await runCommitPush(
+      baseParams(f, {
+        acquireWrite: async () => {
+          locks++
+          return () => locks--
+        },
+      }),
+      composeSqliteCommitPushDeps(f.db, { runGit: gitUntil(([command]) => command === 'diff') }),
+    )
+    expect(meta).toMatchObject({
+      pushOutcome: 'commit-local-failed',
+      pushError: gone.message,
+      commitSha: null,
+    })
+    expect(await readMeta(f, nodeRunId)).toEqual({ status: 'failed', meta })
+    expect(locks).toBe(0)
+  })
+
+  test('cut short with its drive: it has no outcome, and whoever takes the task up finds its row at work', async () => {
+    f = await build(harness)
+    writeFileSync(join(f.repo, 'b.txt'), 'x\n')
+    const drive = new AbortController()
+    const deps = composeSqliteCommitPushDeps(f.db, {
+      runGit: gitUntil((args) => {
+        if (args.includes('push')) drive.abort('daemon-shutdown')
+        return drive.signal.aborted
+      }),
+    })
+    const work = runCommitPush(baseParams(f), { ...deps, signal: drive.signal })
+    expect(await rejectionOf(work)).toBe(gone)
+    const [row] = await commitRows(f)
+    expect(row).toMatchObject({ status: 'running', finishedAt: null, commitPush: null })
+  })
+
+  // The signal that ends the service may end git as well. That comes back with an exit code, and it says nothing about what
+  // the remote thinks of the push.
+  for (const at of ['push', 'ls-remote'])
+    test(`git is ended together with the drive, at its ${at}: no outcome either`, async () => {
+      f = await build(harness)
+      writeFileSync(join(f.repo, 'b.txt'), 'x\n')
+      const drive = new AbortController()
+      const deps = composeSqliteCommitPushDeps(f.db, {
+        runGit: async (directory, args, options) => {
+          if (!args.includes(at)) return runGit(directory, args, options)
+          drive.abort('daemon-shutdown')
+          return { exitCode: 143, stdout: '', stderr: 'Terminated: 15\n' }
+        },
+      })
+      const work = runCommitPush(baseParams(f), { ...deps, signal: drive.signal })
+      expect(await rejectionOf(work)).toMatchObject({
+        message: expect.stringContaining(at === 'push' ? 'Terminated' : 'remote-changed'),
+      })
+      const [row] = await commitRows(f)
+      expect(row).toMatchObject({ status: 'running', finishedAt: null, commitPush: null })
+    })
+
+  for (const isChanged of [true, false])
+    test(`it has come to a good end while the drive was ending: ${isChanged ? 'pushed' : 'nothing to commit'}, and that counts`, async () => {
+      f = await build(harness)
+      if (isChanged) writeFileSync(join(f.repo, 'b.txt'), 'x\n')
+      const drive = new AbortController()
+      drive.abort('daemon-shutdown')
+      const { nodeRunId, meta } = await runCommitPush(baseParams(f), {
+        ...composeSqliteCommitPushDeps(f.db),
+        signal: drive.signal,
+      })
+      expect(meta.pushOutcome).toBe(isChanged ? 'pushed' : 'skipped-empty')
+      expect(await readMeta(f, nodeRunId)).toEqual({ status: 'done', meta })
+    })
+
+  test('its outcome cannot be written down: its row ends, and so does the next one, which may not begin', async () => {
+    f = await build(harness)
+    const inDrive = await driveOf(f, 'commit-outcome-lost')
+    writeFileSync(join(f.repo, 'b.txt'), 'x\n')
+    const deps = composeSqliteCommitPushDeps(f.db)
+    const lost = new Error('the outcome could not be stored')
+    const patch = deps.nodeExecution.patch.bind(deps.nodeExecution)
+    deps.nodeExecution.patch = async () => {
+      deps.nodeExecution.patch = patch
+      throw lost
+    }
+    expect(await rejectionOf(inDrive(() => runCommitPush(baseParams(f), deps)))).toBe(lost)
+    // Nobody knows what has become of the first: the branch is locked until the drive has ended, and the next says so.
+    const refused = await rejectionOf(inDrive(() => runCommitPush(baseParams(f), deps)))
+    expect(refused).toMatchObject({ code: 'task-execution-recovery-required' })
+    const rows = await commitRows(f)
+    expect(rows.map((row) => [row.status, row.finishedAt !== null, row.errorMessage])).toEqual([
+      ['failed', true, lost.message],
+      ['failed', true, (refused as Error).message],
+    ])
+  }, 30_000)
+})
+
+// 2026-12-31: the service may stop between the commit and its push. The workspace is clean then, and the next start took
+// that for “nothing to publish”.
+describeEachProvider('the attempt before this one was cut short', (harness) => {
+  let f: Fixture
+  afterEach(() => f.cleanup())
+
+  /** The workspace began with `main`, and these are the commits of the attempts that have ended. */
+  const cutShort = async (...commitsOfOthers: string[]) => ({
+    resumes: {
+      baseCommit: (await runGit(f.repo, ['rev-parse', 'main'])).stdout.trim(),
+      commitsOfOthers,
+    },
+  })
+  const committed = async (message: string, file: string, at?: string) => {
+    writeFileSync(join(f.repo, file), 'made before\n')
+    await runGit(f.repo, ['add', '-A'])
+    const env = at === undefined ? {} : { GIT_COMMITTER_DATE: at }
+    expect((await runGit(f.repo, ['commit', '-q', '-m', message], { env })).exitCode).toBe(0)
+    return (await runGit(f.repo, ['rev-parse', 'HEAD'])).stdout.trim()
+  }
+  const send = () => runGit(f.repo, ['push', '-q', 'origin', 'HEAD:refs/heads/feature/x'])
+  const onRemote = async () =>
+    (await runGit(f.remote, ['rev-parse', '--verify', 'refs/heads/feature/x'])).stdout.trim()
+  const attempt = (over: Partial<CommitPushParams>) =>
+    runCommitPush(
+      baseParams(f, {
+        generateMessage: async () => {
+          throw new Error('there is nothing to describe')
+        },
+        ...over,
+      }),
+      composeSqliteCommitPushDeps(f.db),
+    )
+
+  for (const sent of [false, true])
+    test(`${sent ? 'after' : 'before'} its commit had arrived: that is sent, and told as if it had been made now`, async () => {
+      f = await build(harness)
+      const longAgo = await committed('feat: long ago', 'a.txt')
+      await send()
+      const commitSha = await committed('feat: made before', 'b.txt')
+      if (sent) await send()
+      const { nodeRunId, meta } = await attempt(await cutShort(longAgo))
+      expect(meta).toMatchObject({
+        pushOutcome: 'pushed',
+        pushError: null,
+        commitSha,
+        filesChanged: 1,
+        insertions: 1,
+        deletions: 0,
+      })
+      expect(await readMeta(f, nodeRunId)).toEqual({ status: 'done', meta })
+      expect(await onRemote()).toBe(commitSha)
+    })
+
+  test('its commit is refused by the remote: the agent that repairs it is told what it is about', async () => {
+    f = await build(harness, { rejectUnlessOk: true })
+    await committed('feat: made before', 'b.txt')
+    const told: { currentMessage: string; stat: string }[] = []
+    const { meta } = await attempt({
+      ...(await cutShort()),
+      generateRepair: async ({ currentMessage, stat }) => {
+        told.push({ currentMessage, stat })
+        return { message: 'OK: made before' }
+      },
+    })
+    expect(told).toEqual([
+      { currentMessage: 'feat: made before', stat: expect.stringContaining('b.txt') },
+    ])
+    // Another message makes another commit of it.
+    expect(meta).toMatchObject({
+      pushOutcome: 'pushed',
+      repairAttempts: 1,
+      commitSha: await onRemote(),
+      filesChanged: 1,
+    })
+    expect((await runGit(f.remote, ['log', '-1', '--format=%s', 'feature/x'])).stdout).toBe(
+      'OK: made before\n',
+    )
+  })
+
+  // The one of the others may be the newer of the two: they sent it while the attempt was at work.
+  test.each([
+    ['older', '2020-01-01T00:00:00Z'],
+    ['newer', '2090-01-01T00:00:00Z'],
+  ])(
+    'it had been merged with a commit of the remote that is %s: it is told by its own files',
+    async (_, at) => {
+      f = await build(harness)
+      await runGit(f.repo, ['checkout', '-q', '-b', 'of-others'])
+      await committed('feat: of others', 'theirs.txt', at)
+      await runGit(f.repo, ['push', '-q', 'origin', 'HEAD:refs/heads/feature/x'])
+      await runGit(f.repo, ['checkout', '-q', 'feature/x'])
+      const commitSha = await committed('feat: made before', 'b.txt')
+      const merged = await runGit(f.repo, ['merge', '-q', '--no-edit', 'of-others'])
+      expect(merged.exitCode).toBe(0)
+      const { meta } = await attempt(await cutShort())
+      expect(meta).toMatchObject({
+        pushOutcome: 'pushed',
+        commitSha,
+        filesChanged: 1,
+        insertions: 1,
+      })
+      const subjects = await runGit(f.remote, [
+        'log',
+        '--format=%s',
+        '--no-merges',
+        'main..feature/x',
+      ])
+      expect(subjects.stdout.split('\n').sort()).toEqual([
+        '',
+        'feat: made before',
+        'feat: of others',
+      ])
+    },
+  )
+
+  // Whatever is on the branch then is not sent in its name.
+  describe('it had committed nothing, and there is nothing left', () => {
+    const findsNothing = async (over: Partial<CommitPushParams>) => {
+      const { meta } = await attempt(over)
+      expect(meta).toMatchObject({ pushOutcome: 'skipped-empty', commitSha: null, filesChanged: 0 })
+      expect(await onRemote()).toBe('')
+    }
+
+    test('the branch is new', async () => {
+      f = await build(harness)
+      await findsNothing(await cutShort())
+    })
+
+    test('another attempt has made a commit, and its push had failed', async () => {
+      f = await build(harness)
+      await findsNothing(await cutShort(await committed('feat: its push had failed', 'b.txt')))
+    })
+
+    test('the workspace began with a commit that is not on the remote', async () => {
+      f = await build(harness)
+      const baseCommit = await committed('wip: of a person, not sent yet', 'mine.txt')
+      await findsNothing({ resumes: { baseCommit, commitsOfOthers: [] } })
+    })
+
+    test('nobody knows what the workspace began with', async () => {
+      f = await build(harness)
+      await committed('feat: whose is it', 'b.txt')
+      await findsNothing({ resumes: { baseCommit: null, commitsOfOthers: [] } })
+    })
+  })
+
+  test('something new is there as well: one commit more, and both are sent', async () => {
+    f = await build(harness)
+    await committed('feat: made before', 'b.txt')
+    writeFileSync(join(f.repo, 'c.txt'), 'new\n')
+    const { meta } = await attempt({
+      ...(await cutShort()),
+      generateMessage: async () => ({ message: 'feat: made now' }),
+    })
+    expect(meta).toMatchObject({ pushOutcome: 'pushed', messageSource: 'llm', filesChanged: 1 })
+    const subjects = await runGit(f.remote, ['log', '--format=%s', 'main..feature/x'])
+    expect(subjects.stdout).toBe('feat: made now\nfeat: made before\n')
+  })
+
+  test('an attempt that does not take up another one sends nothing when there is nothing to commit', async () => {
+    f = await build(harness)
+    await committed('feat: its push had failed', 'b.txt')
+    const { meta } = await attempt({})
+    expect(meta).toMatchObject({ pushOutcome: 'skipped-empty', commitSha: null })
+    expect(await onRemote()).toBe('')
+  })
 })

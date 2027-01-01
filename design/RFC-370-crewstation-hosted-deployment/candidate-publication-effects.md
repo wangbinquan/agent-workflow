@@ -42,6 +42,8 @@ DESIGN1 的有限 P2/FAIL 和原文保持。普通 Task 的 finalize 不只是�
 
 因此 Task 普通提交的 session 区间先收集原 outcome/extra，不调用 finalize。原 CAS、push、错误分类、日志及分支顺序保持；该区间的所有终态出口都在 publication close 成功 ACK 后才进入唯一原 finalize 本体，继续原 patch → node status → effect settle 的次序。pre-open 拒绝或其它不拥有 session 的早退保持原入口和时点；用户取消及原 CAS winner 仍由原 finalize 判定。close 拒绝传播原错误，不能留下提前写入的 done／pushed／effect.succeed；后续失败与持久 intent 对账沿用既有调用者，不添加新业务状态机。
 
+**补记（2026-12-31，积压第 39 条）**：普通 Task 的提交不再把 close 的错误传播出去。传播出去之后没有人收尾：提交那一行一直是 `running`，占着仓库的那次操作不放手，同一趟执行里下一次推送一直等它，任务结束不了。现在 close 被拒绝是这次推送的一种结果：`commit-local-failed`，原因写 close 的报错，行记 `failed`，那次操作照常结清；推送途中别的意料之外的错误也一样。子仓那一次的 close 被拒绝，那个子仓就记为没有推上去，父仓不提交也不推送，结果是 `commit-local-subrepo-failed`。“close 成功之前什么结果都不写”“close 被拒绝就不得出现 pushed 和 done”两条照旧。只有随执行一起被停下来的仍然抛出原错误，行留在 `running`（人取消任务时是 `canceled`），由接手的服务收尾；git 被一起结束时不抛错，只给退出码，那也算被停下来，不算推送失败。
+
 新增真实数据库／原 node 与 effect owner 回归：实际 native Git remote 完成 push 后暂停 selected publication close，此时 node 及 effect 不得已有 terminal success；ACK 后才出现完整原成功收据。close 在该窗口拒绝时，操作传播该原错误，实际远端事实仍可回读，但 node 不得出现 done、effect 不得出现 succeed。测试使用实际 runCommitPush 消费者、真实持久行和原 transport 完整 receiver，不用 mock finalize 或只有 Promise 返回检查替代结算。递归子仓、employee fetch 和 candidate push 同时覆盖 close held/reject；全部原预算、断言和默认 native 关闭次序保持。
 
 ## 实施候选与有限验证范围（2026-10-04）

@@ -203,7 +203,10 @@ export type {
 } from '../application/ports/repositoryGitWorkspace'
 
 /** RFC-475 — the workspace change publication's closed contract (the caller supplies the message author, write lock and logger). */
-export type { WorkspaceChangeMessage } from '../application/ports/workspaceChangePublication'
+export type {
+  InterruptedCommit,
+  WorkspaceChangeMessage,
+} from '../application/ports/workspaceChangePublication'
 
 export type { MergeConflictManifest } from '../domain/isolationConflict'
 

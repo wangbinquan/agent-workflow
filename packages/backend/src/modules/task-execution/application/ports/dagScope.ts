@@ -1,4 +1,5 @@
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
+import type { EarlierCommits } from './commitPush'
 import type { Logger } from './executionKernel'
 import type { MergeRecoveryReport } from './isolationMechanics'
 import type { NodeExecutionPersistence } from './nodeExecutionPersistence'
@@ -73,13 +74,13 @@ export interface DagScopePorts {
     readonly handOver?: true
   }): Promise<DagNodeOutcome>
   /**
-   * RFC-075 auto commit&push after a top-level node completes. `settled` names the commit rows the node's run already
-   * has: those repositories are left as they are.
+   * RFC-075 auto commit&push after a top-level node completes. `earlier` names the commit rows the node's run already
+   * has.
    */
   commitPush(
     node: WorkflowNode,
     iteration: number,
     log: Logger,
-    settled?: ReadonlySet<string>,
+    earlier?: EarlierCommits,
   ): Promise<{ processUnreaped?: true }>
 }

@@ -436,7 +436,7 @@ RepositoryClassIndex activeTaskIds activeVolumeOwners=> actualHeadSha added agen
 authorEmail authorName base baseBranch baseCommit baseKey baseRef baseSnapshot baseSnapshots baseline baselineSha
 baselineSnapshotRef blobHashes=> bodyMd branch branchAfter branchBefore branchPorts branchRef
 buildMergeResolvePrompt=> businessTaskId cachedRepoId candidateRef causationId checkpointDigest classIndex=> code
-commitSha configuredPatterns conflictNodeId content correlationId credentialSource currentMessage dbNodeRunId
+commitSha commitsOfOthers configuredPatterns conflictNodeId content correlationId credentialSource currentMessage dbNodeRunId
 defaultBranch deleted dependsOn description detail diagnosticsJson diff diffTruncated digest earlyError email
 employeeCaseRef emptyTreeOid endpointBindingDigest endpointUrl env envelopeNonce error evidenceJson excludePatterns
 excludePolicyDigest executionId expectedCheckpointDigest expectedHeadSha expectedRemoteSha expectedTreeOid from

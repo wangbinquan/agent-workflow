@@ -7,10 +7,24 @@ import {
   DEFAULT_COMMIT_PUSH_MAX_REPAIR_RETRIES,
   type WorkflowNode,
 } from '@agent-workflow/shared'
-import type { AutoCommitPushPorts } from '../../../application/ports/commitPush'
+import type { AutoCommitPushPorts, EarlierCommits } from '../../../application/ports/commitPush'
 import type { Logger } from '../../../application/ports/executionKernel'
 import { nodeRunMintIdentityForSlot } from '../../../application/nodeRunMintIdentity'
 import { createRunHistorySnapshot } from '../../../application/runHistory'
+
+/** Whether there may be something to commit. What cannot be read may have changed: its commit then says what is wrong. */
+async function mayHaveChanged(
+  { repository, signal }: Pick<AutoCommitPushPorts, 'repository' | 'signal'>,
+  repo: AutoCommitPushPorts['repos'][number],
+): Promise<boolean> {
+  try {
+    const status = await repository.statusPorcelain(repo)
+    return status.exitCode !== 0 || status.stdout.trim() !== ''
+  } catch (error) {
+    if (signal?.aborted === true) throw error
+    return true
+  }
+}
 
 /**
  * RFC-075: auto commit&push after a top-level node completed. Diff-driven —
@@ -29,7 +43,7 @@ export async function runAutoCommitPush(
   node: WorkflowNode,
   iteration: number,
   log: Logger,
-  settled: ReadonlySet<string> = new Set(),
+  earlier: EarlierCommits = { ended: new Set(), cutShort: new Set(), named: [] },
 ): Promise<{ processUnreaped?: true }> {
   const { task } = ports
   // The triggering node's latest done run at this iteration → parent of the
@@ -68,8 +82,10 @@ export async function runAutoCommitPush(
     if (ports.signal?.aborted === true) return {}
     const repoSlug = repo.mountPath
     const nodeId = ports.commitAgent.nodeId(node.id, repoSlug || undefined)
-    if (settled.has(nodeId)) continue // the run's commit of this repository has ended, well or not
-    const status = await ports.repository.statusPorcelain(repo)
+    if (earlier.ended.has(nodeId)) continue // the run's commit of this repository has ended, well or not
+    // One that was cut short may have been made and not sent, and then the workspace shows nothing.
+    const resumes = earlier.cutShort.has(nodeId)
+    const changed = resumes || (await mayHaveChanged(ports, repo))
     // RFC-248 D11: 只读成员不参与自动提交推送。它被改动了不是「无事发生」——
     // 框架不在文件系统层面阻止写入，所以 agent 确实可能改了它。静默丢弃最难
     // 排查，故落一条任务级告警（不改任务状态：一个误建的临时文件不该搞垮整任务）。
@@ -77,7 +93,7 @@ export async function runAutoCommitPush(
     // 它挂在任务终态收尾（`inspectReadonlyRepos`），否则默认关闭自动推送的
     // 任务永远不会被检查（实现门 P1）。
     if (repo.readonly) continue
-    if (status.stdout.trim() === '') continue // nothing changed in this repo
+    if (!changed) continue // nothing changed in this repo
     const publicationTransport = ports.config.repositoryPublicationTransport
     if (publicationTransport === undefined) {
       throw new Error('repository-publication-transport-not-composed')
@@ -216,6 +232,9 @@ export async function runAutoCommitPush(
           ports.config.commitPushMaxRepairRetries ?? DEFAULT_COMMIT_PUSH_MAX_REPAIR_RETRIES,
         diffMaxBytes: ports.config.commitPushDiffMaxBytes ?? DEFAULT_COMMIT_PUSH_DIFF_MAX_BYTES,
         excludePatterns: await ports.config.excludePatterns(),
+        ...(resumes
+          ? { resumes: { baseCommit: repo.baseCommit, commitsOfOthers: earlier.named } }
+          : {}),
         // RFC-076 C4: capture the staged snapshot only when no writer node is
         // mid-write. Writers hold this same Semaphore(1) for their whole run, so
         // under the race loop this serializes the commit's `git add` against

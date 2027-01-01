@@ -63,6 +63,17 @@ export interface RepositoryPublicationLogger {
   warn(message: string, fields?: RepositoryPublicationLogFields): void
 }
 
+/**
+ * Where the commit of an attempt that was cut short is to be found: nobody has written down which one it was, nor whether
+ * there is one. It is the newest one of the branch, unless that is one of another attempt, or older than the workspace.
+ */
+export interface InterruptedCommit {
+  /** The commit that the workspace began with; `null` when that is not known, and then nothing is found. */
+  readonly baseCommit: string | null
+  /** The commits of the attempts that have ended. */
+  readonly commitsOfOthers: readonly string[]
+}
+
 export interface WorkspaceChangePublicationRequest {
   /** The caller's id for this attempt (task-execution: the commit node run); diagnostics only. */
   readonly nodeRunId: string
@@ -85,6 +96,10 @@ export interface WorkspaceChangePublicationRequest {
   readonly author: WorkspaceChangeMessageAuthor
   /** Omit → no lock (single-writer callers). */
   readonly writeLock?: WorkspaceWriteLock
+  /** The attempt before this one was cut short: a commit that it has made is sent, also when there is nothing to add. */
+  readonly resumes?: InterruptedCommit
+  /** The caller's own end. It stops nothing here; what breaks off after it has no outcome, and is thrown. */
+  readonly signal?: AbortSignal
 }
 
 export interface WorkspaceChangePublicationResult {
@@ -93,5 +108,6 @@ export interface WorkspaceChangePublicationResult {
 }
 
 export interface WorkspaceChangePublicationParticipant {
+  /** Every attempt has a result, also one that broke off; only what was cut short with its caller throws. */
   publish(request: WorkspaceChangePublicationRequest): Promise<WorkspaceChangePublicationResult>
 }

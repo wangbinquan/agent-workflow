@@ -1,7 +1,7 @@
 // What the tasks of the restart cases look like (`restartScene.ts` runs them): the workflows, the workgroups, and how a
 // case finds its way in them.
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { WorkflowDefinition, WorkgroupRuntimeConfig } from '@agent-workflow/shared'
 import { buildWorkgroupHostSnapshot } from '@/modules/task-execution/domain/workgroupRuntimeConfig'
 import { runGit } from '@/platform/execution/local/gitProcess'
@@ -40,7 +40,10 @@ export async function write(
   files: Readonly<Record<string, string>>,
 ): Promise<void> {
   const { directory } = await f.work.started(index)
-  for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text)
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(directory, name)), { recursive: true })
+    writeFileSync(join(directory, name), text)
+  }
 }
 
 export const inTask = (f: RestartScene, file: string, text: string) =>
@@ -388,7 +391,7 @@ export const fanOut = (beside: readonly string[] = []): RestartSceneSpec => ({
 /** Gives a repository a remote it can push to, `remote-<name of the repository>` beside it. */
 export async function withRemote(
   directory: string,
-  git: (args: string[]) => Promise<void>,
+  git: (args: string[]) => Promise<unknown>,
 ): Promise<void> {
   const remote = remoteOf(directory)
   mkdirSync(remote)

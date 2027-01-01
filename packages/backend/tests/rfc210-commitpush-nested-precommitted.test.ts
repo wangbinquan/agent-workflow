@@ -215,6 +215,101 @@ describeEachProvider('RFC-210 嵌套子仓预提交推送（双引擎）', (harn
       expect(superRecorded.stdout.trim()).toBe(vendorPushed.stdout.trim())
     }, 120_000)
 
+    // Until 2026-12-31 an error that nobody had foreseen took everything along that was known of the submodules before, and
+    // the attempt had no outcome at all.
+    test('a push that breaks off keeps the parent back, says which one it was, and is made up for next time', async () => {
+      const { parent, vendorSrc, innerSrc } = await fixture()
+      writeFileSync(join(parent, 'vendor', 'inner', 'i.txt'), 'agent-work\n')
+      await seedTask(harness.db, parent)
+      const params = {
+        ...baseParams,
+        worktreePath: wsRef(parent),
+        repositoryIdentity: repoRef(parent),
+      }
+      const broken = await runCommitPush(
+        params,
+        composeSqliteCommitPushDeps(harness.db, {
+          runGit: async (directory, args, options) => {
+            if (args.includes('push') && directory.endsWith('/vendor'))
+              throw new Error('the way to the remote is gone')
+            return runGit(directory, args, options)
+          },
+        }),
+      )
+      expect(broken.meta).toMatchObject({
+        pushOutcome: 'commit-local-subrepo-failed',
+        pushError: "submodule 'vendor': the way to the remote is gone",
+        commitSha: null,
+        subrepos: [
+          { path: 'vendor/inner', committed: true, pushed: true, error: null },
+          {
+            path: 'vendor',
+            committed: true,
+            pushed: false,
+            error: 'the way to the remote is gone',
+          },
+        ],
+      })
+      const published = 'refs/remotes/origin/agent-workflow/t1'
+      expect((await runGit(parent, ['rev-parse', '--verify', published])).exitCode).not.toBe(0)
+
+      const again = await runCommitPush(params, composeSqliteCommitPushDeps(harness.db))
+      expect(again.meta).toMatchObject({
+        pushOutcome: 'pushed',
+        subrepos: [{ path: 'vendor', pushed: true, error: null }],
+      })
+      const onRemote = async (repository: string, ref: string) =>
+        (await runGit(repository, ['rev-parse', ref])).stdout.trim()
+      expect(await onRemote(parent, `${published}:vendor`)).toBe(
+        await onRemote(vendorSrc, 'refs/heads/agent-workflow/t1'),
+      )
+      expect(await onRemote(vendorSrc, 'refs/heads/agent-workflow/t1:inner')).toBe(
+        await onRemote(innerSrc, 'refs/heads/agent-workflow/t1'),
+      )
+    }, 120_000)
+
+    // What the level above would publish next points at a commit that nobody else can fetch.
+    const gone = 'the way to the remote is gone'
+    const unreadable = 'fatal: index file corrupt'
+    test.each([
+      ['its push breaks off', 'push', gone, true],
+      // Until 2026-12-31 it was passed over as one without changes: the work of the node was left behind without a word.
+      ['its state cannot be read', 'status', unreadable, false],
+    ] as const)(
+      'an inner one that fails ends it there, and the level above is left as it is: %s',
+      async (_, at, error, committed) => {
+        const { parent } = await fixture()
+        writeFileSync(join(parent, 'vendor', 'inner', 'i.txt'), 'agent-work\n')
+        await seedTask(harness.db, parent)
+        const { meta } = await runCommitPush(
+          { ...baseParams, worktreePath: wsRef(parent), repositoryIdentity: repoRef(parent) },
+          composeSqliteCommitPushDeps(harness.db, {
+            runGit: async (directory, args, options) => {
+              if (!directory.endsWith('/inner') || !args.includes(at))
+                return runGit(directory, args, options)
+              if (at === 'push') throw new Error(error)
+              return { exitCode: 128, stdout: '', stderr: `${error}\n` }
+            },
+          }),
+        )
+        expect(meta).toMatchObject({
+          pushOutcome: 'commit-local-subrepo-failed',
+          pushError: `submodule 'vendor/inner': ${error}`,
+          commitSha: null,
+        })
+        expect(meta.subrepos).toMatchObject([
+          { path: 'vendor/inner', committed, pushed: false, error },
+        ])
+        const above = await runGit(join(parent, 'vendor'), [
+          'branch',
+          '--list',
+          'agent-workflow/t1',
+        ])
+        expect(above.stdout).toBe('')
+      },
+      120_000,
+    )
+
     test('untouched nested submodules still get no branch refs at all (A8 preserved)', async () => {
       const { parent, vendorSrc, innerSrc } = await fixture()
       // Only a PARENT-level change; vendor and inner are untouched.

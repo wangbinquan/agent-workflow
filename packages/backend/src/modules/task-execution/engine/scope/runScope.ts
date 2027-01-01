@@ -1,5 +1,7 @@
 import { isDaemonInterruptionAbortReason, type WorkflowNode } from '@agent-workflow/shared'
+import type { EarlierCommits } from '../../application/ports/commitPush'
 import type { DagNodeOutcome, DagScopeArgs, DagScopePorts } from '../../application/ports/dagScope'
+import { storedCommitPush } from '../../domain/commitPushOutcome'
 import { runsByPlace } from '../../domain/runsByPlace'
 import { hasLeftUnendedWork } from '../../domain/steppingAside'
 import { TaskScopeHandoffSignal, type TaskScopeOutcome } from '../../domain/taskEngine'
@@ -136,13 +138,10 @@ export async function runScope(
   // dispatch loop keeps racing node completions and dispatching ready
   // nodes while the commit session runs. The synthetic resolves kind 'ok'
   // unconditionally (failures are logged inside).
-  const startCommitPush = (
-    node: (typeof scopeNodes)[number],
-    settled?: ReadonlySet<string>,
-  ): void => {
+  const startCommitPush = (node: (typeof scopeNodes)[number], earlier?: EarlierCommits): void => {
     const nodeId = node.id
     const syntheticKey = `commitpush:${nodeId}:${iteration}:${nextCommitPushSequence++}`
-    const commitWork = commitPushTail.then(() => ports.commitPush(node, iteration, log, settled))
+    const commitWork = commitPushTail.then(() => ports.commitPush(node, iteration, log, earlier))
     commitPushTail = commitWork.then(
       () => undefined,
       () => undefined,
@@ -223,7 +222,9 @@ export async function runScope(
   // it waited for a person). Their node is already complete, so nothing in this
   // invocation triggers their commit. The first frontier read does so once,
   // diff-driven like every commit synthetic: the first of these runs publishes
-  // all there is in the worktree, and the others then find it clean.
+  // all there is in the worktree, and the others then find it clean. Only a
+  // commit that was cut short is asked for in any case: it may have been made
+  // and not sent, and then the worktree is clean as well.
   let commitPushResumePending = scopeId === null && ports.task.autoCommitPush
   const resumeInterruptedCommitPush = async (
     rows: Awaited<ReturnType<DagScopePorts['persistence']['nodeExecution']['list']>>,
@@ -238,8 +239,11 @@ export async function runScope(
       {},
       { rerunCause: 'commit-push' },
     )
+    // One that has not ended, well or not, was cut short: with its service, or because a person canceled the task.
+    const hasEnded = ({ status }: { readonly status: string }) =>
+      status === 'done' || status === 'failed'
     const last = commits.at(-1)
-    const interrupted = last?.status === 'interrupted' ? last : undefined
+    const cutShort = last === undefined || hasEnded(last) ? undefined : last
     const lastRun = rows.find((row) => row.id === last?.parentNodeRunId)
     const commitsOf = (runId: string | undefined) =>
       commits.filter((commit) => commit.parentNodeRunId === runId)
@@ -261,7 +265,7 @@ export async function runScope(
       )
       .sort((left, right) => (left.finishedAt ?? 0) - (right.finishedAt ?? 0))
     const triggers = new Set([
-      interrupted === undefined ? undefined : lastRun,
+      cutShort === undefined ? undefined : lastRun,
       merged.filter((row) => args.recovered?.landed.has(row.id) === true).at(-1),
       lastRun,
       merged
@@ -272,7 +276,7 @@ export async function runScope(
     // superseded attempt: nothing re-dispatches it, so it is retired here and
     // the hosted settler stops its remote execution.
     for (const session of rows) {
-      if (interrupted === undefined || session.parentNodeRunId !== interrupted.id) continue
+      if (cutShort === undefined || session.parentNodeRunId !== cutShort.id) continue
       if (session.status !== 'pending' && session.status !== 'running') continue
       try {
         await ports.persistence.nodeRuns.transition({
@@ -291,21 +295,23 @@ export async function runScope(
           throw error
       }
     }
+    const named = rows.flatMap(
+      ({ commitPushJson }) => storedCommitPush(commitPushJson)?.commitSha ?? [],
+    )
     for (const run of triggers) {
       const node = run === undefined ? undefined : scopeNodeById.get(run.nodeId)
       if (run === undefined || node === undefined || !ports.task.topLevelIds.has(node.id)) continue
       log.info('looking for changes the previous drive left unpublished', {
         nodeId: node.id,
-        interruptedRunId: run === lastRun ? (interrupted?.id ?? null) : null,
+        interruptedRunId: run === lastRun ? (cutShort?.id ?? null) : null,
       })
-      startCommitPush(
-        node,
+      const commitsThat = (haveEnded: boolean) =>
         new Set(
           commitsOf(run.id)
-            .filter((commit) => commit.status !== 'interrupted')
+            .filter((commit) => hasEnded(commit) === haveEnded)
             .map((commit) => commit.nodeId),
-        ),
-      )
+        )
+      startCommitPush(node, { ended: commitsThat(true), cutShort: commitsThat(false), named })
     }
   }
 

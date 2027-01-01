@@ -177,6 +177,9 @@ currentMessage, priorAttempts })`；`processUnreaped` 的判定、`message` 的 
 - 收尾与原 `finalize` 的写库部分相同：`nodeExecution.patch`（`commitPushJson`）、`nodeRuns.set`（状态按 `pushOutcome`：
   `commit-local-failed` / `commit-local-subrepo-failed` / `commit-local-excluded-history` 为 `failed`，其余 `done`；带 `finishedAt` 与会话 id）、
   `repositoryEffect.succeed(...)`；行不见了照旧抛错。source-control 抛出的非预期错误照旧穿透（行与 effect 留在原状态，与原 runner 相同）。
+  **2026-12-31 起不再这样**：意料之外的错误由 source-control 当成一次失败的推送交回来（`commit-local-failed`，写明原因）；结果写不进库、或者根本
+  不能开始的，行记 `failed` 再抛出；只有随执行一起被停下来的，行仍留在原状态，effect 记为结局不明（`outcome-unknown`）。原因见 RFC-370 `candidate-publication-effects.md`
+  的 DESIGN-R2 补记。
 - `composition/commitPushBinding.ts` 改取 `../infrastructure/commitPushAttempt` 与 `../domain/commitAgent`，不再取 `services/`。
 - `public/queries.ts` 删掉 `repositoryPublicationOrdinal` 的转出：唯一的模块外消费方就是 runner，记账在模块内直接取 domain。
 

@@ -6,7 +6,11 @@ import {
 } from '@/modules/task-execution/composition'
 import { describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
-import { REPO_PREP_NODE_ID, isTaskWorkspaceUnbound } from '@agent-workflow/shared'
+import {
+  REPO_PREP_NODE_ID,
+  isTaskWorkspaceUnbound,
+  type CommitPushMeta,
+} from '@agent-workflow/shared'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import {
   taskReadColumns,
@@ -15,6 +19,7 @@ import {
 import { decodeRequestedSource } from '@/modules/task-execution/domain/storedTaskRepositorySurface'
 import { createRunHistorySnapshot } from '@/modules/task-execution/public/queries'
 import { createTaskPreparationQueries } from '@/modules/task-execution/infrastructure/taskPreparationQueries'
+import type { EarlierCommits } from '@/modules/task-execution/application/ports/commitPush'
 import { prepareConsumedInputs } from '@/modules/task-execution/public/participants'
 import {
   PersistedRepositoryPreparationStep,
@@ -22,6 +27,7 @@ import {
   type RepositoryPreparationMechanicsPort,
 } from '@/modules/task-execution/application/drive/repositoryPreparationStep'
 import type { TaskDriveContext } from '@/modules/task-execution/application/drive/taskDriveCoordinator'
+import { storedCommitPush } from '@/modules/task-execution/domain/commitPushOutcome'
 import { leavesHalfAChange } from '@/modules/task-execution/engine/scope/frontierRules'
 import { ConflictError, DomainError, NotFoundError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'
@@ -208,6 +214,7 @@ describeEachProvider('RFC-395 A3 migrated synthetic sites', (harness) => {
         args: {},
         commitPushResumePending: true,
         leavesHalfAChange,
+        storedCommitPush,
         holdsUnendedWork: () => false, // RFC-751: no wrapper in these cases has stood aside.
         scopeNodeById: new Map([['agent', { id: 'agent' }]]),
         ports: {
@@ -244,7 +251,8 @@ describeEachProvider('RFC-395 A3 migrated synthetic sites', (harness) => {
   const beside = { id: 'first', startedAt: 10, finishedAt: 35 }
   const later = { id: 'third', startedAt: 50, finishedAt: 60 }
   const wrapper = { id: 'wrapper', startedAt: 45, status: 'running', mergeState: null } as const
-  const committed = (id: string, status: 'done' | 'failed' | 'interrupted', repository = '') => ({
+  type CommitStatus = 'done' | 'failed' | 'interrupted' | 'canceled' | 'running'
+  const committed = (id: string, status: CommitStatus, repository = '') => ({
     id: `commit-${id}${repository}`,
     nodeId: `__commit_push__:${id}${repository}`,
     parentNodeRunId: id,
@@ -252,11 +260,26 @@ describeEachProvider('RFC-395 A3 migrated synthetic sites', (harness) => {
     status,
     mergeState: null,
   })
+  const outcome = (commitSha: string | null): CommitPushMeta => ({
+    repoPath: '/worktree',
+    repoBranch: 'task',
+    pushTarget: 'origin/task',
+    baseRef: 'main',
+    commitSha,
+    filesChanged: 0,
+    insertions: 0,
+    deletions: 0,
+    messageSource: 'fallback',
+    repairAttempts: 0,
+    pushOutcome: commitSha === null ? 'skipped-empty' : 'commit-local-failed',
+    pushError: null,
+  })
   const cases: readonly {
     readonly what: string
     readonly rows: readonly (Partial<NodeRunFixtureSpec> & { readonly id: string })[]
     readonly landed?: readonly string[]
-    readonly looksAt: readonly (readonly [string, readonly string[]])[]
+    /** Each run with its commits that have ended, and with those that were cut short. */
+    readonly looksAt: readonly (readonly [string, readonly string[], (readonly string[])?])[]
   }[] = [
     { what: 'nothing was committed yet', rows: [first, second], looksAt: [['second', []]] },
     {
@@ -299,7 +322,12 @@ describeEachProvider('RFC-395 A3 migrated synthetic sites', (harness) => {
     },
     {
       what: 'the last commit failed',
-      rows: [beside, second, committed('second', 'failed')],
+      rows: [
+        beside,
+        second,
+        { ...committed('first', 'done'), startedAt: 5, commitPush: outcome(null) },
+        { ...committed('second', 'failed'), commitPush: outcome('beef') },
+      ],
       looksAt: [['second', ['__commit_push__:second']]],
     },
     {
@@ -327,7 +355,20 @@ describeEachProvider('RFC-395 A3 migrated synthetic sites', (harness) => {
         committed('second', 'done', ':a'),
         committed('second', 'interrupted', ':b'),
       ],
-      looksAt: [['second', ['__commit_push__:second:a']]],
+      looksAt: [['second', ['__commit_push__:second:a'], ['__commit_push__:second:b']]],
+    },
+    {
+      what: 'a person had canceled the task before the commit was sent, and has repeated an earlier node',
+      rows: [first, second, committed('second', 'canceled'), { ...later, nodeId: 'first' }],
+      looksAt: [
+        ['second', [], ['__commit_push__:second']],
+        ['first', []],
+      ],
+    },
+    {
+      what: 'nobody has written down that the commit was cut short',
+      rows: [first, second, committed('second', 'running')],
+      looksAt: [['second', [], ['__commit_push__:second']]],
     },
   ]
   for (const { what, rows, landed, looksAt } of cases)
@@ -341,7 +382,8 @@ describeEachProvider('RFC-395 A3 migrated synthetic sites', (harness) => {
           mergeState: 'merged',
           ...row,
         })
-      const started: [string, string[]][] = []
+      const started: [string, string[], string[]][] = []
+      const named: string[][] = []
       const nodes = ['first', 'second', 'third']
       const resume = rfc395SourceFunction<(rows: unknown) => Promise<void>>(
         'modules/task-execution/engine/scope/runScope.ts',
@@ -350,6 +392,7 @@ describeEachProvider('RFC-395 A3 migrated synthetic sites', (harness) => {
           args: { recovered: landed === undefined ? undefined : { landed: new Set(landed) } },
           commitPushResumePending: true,
           leavesHalfAChange,
+          storedCommitPush,
           holdsUnendedWork: () => false,
           scopeNodeById: new Map(nodes.map((id) => [id, { id }])),
           ports: {
@@ -358,13 +401,18 @@ describeEachProvider('RFC-395 A3 migrated synthetic sites', (harness) => {
             persistence: { selection: createRunSelectionReader(harness.db), nodeRuns: {} },
           },
           log: { info() {} },
-          startCommitPush: (node: { id: string }, settled: ReadonlySet<string>) => {
-            started.push([node.id, [...settled]])
+          startCommitPush: (node: { id: string }, commits: EarlierCommits) => {
+            started.push([node.id, [...commits.ended], [...commits.cutShort]])
+            named.push([...commits.named])
           },
         },
       )
       await resume(await createNodeRunQueries(harness.db).list({ taskId: 'site-task' }))
-      expect(started).toEqual(looksAt.map(([id, settled]) => [id, [...settled]]))
+      expect(started).toEqual(
+        looksAt.map(([id, ended, cutShort = []]) => [id, [...ended], [...cutShort]]),
+      )
+      // Each of them is told of every commit that the task has made, whichever run it belongs to.
+      expect(named).toEqual(looksAt.map(() => (what === 'the last commit failed' ? ['beef'] : [])))
     })
 })
 
