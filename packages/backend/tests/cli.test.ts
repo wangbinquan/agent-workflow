@@ -25,6 +25,7 @@ import { stopCommand } from '../src/cli/stop'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { statMetadataIsAuthoritative } from '@/platform/execution/local/fileTrust'
 import { readControlFile, requestShutdown } from '../src/platform/execution/local/controlListener'
+import { rejectionOf } from './helpers/rejectionOf'
 import { resolveBackendCliCommand } from './helpers/releaseUpgrade/cliCommand'
 import {
   DAEMON_READY_TIMEOUT_MS,
@@ -70,9 +71,9 @@ describe('CLI subcommands (P-1-05)', () => {
   })
 
   test('config get <unknown-key> throws', async () => {
-    await expect(
-      configGetCommand(['totally-not-a-key'], composeConfigCommandPersistence()),
-    ).rejects.toThrow(/unknown config key/)
+    expect(
+      await rejectionOf(configGetCommand(['totally-not-a-key'], composeConfigCommandPersistence())),
+    ).toMatchObject({ message: expect.stringMatching(/unknown config key/) })
   })
 
   test('config set <key> <number> updates and persists', async () => {
@@ -96,9 +97,11 @@ describe('CLI subcommands (P-1-05)', () => {
   })
 
   test('config set rejects invalid value type via schema', async () => {
-    await expect(
-      configSetCommand(['maxConcurrentNodes', '-5'], composeConfigCommandPersistence()),
-    ).rejects.toThrow()
+    expect(
+      await rejectionOf(
+        configSetCommand(['maxConcurrentNodes', '-5'], composeConfigCommandPersistence()),
+      ),
+    ).toBeInstanceOf(Error)
   })
 
   test('config set with nested object JSON works', async () => {

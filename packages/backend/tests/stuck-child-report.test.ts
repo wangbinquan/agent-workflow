@@ -1,6 +1,5 @@
-// Why this file exists: `rfc210-alternates` stopped in its first `git init` (2026-09-12, 2026-12-15) and
-// `rfc398-rfc349-finalize` stopped behind a CLI child (2026-12-18, 2026-12-23), and each time the log said nothing but
-// "timed out". The reports both now print are locked here on real children that do not end.
+// Why this file exists: `rfc210-alternates` stopped in its first `git init` (2026-09-12, 2026-12-15), and the log said nothing
+// but "timed out". The report it now prints is locked here on real children that do not end.
 import { afterEach, describe, expect, jest, spyOn, test } from 'bun:test'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -10,7 +9,6 @@ import {
   describeDirectory,
   processTreeRows,
   reportWhileStillRunning,
-  withStepReport,
 } from './helpers/stuckChildReport'
 
 const cleanups: (() => void)[] = []
@@ -118,69 +116,8 @@ describe('a child that does not end is reported', () => {
   })
 })
 
-describe('a case that does not end names its step', () => {
-  test('the report has the steps, the details of the current one, and then ends what it waits for', async () => {
-    let release: (() => void) | undefined
-    const held = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    const told: string[] = []
-    const answer = await withStepReport(
-      {
-        name: 'held case',
-        afterMs: 20,
-        write: (report) => told.push(report),
-        afterReport: () => release?.(),
-      },
-      async (steps) => {
-        steps.begin('first', () => 'details of the first')
-        steps.begin('second', async () => 'details of the second')
-        await held
-        return 'done'
-      },
-    )
-    expect(answer).toBe('done')
-    expect(told).toHaveLength(1)
-    expect(told[0]).toContain('[stuck case] held case: no end after')
-    expect(told[0]).toMatch(/ms first\n.* ms second\n {2}\(the last one has not ended\)\n/)
-    expect(told[0]).toContain('details of the second')
-    expect(told[0]).not.toContain('details of the first')
-  })
-
-  test('details that fail are said, and a case that ends in time prints nothing', async () => {
-    const told: string[] = []
-    const write = (report: string) => void told.push(report)
-    await withStepReport({ name: 'quick', afterMs: 30, write }, async (steps) =>
-      steps.begin('only'),
-    )
-    await Bun.sleep(80)
-    expect(told).toEqual([])
-    await withStepReport({ name: 'slow', afterMs: 1, write }, async (steps) => {
-      steps.begin('only', () => {
-        throw new Error('no connection')
-      })
-      while (told.length === 0) await Bun.sleep(5)
-    })
-    expect(told[0]).toContain('the details failed: no connection')
-  })
-
-  test('details that never come do not hold the report back', async () => {
-    const told: string[] = []
-    const options = { name: 'slow', afterMs: 1, detailsLimitMs: 20 }
-    await withStepReport(
-      { ...options, write: (report) => void told.push(report) },
-      async (steps) => {
-        steps.begin('only', () => new Promise<string>(() => {}))
-        while (told.length === 0) await Bun.sleep(5)
-      },
-    )
-    expect(told[0]).toContain('ms only\n')
-    expect(told[0]).toContain('(the details did not come)')
-  })
-})
-
-test('without other wishes a child is reported after ten seconds, and both reports go to the console', async () => {
-  // `rfc210-alternates` relies on both defaults and `rfc398-rfc349-finalize` on the second: the cases above pass their own.
+test('without other wishes a child is reported after ten seconds, on the console', () => {
+  // `rfc210-alternates` relies on both defaults: the cases above pass their own.
   const printed = spyOn(console, 'error').mockImplementation(() => {})
   jest.useFakeTimers()
   cleanups.push(() => {
@@ -198,19 +135,6 @@ test('without other wishes a child is reported after ten seconds, and both repor
   jest.advanceTimersByTime(1)
   expect(printed).toHaveBeenCalledTimes(1)
   expect(printed.mock.calls[0]?.[0]).toContain('[stuck child] the command\nno end after 10000 ms')
-
-  let release = () => {}
-  const held = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  const running = withStepReport(
-    { name: 'held', afterMs: 50, afterReport: () => release() },
-    () => held,
-  )
-  jest.advanceTimersByTime(50)
-  await running
-  expect(printed).toHaveBeenCalledTimes(2)
-  expect(printed.mock.calls[1]?.[0]).toContain('[stuck case] held: no end after')
 })
 
 test('a process tree is the process and what it started, nothing else', () => {

@@ -1,7 +1,7 @@
 // RFC-398 §4/§7.6: captured release outputs are the oracle, not the current runner. RFC-749: only the converter still ends such
 // a move, so the commands of these cases run with the floor taken away; what a release answers is the last case of the suite.
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import {
@@ -31,8 +31,8 @@ import {
   plainDumpChunks,
   rfc398Postgresql,
 } from './helpers/rfc398Postgresql'
+import { rejectionOf } from './helpers/rejectionOf'
 import { resolveBackendCliCommand } from './helpers/releaseUpgrade/cliCommand'
-import { describeChild, withStepReport } from './helpers/stuckChildReport'
 import { takeUpgradeFloorAway } from './helpers/upgradeFloor'
 import { changedFiles, homeState } from '../../../scripts/release-upgrade/lib/home-state'
 
@@ -118,6 +118,36 @@ async function fixture(tag: string, beforeTemplate?: string) {
     throw error
   }
 }
+/** One of the two commands, run to its end. */
+async function migrationCommand(
+  f: Awaited<ReturnType<typeof fixture>>,
+  verb: string,
+  env: Record<string, string | undefined>,
+) {
+  const child = Bun.spawn(
+    [
+      ...resolveBackendCliCommand({ env: f.options.env }),
+      'db',
+      'migration',
+      verb,
+      f.operationId,
+      '--json',
+    ],
+    {
+      cwd: resolve(import.meta.dirname, '..'),
+      env,
+      stdout: 'pipe',
+      stderr: 'pipe',
+      timeout: 60_000,
+    },
+  )
+  const [exit, out, err] = await Promise.all([
+    child.exited,
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ])
+  return { exit, out, err }
+}
 interface PrecomputedOracleSnapshot {
   readonly tables: readonly { readonly table_schema: string; readonly table_name: string }[]
   readonly rowsByTable: ReadonlyMap<string, readonly { readonly value: string }[]>
@@ -197,45 +227,6 @@ async function assertEquivalent(
     const key = `${table.table_schema}.${table.table_name}`
     expect(actualRows.get(key) ?? []).toEqual(oracleSnapshot.rowsByTable.get(key) ?? [])
   }
-}
-
-/**
- * The CLI case was twice stopped at its 180 s limit with nothing to read (runs 50246538105 and 51283027703), and the cause
- * is not known. After 120 s it now says which step it is in and, for a CLI child, what the child printed, where its threads
- * wait, whether it still holds the installation's lock (its command is not done) and what its database sessions do; then it
- * ends the child, so the case fails with that child's exit. There is one report: a child started after it is neither
- * reported nor ended. Passing runs in the CI logs took 2.9 to 35.8 s.
- */
-const CLI_REPORT_AFTER_MS = 120_000
-
-async function describeCliChild(
-  f: Awaited<ReturnType<typeof fixture>>,
-  child: Bun.Subprocess,
-  outputs: readonly string[],
-): Promise<string> {
-  const query = f.admin
-    .unsafe(
-      `SELECT pid, state, wait_event_type, wait_event, pg_blocking_pids(pid)::text AS blocked_by,
-              (clock_timestamp() - state_change)::text AS since, left(query, 300) AS query
-         FROM pg_stat_activity WHERE datname = $1 ORDER BY pid`,
-      [f.database.database],
-    )
-    .then(
-      (rows: unknown) => JSON.stringify(rows, null, 2),
-      (error: unknown) => String(error),
-    )
-  // A server that does not answer is a finding too, and must not cost the rest of the report.
-  const sessions = await Promise.race([
-    query,
-    Bun.sleep(5_000).then(() => '(the server did not answer in 5 s)'),
-  ])
-  return [
-    describeChild(child),
-    ...outputs,
-    `installation lock held: ${existsSync(join(f.appHome, '.daemon.lock'))}`,
-    `migration phase on disk: ${read(f.manifestPath).payload.phase}`,
-    `database sessions: ${sessions}`,
-  ].join('\n')
 }
 
 const CAPTURES = ['v0.18.19', 'v0.19.2', 'v0.18.19-unwritten', 'v0.19.2-unwritten'] as const
@@ -334,7 +325,9 @@ describeRfc398Postgresql('RFC-398 epoch-1 finalize release equivalence', () => {
                   if (point === step) throw new Error(`interrupted:${step}`)
                 },
               })
-              await expect(adapter.finalize(f.operationId)).rejects.toThrow(`interrupted:${step}`)
+              expect(await rejectionOf(adapter.finalize(f.operationId))).toMatchObject({
+                message: `interrupted:${step}`,
+              })
               await createLegacyMigrationFinalize(f.options).finalize(f.operationId)
               await assertEquivalent(f, afterOracles.get(tag))
             } finally {
@@ -357,9 +350,9 @@ describeRfc398Postgresql('RFC-398 epoch-1 finalize release equivalence', () => {
                 ...f.before,
                 payload: { ...f.before.payload, phase },
               })
-              await expect(
-                createLegacyMigrationFinalize(f.options).finalize(f.operationId),
-              ).rejects.toMatchObject({ code: 'rfc349-operation-unfinished' })
+              expect(
+                await rejectionOf(createLegacyMigrationFinalize(f.options).finalize(f.operationId)),
+              ).toMatchObject({ code: 'rfc349-operation-unfinished' })
             }
             persistManifest(f.manifestPath, {
               ...f.before,
@@ -369,9 +362,9 @@ describeRfc398Postgresql('RFC-398 epoch-1 finalize release equivalence', () => {
                 rollbackReceiptDigest: digestSchemaContract('rollback'),
               },
             })
-            await expect(
-              createLegacyMigrationFinalize(f.options).finalize(f.operationId),
-            ).rejects.toMatchObject({ code: 'rfc349-operation-unfinished' })
+            expect(
+              await rejectionOf(createLegacyMigrationFinalize(f.options).finalize(f.operationId)),
+            ).toMatchObject({ code: 'rfc349-operation-unfinished' })
           } finally {
             await f.close()
           }
@@ -380,74 +373,35 @@ describeRfc398Postgresql('RFC-398 epoch-1 finalize release equivalence', () => {
     )
     test.concurrent(
       `${tag}: CLI status/finalize route to epoch-1 adapter and never emit v2`,
-      () => {
-        let child: Bun.Subprocess | undefined
-        return withStepReport(
-          {
-            name: `${tag}: CLI status/finalize`,
-            afterMs: CLI_REPORT_AFTER_MS,
-            afterReport: () => child?.kill('SIGKILL'),
-          },
-          (steps) => {
-            steps.begin('wait for one of the concurrent cases to end')
-            return withFinalizeSlot(async () => {
-              steps.begin('prepare the installation and its database')
-              const f = await fixture(tag, beforeTemplates.get(tag))
-              try {
-                const cliCmd = resolveBackendCliCommand({ env: f.options.env })
-                const hooks = join(f.root, 'hooks')
-                mkdirSync(hooks)
-                takeUpgradeFloorAway(hooks)
-                const env = { ...f.options.env, AGENT_WORKFLOW_TEST_EPOCH_UPGRADE: hooks }
-                for (const verb of ['status', 'finalize']) {
-                  // Files and not pipes: once, on 2026-12-30, the command had done its work and ended, and nothing of its output
-                  // arrived here until the time of the case was over (docs/audit-backlog.md, "用例挂满 180 秒").
-                  const written = (name: string) => join(f.root, `${verb}.${name}`)
-                  const running = Bun.spawn(
-                    [...cliCmd, 'db', 'migration', verb, f.operationId, '--json'],
-                    {
-                      cwd: resolve(import.meta.dirname, '..'),
-                      env,
-                      stdout: Bun.file(written('stdout')),
-                      stderr: Bun.file(written('stderr')),
-                    },
-                  )
-                  child = running
-                  const output = () => ({
-                    out: readFileSync(written('stdout'), 'utf8'),
-                    err: readFileSync(written('stderr'), 'utf8'),
-                  })
-                  steps.begin(`run db migration ${verb}`, () => {
-                    const { out, err } = output()
-                    return describeCliChild(f, running, [`stdout: ${out}`, `stderr: ${err}`])
-                  })
-                  const exit = await running.exited
-                  const { out, err } = output()
-                  child = undefined
-                  expect({ exit, err }).toEqual({ exit: 0, err: '' })
-                  expect(JSON.parse(out).phase).toBe(
-                    verb === 'status' ? 'accepting-writes' : 'finalized',
-                  )
-                  expect(read(join(f.appHome, 'database-generation.json')).payload.version).toBe(1)
-                }
-                steps.begin('repeat finalize inside this process')
-                expect(
-                  (
-                    await legacyEpochMigrationCommand({
-                      ...f.options,
-                      createApplication: () => createLegacyMigrationFinalize(f.options),
-                      argv: ['finalize', f.operationId, '--json'],
-                    })
-                  )?.status,
-                ).toBe('ok')
-              } finally {
-                steps.begin('close the pools and drop the database')
-                await f.close()
-              }
-            })
-          },
-        )
-      },
+      () =>
+        withFinalizeSlot(async () => {
+          const f = await fixture(tag, beforeTemplates.get(tag))
+          try {
+            const hooks = join(f.root, 'hooks')
+            mkdirSync(hooks)
+            takeUpgradeFloorAway(hooks)
+            const env = { ...f.options.env, AGENT_WORKFLOW_TEST_EPOCH_UPGRADE: hooks }
+            for (const verb of ['status', 'finalize']) {
+              const { exit, out, err } = await migrationCommand(f, verb, env)
+              expect({ exit, err }).toEqual({ exit: 0, err: '' })
+              expect(JSON.parse(out).phase).toBe(
+                verb === 'status' ? 'accepting-writes' : 'finalized',
+              )
+              expect(read(join(f.appHome, 'database-generation.json')).payload.version).toBe(1)
+            }
+            expect(
+              (
+                await legacyEpochMigrationCommand({
+                  ...f.options,
+                  createApplication: () => createLegacyMigrationFinalize(f.options),
+                  argv: ['finalize', f.operationId, '--json'],
+                })
+              )?.status,
+            ).toBe('ok')
+          } finally {
+            await f.close()
+          }
+        }),
       180_000,
     )
   }
@@ -462,28 +416,7 @@ describeRfc398Postgresql('RFC-398 epoch-1 finalize release equivalence', () => {
           const files = homeState(f.appHome)
           const rows = await collectFinalizeSnapshot(f.database.sql, tables)
           for (const verb of ['status', 'finalize']) {
-            const child = Bun.spawn(
-              [
-                ...resolveBackendCliCommand({ env: f.options.env }),
-                'db',
-                'migration',
-                verb,
-                f.operationId,
-                '--json',
-              ],
-              {
-                cwd: resolve(import.meta.dirname, '..'),
-                env: f.options.env,
-                stdout: 'pipe',
-                stderr: 'pipe',
-                timeout: 60_000,
-              },
-            )
-            const [exit, out, err] = await Promise.all([
-              child.exited,
-              new Response(child.stdout).text(),
-              new Response(child.stderr).text(),
-            ])
+            const { exit, out, err } = await migrationCommand(f, verb, f.options.env)
             expect({ exit, answer: `${out}${err}`.trim() }, verb).toEqual({
               exit: 1,
               answer: installationBelowFloor(UPGRADE_FLOOR, { restorePending: false }),

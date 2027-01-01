@@ -2413,12 +2413,11 @@ function registerMrBridgeSuite(
   )
 }
 
-// Keep all 38 cases serial on both SQLite and PostgreSQL: under Bun 1.4.3,
-// running `test.concurrent` across ~1,500 git/verification `Bun.spawn` calls
-// interleaved with `Bun.spawnSync` intermittently leaves unreaped zombie
-// children whose `proc.exited` never resolves (120s timeout). Reusing the git
-// template repo (`cpSync`) and observing the host verification environment once
-// per process keeps the serial suite fast without tripping the Bun spawn race.
+// Keep all 38 cases serial on both SQLite and PostgreSQL. Side by side under Bun 1.4.3, one of their ~1,500 children
+// (git, verification) now and then became an unreaped zombie whose `proc.exited` never resolved (120s timeout). What does
+// this was found in other files on 2026-12-31: a case beside it that waits in `expect(…).rejects` (docs/dev-gotchas.md,
+// "在匹配器里等"); this file has twenty of those. It was not tried here. Reusing the git template repo (`cpSync`) and
+// observing the host verification environment once per process keeps the serial suite fast.
 describeEachProvider('RFC-396 MR candidate bridge', (harness) => {
   registerMrBridgeSuite(
     harness,

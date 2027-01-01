@@ -447,6 +447,25 @@ function replacedModules(file: string, text: string): string[] {
   return found
 }
 
+/** Whether a file of `bun:test` runs cases side by side and also waits inside a matcher; what a comment or a string says is neither. */
+function waitsInAMatcherBesideOthers(file: string, text: string): boolean {
+  if (!text.includes("'bun:test'")) return false
+  if (!/\.\s*concurrent\b/.test(text) || !/\.\s*(?:rejects|resolves)\b/.test(text)) return false
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
+  let areSideBySide = false
+  let waits = false
+  const visit = (node: ts.Node): void => {
+    if (ts.isPropertyAccessExpression(node)) {
+      const of = node.expression.getText(source)
+      if (node.name.text === 'concurrent') areSideBySide ||= /^(?:test|it|describe)\b/.test(of)
+      if (/^(?:rejects|resolves)$/.test(node.name.text)) waits ||= /^expect\s*\(/.test(of)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return areSideBySide && waits
+}
+
 /** `file: path` for every replaced module that is no file; `@/` is the `src/` of the file's own package. */
 function missingReplacedModules(
   file: string,
@@ -859,4 +878,41 @@ describe('repository test-suite policy', () => {
         '前两类在 PostgreSQL 的真实往返上必然间歇性红，而且在本机永远是绿的。',
     ).toEqual([])
   }, 60_000)
+
+  // 2026-12-31 —— `rfc398-rfc349-finalize` 在 CI 上四次、`rfc213-restore` 在 macOS 上多次挂满时限，子进程都早已做完退出。
+  // Bun 1.4.3 的 `expect(promise).rejects` / `.resolves` 在匹配器里再转一圈事件循环，外面那一圈取回来、还没有派发的事件就
+  // 丢了；管道可读与子进程退出只报一次，丢了就再也等不到。几条用例同时跑，丢的是旁边那条用例的。
+  test('cases that run side by side do not wait inside a matcher', () => {
+    const offenders = getTestFileInventory().filter(({ portableRel, text }) =>
+      waitsInAMatcherBesideOthers(portableRel, text),
+    )
+    expect(
+      offenders.map(({ portableRel }) => portableRel),
+      '几条用例同时跑的文件里有 `await expect(promise).rejects` 或 `.resolves`：旁边那条用例的子进程会因此丢掉输出或' +
+        '“已退出”，一直等到时限。先等出结果再断言：`expect(await rejectionOf(work)).toMatchObject(…)`' +
+        '（tests/helpers/rejectionOf.ts）、`expect(await work)…`。见 docs/dev-gotchas.md“在匹配器里等”。',
+    ).toEqual([])
+  }, 60_000)
+
+  test('negative control: a matcher that waits is seen beside concurrent cases only', () => {
+    const waits = 'await expect(work()).rejects.toThrow()'
+    const asked = (body: string, runner = 'bun:test') =>
+      waitsInAMatcherBesideOthers('a.test.ts', `import { expect, test } from '${runner}'\n${body}`)
+    expect(asked(`test.concurrent('a', async () => { ${waits} })`)).toBe(true)
+    expect(asked(`describe.concurrent('a', () => { test('b', async () => { ${waits} }) })`)).toBe(
+      true,
+    )
+    expect(
+      asked(
+        `test.concurrent.each([1])('a', async () => {})\n${waits.replace('rejects', 'resolves')}`,
+      ),
+    ).toBe(true)
+    expect(asked(`test('a', async () => { ${waits} })`)).toBe(false)
+    expect(asked(`// not test.concurrent(…)\ntest('a', async () => { ${waits} })`)).toBe(false)
+    expect(
+      asked(`test.concurrent('a', async () => { expect(await rejectionOf(work())).toBe(1) })`),
+    ).toBe(false)
+    expect(asked(`// ${waits}\ntest.concurrent('a', async () => {})`)).toBe(false)
+    expect(asked(`test.concurrent('a', async () => { ${waits} })`, 'vitest')).toBe(false)
+  })
 })

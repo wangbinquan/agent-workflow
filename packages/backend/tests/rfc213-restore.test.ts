@@ -102,23 +102,11 @@ function restoreOperationsOf(appHome: string) {
 // 一个说得出理由的预算，而不是把「重跑就过了」当通过依据；真挂住的用例照样会红。
 setDefaultTimeout(30_000)
 
-// 本文件的用例**逐条顺序跑，不用 `test.concurrent`**（2026-12-02，RFC-635 托管验收）。
-// RFC-632 把它们改成了并发，随后 macOS 上不时有一条卡满超时（backend-macos-nightly
-// 46264984428 的 30 秒、46838438935 的 RFC-213 G4a；`36edfe261` 以为是排队慢，把预算放到
-// 90 秒，卡住的那条就改成卡满 90 秒）。它不是慢，是等不到子进程结束：
-//   - 现象：某一个 `tar` 子进程已经退出（`ps` 里是僵尸进程），`proc.exited` 却一直不兑现，
-//     备份停在 `tarGz` 的 `await proc.exited` 上；把每次 spawn 与「看到退出」都打出来，
-//     只有这一个 pid 没有后半句。
-//   - 本机（macOS、Bun 1.4.3）稳定复现：`bun test --isolate --randomize --seed=4242
-//     --timeout=15000 tests/rfc213-restore.test.ts` 每次都有一条卡满，换种子、不随机也一样。
-//     试出来的最小触发是「拒绝恢复」那一组里的三条同时跑（raw/logical 不一致 + 更高版本的
-//     备份 + `--no-safety-backup`）；试过的五种两条组合都不卡。
-//   - 只在 `bun test` 的并发用例里出现：同样这三条的用例体放进普通 bun 进程同时跑 6 轮、
-//     三份真实备份同时做 12 轮，都没有卡住；几种只起子进程 / worker 的最小脚本也没有复现。
-//     Ubuntu 的 CI 上没有出现过。运行时里的确切触发条件没有查到。
-// 所以这里只去掉并发，不改产品代码：顺序跑 17 条约 8 秒（并发不卡时约 5 秒）。
-// 本仓其余用 `test.concurrent` 且会起子进程的文件，本机逐个跑了 14 个都没有卡住（要
-// PostgreSQL 的 `rfc398-postgresql-provisioning` 没跑）。
+// 本文件的用例**逐条顺序跑，不用 `test.concurrent`**（2026-12-02，RFC-635 托管验收）。RFC-632 把它们改成并发，随后 macOS
+// 上不时有一条卡满时限（backend-macos-nightly 46264984428、46838438935）：某一个 `tar` 子进程已经退出（`ps` 里是僵尸进程），
+// `proc.exited` 却一直不兑现。原因 2026-12-31 查清，不在产品里：旁边的用例正在 `await expect(…).rejects` 里等，Bun 1.4.3 为它
+// 再转一圈事件循环，外面那一圈还没有派发的“已退出”就丢了（docs/dev-gotchas.md“在匹配器里等…”）。拿当时的文件试过：五个
+// 种子里四个卡满；只把五处 `.rejects` 换成先等出结果再断言，同样的五个种子都过。顺序跑约 8 秒，并发约 5 秒，没有改回去。
 
 const tmps: string[] = []
 function tmp(prefix: string): string {

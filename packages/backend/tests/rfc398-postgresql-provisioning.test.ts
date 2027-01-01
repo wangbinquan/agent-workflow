@@ -21,6 +21,7 @@ import { preparePostgresqlScratch } from '@/platform/persistence/migration/freez
 import { createEpochSwitchApplication } from '@/modules/system-operations/application/epochSwitch/application'
 import { createEpochSwitchJournal } from '@/modules/system-operations/domain/epochSwitch/model'
 import { epochRunIdentity } from '@/modules/system-operations/domain/epochSwitch/transitions'
+import { rejectionOf } from './helpers/rejectionOf'
 import { makeSwitchFixture } from './helpers/rfc395V3SwitchFixture'
 import { describeRfc398Postgresql, rfc398Postgresql, pgQuote } from './helpers/rfc398Postgresql'
 import type { PostgresqlPool } from '@/platform/persistence/postgresqlRuntime'
@@ -122,13 +123,11 @@ describeRfc398Postgresql('RFC-398 PostgreSQL provisioning', () => {
           [request.generationId, request.sessionOperationId, request.runId],
         )
         expect(await port.prepare(request)).toEqual(first)
-        await expect(port.prepare({ ...request, generationId: 'dbg_wrong' })).rejects.toMatchObject(
-          {
-            code: 'postgresql-target-not-empty',
-          },
-        )
+        expect(
+          await rejectionOf(port.prepare({ ...request, generationId: 'dbg_wrong' })),
+        ).toMatchObject({ code: 'postgresql-target-not-empty' })
         await target.unsafe("UPDATE agent_workflow_meta.generations SET state='retired'")
-        await expect(port.prepare(request)).rejects.toMatchObject({
+        expect(await rejectionOf(port.prepare(request))).toMatchObject({
           code: 'postgresql-target-not-empty',
         })
         expect(
@@ -196,7 +195,7 @@ describeRfc398Postgresql('RFC-398 PostgreSQL provisioning', () => {
             .map((name) => readFileSync(join(ledger, name), 'utf8')),
         ).toEqual(bytes)
         await f.connect(first.target.database).unsafe('CREATE TABLE occupied(id integer)')
-        await expect(port.prepare(request)).rejects.toMatchObject({
+        expect(await rejectionOf(port.prepare(request))).toMatchObject({
           code: 'postgresql-target-not-empty',
         })
         const retained = await port.retained()
@@ -320,9 +319,11 @@ describeRfc398Postgresql('RFC-398 PostgreSQL provisioning', () => {
         })
         const receipt = await port.prepare(request)
         expect(receipt.target.profileRef).toBe('env:AGENT_WORKFLOW_EPOCH_TARGET_URL')
-        await expect(
-          port.prepare({ ...request, runId: 'next', generationId: 'dbg_next_run' }),
-        ).rejects.toMatchObject({ code: 'postgresql-target-not-empty' })
+        expect(
+          await rejectionOf(
+            port.prepare({ ...request, runId: 'next', generationId: 'dbg_next_run' }),
+          ),
+        ).toMatchObject({ code: 'postgresql-target-not-empty' })
         await preparePostgresqlScratch({
           runtime: f.runtime(scratch.database),
           sourceFingerprint: null,
@@ -330,7 +331,7 @@ describeRfc398Postgresql('RFC-398 PostgreSQL provisioning', () => {
           bindingDigest: 'x',
           reset: true,
         })
-        await expect(port.prepare(request)).rejects.toMatchObject({
+        expect(await rejectionOf(port.prepare(request))).toMatchObject({
           code: 'postgresql-scratch-not-empty',
         })
       } finally {
@@ -364,7 +365,7 @@ describeRfc398Postgresql('RFC-398 PostgreSQL provisioning', () => {
           ...options,
           env: { SOURCE: source.url },
         })
-        await expect(derived.prepare(request)).rejects.toMatchObject({
+        expect(await rejectionOf(derived.prepare(request))).toMatchObject({
           code: 'postgresql-target-not-empty',
         })
         const explicit = await f.create()
@@ -393,12 +394,14 @@ describeRfc398Postgresql('RFC-398 PostgreSQL provisioning', () => {
         )
         // Once provisioned, a different explicit database cannot silently move this run.
         const other = await f.create()
-        await expect(
-          createServerUpgradeProvisioning({
-            ...options,
-            env: { ...env, AGENT_WORKFLOW_EPOCH_TARGET_URL: other.url },
-          }).prepare(request),
-        ).rejects.toMatchObject({ code: 'postgresql-allocation-binding-changed' })
+        expect(
+          await rejectionOf(
+            createServerUpgradeProvisioning({
+              ...options,
+              env: { ...env, AGENT_WORKFLOW_EPOCH_TARGET_URL: other.url },
+            }).prepare(request),
+          ),
+        ).toMatchObject({ code: 'postgresql-allocation-binding-changed' })
       } finally {
         await f.close()
       }

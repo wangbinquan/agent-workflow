@@ -822,6 +822,20 @@ RFC-717 的池同步让共享单元重新分组，`rfc370-m3-event-inbox` 先在
   - `packages/shared` 与 `packages/system-mocks` 的用例：在各自的目录里跑 `bun test`，那里没有 `bunfig.toml`；后者起真的服务，尤其要按上面的做法写。
   - `packages/frontend`（Vitest）与 `e2e/`（Playwright）：不用 Bun 的 `expect`，没有这个毛病。
   - 用例自己起的 Worker 线程，以及不是从那两处启动的 `bun test` 的子进程：预加载不进去。
+- 同一种等法还有第二个后果，这个定时器管不到，见下一节。
+
+## 在匹配器里等，旁边的子进程会从此没有声音：它早就做完退出了，用例还在等它的输出或 `exited`（2026-12-31 查清）
+
+- **症状**：起子进程的用例时有时无地挂满时限（30、90、180 秒都见过），子进程却早已做完：`ps` 里是僵尸进程，或者该写的都写好了、锁也放开了。用例这一头等不到它的输出，或者等不到 `proc.exited`。加大上限，它就挂满更大的上限。
+- **原因**：`bun:test` 的 `expect(promise).rejects` / `.resolves` 在匹配器里再转一圈事件循环（上一节）。外面那一圈已经从系统取回一批事件、还没有派发完，里面这一圈就把同一个数组盖掉，没派发的从此丢了。
+  会重复通知的不要紧；子进程的管道（Linux 上 `EPOLLONESHOT`，macOS 上 `EV_DISPATCH`）与 macOS 上子进程的退出只通知一次，丢了就再也等不到。`expect(fn).toThrow()` 里 `fn` 返回 promise、`expect.extend` 里返回 promise 的匹配器也是这样等的。
+  这是 Bun 的公开缺陷 50427（oven-sh/bun），1.5.0（2026-12-18）修好；本仓锁在 1.4.3。只有用例会碰上：产品代码不用 `bun:test`，也没有用另一处会再转一圈的 `HTMLRewriter`。
+- **量到的**（Bun 1.4.3，几条用例同时起子进程，旁边有一条在 `.rejects` 里等，与“先等出结果再断言”对照）：Linux 上 4,500 个子进程丢了 15 份输出；macOS 上 900 个丢了 23 份输出和 23 次退出；先等出结果的两边都是 0。
+  拿 2026-12-02 那份每次都卡的 `rfc213-restore` 试：五个种子里四个挂满；只把五处 `.rejects` 换掉，同样的五个种子全过。
+- **怎样认**：Linux 上看测试进程的 `/proc/<pid>/fdinfo/<epoll 的 fd>`，那根管道的 `events` 是 `40000000`：已经通知过，没有重新登记。macOS 上看子进程：`ps -Ao pid,ppid,stat,command`，状态 `Z`。
+- **做法**：等的时候旁边可能还有子进程在跑，就先等出结果再断言：`expect(await rejectionOf(work)).toMatchObject(…)`（`packages/backend/tests/helpers/rejectionOf.ts`）、`expect(await work)…`。
+  几条用例同时跑（`test.concurrent`）的文件由 `test-suite-policy.test.ts` 的“cases that run side by side do not wait inside a matcher”拦着。
+- **规则拦不到的**：一条用例自己一边让子进程跑、一边在匹配器里等，也会丢，只是少见。遇到“子进程早已结束、用例还在等”，先看同一时刻有没有谁在 `.rejects` / `.resolves` 里等，再去查管道与锁。
 
 ## 被墙钟上限或手动中断杀掉的 `bun test` 会留下孤儿子进程：负载异常时先查 PPID 为 1 的测试进程（2026-12-09 实撞）
 
@@ -10684,7 +10698,8 @@ PostgreSQL 的 UPDATE 写出新的行版本，没有 `ORDER BY` 的扫描于是�
   - 看耗时是不是**正好等于上限**（`[90002ms]`），以及把上限加大之后它是不是跟着变大；
   - 卡住期间看测试进程的子进程：`ps -Ao pid,ppid,stat,command | awk '$2==<pid>'`，状态 `Z` 就是已退出没被收走；
   - 在 `Bun.spawn` 外面临时包一层，打印 `spawn pid=…` 与 `exit seen pid=…`，缺后半句的那个 pid 就是它。
-  本机（macOS、Bun 1.4.3）`bun test --isolate --randomize --seed=4242 --timeout=15000 tests/rfc213-restore.test.ts` 每次复现，三条用例同时跑就够；同样的用例体放进普通 bun 进程同时跑、三份真实备份同时做都不卡，Ubuntu 的 CI 上没出现过；运行时里的确切触发条件没有查到。处置是这份文件不再并发（17 条约 8 秒）。**给会起子进程并等它结束的用例加 `test.concurrent` 之前，先在 macOS 上用几个种子各跑几遍**；其余 14 个这样的文件这次本机逐个跑过，没有卡住。
+  本机（macOS、Bun 1.4.3）`bun test --isolate --randomize --seed=4242 --timeout=15000 tests/rfc213-restore.test.ts` 每次复现，三条用例同时跑就够；同样的用例体放进普通 bun 进程同时跑、三份真实备份同时做都不卡，Ubuntu 的 CI 上没出现过；运行时里的确切触发条件当时没有查到，2026-12-31 查清了：旁边的用例在 `.rejects` 里等，见“在匹配器里等”一节，Linux 上同样会。处置是这份文件不再并发（17 条约 8 秒）。
+  **给会起子进程并等它结束的用例加 `test.concurrent` 之前，先把文件里的 `.rejects` / `.resolves` 换成先等出结果再断言**（有规则拦着）；其余 14 个这样的文件当时本机逐个跑过，没有卡住。
 
 ## 只在 tag 上跑的发版门，平时没有任何实跑证据（2026-12-02，v0.20.0 发版前复核）
 
