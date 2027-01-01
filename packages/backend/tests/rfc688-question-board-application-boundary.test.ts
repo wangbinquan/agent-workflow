@@ -933,9 +933,8 @@ describe('RFC-688 ① the placement', () => {
           ])
       expect(reexported).toEqual([])
       expect(takenFromOld).toEqual([])
-      // The production copies of the same names (the scheduler's all-role park, task-execution's recovery read) stay.
+      // The production copy of the same name (task-execution's recovery read) stays.
       expect(gone.sort()).toEqual([
-        `${CO}infrastructure/taskDagCollaborationOperations#loadUndispatchedParkTargets`,
         'modules/task-execution/infrastructure/taskRecoveryOperations#hasUndispatchedDesignerQuestions',
       ])
       // The route contract keeps the one declaration of the reassign result.

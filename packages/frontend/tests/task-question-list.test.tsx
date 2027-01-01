@@ -625,6 +625,46 @@ describe('TaskQuestionList batch-dispatch（全下、无逐卡勾选）', () => 
     expect(screen.queryByTestId('tq-batch-dispatch')).toBeNull()
   })
 
+  // Until 2026-12-31 the button stayed with nothing else to send: whoever pressed it was told that the node is not through yet,
+  // and to come back, though the card goes by itself then (RFC-120 §18.5). It goes along with others: one of those may be for a
+  // node behind its node that has never run, and cannot be sent without it.
+  test('排着队、会自己发出去的卡不算进数字，有别的要发时跟着一起发；只剩这样的卡时没有批量下发栏', async () => {
+    const post = vi.spyOn(api, 'post').mockResolvedValue(undefined as never)
+    vi.spyOn(api, 'get').mockResolvedValue([] as never)
+    const queued = {
+      phase: 'staged',
+      staged: true,
+      sealed: true,
+      autoDispatchDeferred: true,
+    } as const
+    const { unmount } = await wrap([entry({ id: 'w1', questionId: 'q-w1', ...queued })])
+    expect(screen.getByTestId('tq-auto-dispatch-chip-w1')).toBeTruthy()
+    expect(screen.queryByTestId('tq-batch-dispatch-bar')).toBeNull()
+    unmount()
+
+    await wrap([
+      entry({ id: 'w1', questionId: 'q-w1', ...queued }),
+      entry({ id: 's1', questionId: 'q-s1', ...queued, autoDispatchDeferred: false }),
+      // 一张卡两行，只有一行在排队：整组一起发（AC-3）。
+      entry({ id: 'a1', questionId: 'q-a1', ...queued }),
+      entry({
+        id: 'a2',
+        questionId: 'q-a1',
+        roleKind: 'designer',
+        ...queued,
+        autoDispatchDeferred: false,
+      }),
+    ])
+    const button = screen.getByTestId('tq-batch-dispatch')
+    expect(button.textContent).toContain('3')
+    fireEvent.click(button)
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith('/api/tasks/task-1/questions/dispatch', {
+        entryIds: ['w1', 's1', 'a1', 'a2'],
+      }),
+    )
+  })
+
   test('409 in-flight 带 details.nodeId → 错误提示含节点 label（nodeOptions 映射）', async () => {
     vi.spyOn(api, 'post').mockRejectedValue(
       new ApiError(409, 'task-question-node-dispatch-in-flight', 'node busy', {
@@ -638,6 +678,24 @@ describe('TaskQuestionList batch-dispatch（全下、无逐卡勾选）', () => 
     await waitFor(() => expect(document.querySelector('.error-box')).toBeTruthy())
     // RFC-133: the banner names the blocker node (label resolved via nodeOptions).
     expect(document.querySelector('.error-box')?.textContent ?? '').toContain('fixer')
+  })
+
+  // 前面那条移出去了、只剩给从没执行过的节点的这一条，单独发不出去：说清为什么，怎么办（2026-12-31）。
+  test('409 目标节点还没有执行过 → 说明是哪一个、为什么、两种办法', async () => {
+    vi.spyOn(api, 'post').mockRejectedValue(
+      new ApiError(409, 'task-question-unsafe-dispatch-target', 'no prior node_run to inherit', {
+        nodeId: 'fixer',
+      }),
+    )
+    await wrap(
+      [entry({ id: 's1', phase: 'staged', staged: true, sealed: true })],
+      [{ id: 'fixer', label: 'Fixer' }],
+    )
+    fireEvent.click(screen.getByTestId('tq-batch-dispatch'))
+    const banner = await screen.findByText(/“Fixer”(还没有执行过| has not run yet)/)
+    expect(banner.closest('.error-box')?.textContent).toMatch(
+      /改派给已经执行过的节点|a node that has run/,
+    )
   })
 
   test('409 in-flight 无 details → 回退静态文案（仍显示 ErrorBanner）', async () => {

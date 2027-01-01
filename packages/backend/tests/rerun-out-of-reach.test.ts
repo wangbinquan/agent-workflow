@@ -378,24 +378,47 @@ describe('the last run of a node, where that one runs now', () => {
   const last = (nodeId: string, ...texts: string[]) =>
     createRerunReach(nested, runs(...texts)).lastRun(nodeId)
 
-  // Another run would take its place, and what this one has changed would be lost.
-  test('its agent has ended, and the merge was not made, or waits for a person, or broke off', () => {
-    for (const mergeState of ['isolating', 'pending-merge', 'conflict-human', 'merge-failed']) {
+  // Another run would take its place, and what this one has changed would be lost. Of these, only a merge that is being made
+  // comes to its end by itself.
+  const NEITHER = {
+    isNotMerged: false,
+    isAtWork: false,
+    isMergeWithAPerson: false,
+    isYetToBegin: false,
+  }
+  test.each([
+    ['isolating', { isAtWork: true }],
+    ['pending-merge', { isAtWork: true }],
+    ['conflict-human', { isMergeWithAPerson: true }],
+    ['merge-failed', {}],
+  ])(
+    'its agent has ended, and the merge was not made, or waits for a person, or broke off: %s',
+    (mergeState, whoseTurn) => {
+      const about = { ...NEITHER, isNotMerged: true, ...whoseTurn }
       const alone = ['loop:interrupted', `asker:done@loop ${mergeState}`]
-      expect(last('asker', ...alone)).toEqual({ id: 'r1', isNotMerged: true })
+      expect(last('asker', ...alone)).toEqual({ id: 'r1', ...about })
       const deeper = ['loop:interrupted', 'git:interrupted@loop', `writer:done@git ${mergeState}`]
-      expect(last('writer', ...deeper)).toEqual({ id: 'r2', isNotMerged: true })
-      expect(last('loop', `loop:done ${mergeState}`)).toEqual({ id: 'r0', isNotMerged: true })
-    }
-  })
+      expect(last('writer', ...deeper)).toEqual({ id: 'r2', ...about })
+      expect(last('loop', `loop:done ${mergeState}`)).toEqual({ id: 'r0', ...about })
+    },
+  )
 
   test.each([
-    ...['done', 'done merged', 'done abandoned'],
-    ...['running isolating', 'interrupted isolating', 'failed isolating', 'pending'],
-  ])('nothing is left to merge of one that is %s', (about) => {
+    ['done', NEITHER],
+    ['done merged', NEITHER],
+    ['done abandoned', NEITHER],
+    ['interrupted isolating', NEITHER],
+    ['failed isolating', NEITHER],
+    ['canceled isolating', NEITHER],
+    ['running', { ...NEITHER, isAtWork: true }],
+    ['running isolating', { ...NEITHER, isAtWork: true }],
+    // It has its folder: it is just about to start, or another service has taken it over with its agent at work.
+    ['pending isolating', { ...NEITHER, isAtWork: true }],
+    ['pending', { ...NEITHER, isYetToBegin: true }],
+  ])('nothing is left to merge of one that is %s', (about, expected) => {
     const [status, ...mergeState] = about.split(' ')
     const texts = ['loop:interrupted', [`asker:${status}@loop`, ...mergeState].join(' ')]
-    expect(last('asker', ...texts)).toEqual({ id: 'r1', isNotMerged: false })
+    expect(last('asker', ...texts)).toEqual({ id: 'r1', ...expected })
   })
 
   test('only the newest one there counts, and none from an earlier round or an earlier body', () => {

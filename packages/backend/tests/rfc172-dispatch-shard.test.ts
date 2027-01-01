@@ -593,7 +593,7 @@ describeEachProvider(
       )
       expect(SVC).toContain("if (target !== '__wg_member__') return")
       expect(SVC.replace(/\s+/g, ' ')).toContain(
-        'isTurnEngineTaskSubject(taskSubjectFromDefinition(t), t.workgroupConfig?.launch.mode)',
+        'isTurnEngineTaskSubject(taskSubjectFromDefinition(task), task.workgroupConfig?.launch.mode)',
       ) // P2 gating
       expect(SVC).toContain('manual-question-workgroup-member-target')
       const DISP = readFileSync(

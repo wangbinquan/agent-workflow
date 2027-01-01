@@ -6921,7 +6921,6 @@ export interface Resources {
     dispatchInFlightNode: string
     dispatchDesignerNotReady: string
     dispatchRoundMultiTarget: string
-    dispatchUnsafeTarget: string
     dispatchNotDeferred: string
     addQuestion: string
     manualSource: string
@@ -14696,10 +14695,12 @@ export const zhCN: Resources = {
     'task-question-target-changed': '筹划下发期间该问题被改派了，请刷新后重试。',
     'task-question-snapshot-unparseable': '任务的工作流快照损坏，无法计算下发目标。',
     'task-question-designer-not-ready': '目标节点还有未完成的反问，暂时无法下发。',
-    'task-question-node-dispatch-in-flight': '目标节点有未完成的重跑义务，暂时无法下发。',
+    'task-question-node-dispatch-in-flight': '目标节点还没有做完，暂时无法下发。',
     'task-question-borrow-ledger-conflict': '该节点存在多条未完成的改派记录，暂时无法下发。',
     'task-question-home-multi-borrow': '该节点已有问题被改派到不同处理者，存在冲突。',
-    'task-question-unsafe-dispatch-target': '目标节点没有可继承的运行记录，无法安全下发。',
+    'task-question-unsafe-dispatch-target': '“{{node}}”还没有执行过，问题单独发不到它手里。',
+    'task-question-unsafe-dispatch-target__hint':
+      '请改派给已经执行过的节点，或者和给它前面节点的问题一起下发。',
     'task-question-target-in-fan-out': '“{{node}}”在分片包装器里，那里的节点不读看板上的问题。',
     'task-question-target-in-fan-out__hint': '请交给别的节点。',
     'task-question-target-will-not-rerun':
@@ -15843,12 +15844,11 @@ export const zhCN: Resources = {
     batchDispatch: '批量下发',
     batchDispatchCount: '全部下发（{{count}}）',
     dispatchTargetChanged: '目标已变，请重试',
-    dispatchInFlight: '该节点正在重跑，请等其完成后再下发',
+    dispatchInFlight: '该节点还没有做完，请等它做完再下发',
     dispatchInFlightNode:
-      '节点 {{node}} 还有未完成的重跑（或不同类型的已下发问题在途），请等其完成后再下发',
+      '节点 {{node}} 还没有做完（正在执行，或者之前下发给它的问题还没有处理完），请等它做完再下发',
     dispatchDesignerNotReady: '设计者尚未就绪，暂时无法下发',
     dispatchRoundMultiTarget: '同一轮的问题被指派到了多个处理节点；v1 需先统一为单一处理节点再下发',
-    dispatchUnsafeTarget: '所选处理节点当前不可安全下发',
     dispatchNotDeferred: '该任务未开启延迟下发，手动问题无法下发执行',
     addQuestion: '+ 新增问题',
     manualSource: '手动',

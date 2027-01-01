@@ -17,6 +17,10 @@
 //
 // 2026-12-30 re-recorded: where the board reads the places of the runs, it reads what each of them has read as well, and a refused dispatch
 // (D01) reads them too. Checked the same way: these reads are all that moved.
+//
+// 2026-12-31 re-recorded: D01's refusal names the node and the questions in its details, and a list that holds a question in the
+// queue (L02) reads the task's workflow once, to say whether that one goes by itself (RFC-120 §18.5). Without these two the old
+// recordings fit on both engines, call by call.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

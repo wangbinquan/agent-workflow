@@ -16,7 +16,11 @@ import {
 // 事务是中立的 `PersistenceTx`：调用方（task-execution 的 park 原子）在
 // `withTaskExecutionSerializable` 体内把它交进来，本文件只做 collaboration 自己的投影与记账。
 
-import type { TaskNodeRunReads } from '@/modules/task-execution/public/types'
+import {
+  isTurnEngineTaskSubject,
+  taskSubjectFromDefinition,
+} from '@/modules/task-execution/public/queries'
+import type { TaskGateQueries, TaskNodeRunReads } from '@/modules/task-execution/public/types'
 import type {
   ConsumedInputsParticipantInTx,
   HumanGatePersistenceParticipantInTx,
@@ -34,6 +38,7 @@ import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { chunkedAll } from '@/platform/persistence/sqlChunk'
 import { manualQuestionRefusedOn } from '../application/clarify/rerunLedger'
+import { nodesAtWork, rerunReachOf } from '../application/questions/rerunReach'
 import type {
   HumanGateNodeRunLifecycleParticipantInTx,
   HumanGateNodeRunMintInput,
@@ -41,6 +46,7 @@ import type {
   HumanGateOpenParticipantResult,
 } from '../application/ports/humanGateOpenParticipant'
 import { HumanGateOperationError } from '../domain/humanGateOperation'
+import { parseDefinition } from '../domain/questionDispatchPlan'
 import {
   decodeClarifyGateOpenManifest,
   type ClarifyGateOpenManifest,
@@ -51,6 +57,7 @@ import {
 } from '../domain/manualQuestionOpen'
 import { decodeReviewGateOpenManifest, type ReviewGateOpenManifest } from '../domain/reviewGateOpen'
 import { appendHumanGateOpenedCommittedEvent } from './collaborationCommittedEvents'
+import { taskRunPlaces } from './taskRunPlaces'
 
 interface PreparedOpenManifest {
   readonly schemaVersion: 1 | 2
@@ -601,6 +608,7 @@ export class DatabaseHumanGateOpenParticipantInTx implements HumanGateOpenPartic
     private readonly consumedInputs: ConsumedInputsParticipantInTx<PersistenceTx>,
     // RFC-485: Task Execution's node-run reads on the same transaction, injected with the other task participants.
     private readonly nodeRuns: TaskNodeRunReads,
+    private readonly tasks: Pick<TaskGateQueries, 'listDispatchContexts'>,
     private readonly historyRestrictions: HistoryRestrictionPort,
     // RFC-654: Task Execution's in-transaction writer for the gate-opened text event (`appendTextEvent`).
     private readonly textEvents: HumanGateTextEvents,
@@ -637,22 +645,50 @@ export class DatabaseHumanGateOpenParticipantInTx implements HumanGateOpenPartic
       .select()
       .from(taskQuestions)
       .where(eq(taskQuestions.taskId, taskId))
+    const targets = new Map(
+      prepared.map((operation) => {
+        const { question } = decodeManualQuestionOpenManifest(operation.manifestJson)
+        // Where the question goes now: it may have been given to another node since it was written.
+        const row = questions.find((candidate) => candidate.id === question.id)
+        return [operation.id, row?.overrideTargetNodeId ?? row?.defaultTargetNodeId ?? null]
+      }),
+    )
+    const nodeIds = new Set([...targets.values()].filter((nodeId) => nodeId !== null))
+    const waitedFor = new Set(await this.nodesAtWorkTx(taskId, nodeIds))
     const dispatched = questions.filter((question) => question.dispatchedAt !== null)
     const runs = await this.nodeRuns.listDispatchFacts({ taskId })
-    // One answer per node: it is read out of all the task's runs, and the questions of one node all share it.
-    const refusals = new Map<string, boolean>()
-    const due: string[] = []
-    for (const operation of prepared) {
-      const { question } = decodeManualQuestionOpenManifest(operation.manifestJson)
-      // Where the question goes now: it may have been given to another node since it was written.
-      const row = questions.find((candidate) => candidate.id === question.id)
-      const target = row?.overrideTargetNodeId ?? row?.defaultTargetNodeId ?? null
-      if (target !== null && !refusals.has(target)) {
-        refusals.set(target, await manualQuestionRefusedOn(target, dispatched, runs))
-      }
-      if (target === null || refusals.get(target) !== true) due.push(operation.id)
-    }
-    return due
+    for (const nodeId of nodeIds)
+      if (await manualQuestionRefusedOn(nodeId, dispatched, runs)) waitedFor.add(nodeId)
+    return [...targets].flatMap(([operationId, nodeId]) =>
+      nodeId !== null && waitedFor.has(nodeId) ? [] : [operationId],
+    )
+  }
+
+  /** Those of the nodes that a question is not sent to yet, by the rule of the sending itself (`planDispatchFrontier`). */
+  private async nodesAtWorkTx(
+    taskId: string,
+    nodeIds: ReadonlySet<string>,
+  ): Promise<readonly string[]> {
+    const [task] = await this.tasks.listDispatchContexts([taskId])
+    const definition = parseDefinition(task?.workflowSnapshot ?? '')
+    if (
+      task === undefined ||
+      definition === null ||
+      isTurnEngineTaskSubject(taskSubjectFromDefinition(task), task.workgroupConfig?.launch.mode)
+    )
+      return []
+    const { clarifyRounds } = tablesOf(this.tx)
+    const reach = await rerunReachOf(
+      { runPlaces: () => taskRunPlaces(this.nodeRuns, taskId) },
+      taskId,
+      definition,
+    )
+    const rounds = () =>
+      this.tx
+        .select({ askingNodeRunId: clarifyRounds.askingNodeRunId })
+        .from(clarifyRounds)
+        .where(eq(clarifyRounds.taskId, taskId))
+    return (await nodesAtWork({ rounds }, taskId, reach, nodeIds)).map(({ nodeId }) => nodeId)
   }
 
   async consumeManualQuestionParkTx(input: {

@@ -16,11 +16,13 @@ import { runsByPlace, type RunsByPlace } from '../../domain/runsByPlace'
 import { holdsWork, wrappersInTheWay } from '../../domain/steppingAside'
 import { keptRuns, unfinishedBodyRun } from '../../domain/wrapperBody'
 import { wrapperInnerDescendants } from '../../domain/wrapperGraph'
+import { isAgentAtWork } from '../../domain/wrapperOpening'
 import {
   isDispatchable,
   isReviewSupersededRow,
   waitForFollowers,
   waitsForNoAnswer,
+  waitsInTheQueue,
   WRAPPER_KINDS,
   wrapperRevivalEvidence,
 } from './frontierRules'
@@ -58,6 +60,8 @@ export interface Frontier {
   /** latest awaiting_review / awaiting_human, NOT going to ready (terminal bubbling). */
   awaitingReview: string[]
   awaitingHuman: string[]
+  /** Held back by questions that go by themselves, once what they wait for is through. Nobody has anything to do for them. */
+  queued: string[]
   /** latest failed, NOT going to ready (a dispatchable failed row = pending resume, not terminal). */
   failed: string[]
   /** Those of `failed` that have done their work, but whose merge failed: nothing tries that again. With the run it was. */
@@ -195,6 +199,8 @@ async function freshestVisible(
  * @param stayedInTheWay           wrappers that were to step aside in this
  *   invocation and could not: they are not asked again, and what is in front of
  *   them keeps waiting (Frontier.stepsAside).
+ * @param queuedNodeIds            of `deferredHandlerNodeIds`, those whose
+ *   questions all go by themselves (Frontier.queued).
  */
 export async function deriveFrontier(
   selection: CurrentRuns,
@@ -221,6 +227,7 @@ export async function deriveFrontier(
   // every non-deferred task → byte-for-byte today's frontier (golden-lock).
   deferredHandlerNodeIds: ReadonlySet<string> = new Set(),
   stayedInTheWay: ReadonlySet<string> = new Set(),
+  queuedNodeIds: ReadonlySet<string> = new Set(),
 ): Promise<Frontier> {
   // Sorted once: what follows asks for every wrapper of the scope which runs are where.
   const runs = runsByPlace(rows)
@@ -320,8 +327,12 @@ export async function deriveFrontier(
         row.iteration === frame.iteration,
     )
 
+  const leftToAPerson = new Set(
+    [...deferredHandlerNodeIds].filter((nodeId) => !queuedNodeIds.has(nodeId)),
+  )
   const awaitingReview: string[] = []
   const awaitingHuman: string[] = []
+  const queued: string[] = []
   const failed: string[] = []
   const unmerged: Frontier['unmerged'] = []
   const blocked: Array<{ nodeId: string; status: string; reason: string }> = []
@@ -337,13 +348,21 @@ export async function deriveFrontier(
     // done draft is not (re-)dispatchable here — dispatchTaskQuestions stamps
     // trigger_run_id + mints the pending rerun, which the next tick picks up once
     // this node leaves the deferred set. Not when the merge of its run broke off:
-    // that has failed the node, and no answer of a person makes up for it.
+    // that has failed the node, and no answer of a person makes up for it. Nor
+    // when its agent is at work, and has outlived the service that started it: it
+    // goes on, and nobody can send it the question before it is through.
     const latest = latestPerNode.get(n.id)
     if (
       holdsUnsent.has(n.id) ||
-      (deferredHandlerNodeIds.has(n.id) && latest?.mergeState !== 'merge-failed')
+      (deferredHandlerNodeIds.has(n.id) &&
+        latest?.mergeState !== 'merge-failed' &&
+        !(latest !== undefined && isAgentAtWork(latest)))
     ) {
-      awaitingHuman.push(n.id)
+      const waitsForAPerson =
+        latest?.mergeState === 'conflict-human' ||
+        (latest !== undefined && askingRunIds.has(latest.id)) ||
+        [n.id, ...wrapperInnerDescendants(n.id, definition)].some((id) => leftToAPerson.has(id))
+      ;(waitsForAPerson ? awaitingHuman : queued).push(n.id)
       continue
     }
     // Asking agent parked on an open clarify: its `done` row is mid-conversation,
@@ -454,10 +473,7 @@ export async function deriveFrontier(
         (await isDispatchable(latest, n.kind, freshestSettled, rows, definition, runs)) ||
         (latest !== undefined &&
           WRAPPER_KINDS.has(n.kind) &&
-          waitsForNoAnswer(latest, definition, runs, {
-            askingRunIds,
-            heldBack: deferredHandlerNodeIds,
-          })))
+          waitsForNoAnswer(latest, definition, runs, { askingRunIds, heldBack: leftToAPerson })))
     if (dispatchable) {
       ready.push(n.id)
       if (isInItsOwnWay) inTheirOwnWay.add(n.id)
@@ -491,9 +507,15 @@ export async function deriveFrontier(
       case 'awaiting_review':
         awaitingReview.push(n.id)
         break
-      case 'awaiting_human':
-        awaitingHuman.push(n.id)
+      case 'awaiting_human': {
+        const isQueued = waitsInTheQueue(latest, definition, runs, {
+          askingRunIds,
+          heldBack: leftToAPerson,
+          queued: queuedNodeIds,
+        })
+        ;(isQueued ? queued : awaitingHuman).push(n.id)
         break
+      }
       case 'failed':
         failed.push(n.id)
         break
@@ -649,10 +671,28 @@ export async function deriveFrontier(
     pendingAnchors,
     awaitingReview,
     awaitingHuman,
+    queued,
     failed,
     unmerged,
     exhausted,
     blocked,
     allSettled: remainingCount === 0,
   }
+}
+
+/**
+ * The nodes that have run, with everything in front of them, and that nothing here starts again: those of the scope, and the
+ * ones in its wrappers.
+ */
+export function nodesThatAreThrough(
+  { completed, blocked }: Pick<Frontier, 'completed' | 'blocked'>,
+  definition: WorkflowDefinition,
+  upstreamsOf: Map<string, string[]>,
+): ReadonlySet<string> {
+  const haveRun = [
+    ...[...completed].filter((id) => areTransitiveUpstreamsCompleted(id, upstreamsOf, completed)),
+    // One that has asked something does not count as completed before it has run with the answer.
+    ...blocked.flatMap(({ nodeId, status }) => (status === 'done' ? [nodeId] : [])),
+  ]
+  return new Set(haveRun.flatMap((id) => [id, ...wrapperInnerDescendants(id, definition)]))
 }

@@ -8,6 +8,7 @@ import type {
 } from './nodeRunLifecyclePersistence'
 import type { ConsumedInputsParticipantInTx } from './consumedInputs'
 import type { TaskNodeRunReads } from './nodeRunQueries'
+import type { TaskGateQueries } from './taskGateQueries'
 
 type PreparedGate = Parameters<HumanGateTaskLifecycle['parkPrepared']>[0]['prepared']
 
@@ -40,6 +41,8 @@ export interface HumanGateOpenParticipantScope {
       readonly consumedInputs: ConsumedInputsParticipantInTx<PersistenceTx>
       /** RFC-485: Task Execution's node-run reads on the same transaction. */
       readonly nodeRuns: TaskNodeRunReads
+      /** What the task's questions are sent by, on the same transaction. */
+      readonly tasks: Pick<TaskGateQueries, 'listDispatchContexts'>
     },
   ): HumanGateOpenParticipantInTx
 }

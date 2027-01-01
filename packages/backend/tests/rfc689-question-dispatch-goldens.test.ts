@@ -15,6 +15,12 @@
 // RFC-751 re-recorded (2026-12-30): a dispatch reads where the runs of the task are and what each of them has read, to say who follows the
 // nodes that start again. Checked on the unhashed recordings of both engines: that read is all that was added; every outcome, row and
 // committed event is as before.
+//
+// Re-recorded in two scenes (2026-12-31): a dispatch that holds questions back puts them into the queue (`stampStaged`), right
+// after it has marked them. Checked on both engines: without this statement the old recording fits, call by call.
+//
+// Q01 and Q05b once more that day: the refusals for a node that has never run, and for a round that was given to several nodes,
+// name in their details what they are about. Without the details the old recordings fit on both engines.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

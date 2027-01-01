@@ -99,6 +99,7 @@ const ups = (m: Record<string, string[]>): Map<string, string[]> => new Map(Obje
 function scope(over: Partial<ScopeOutcomeInput> = {}): ScopeOutcomeInput {
   return {
     awaitingHuman: [],
+    queued: [],
     awaitingReview: [],
     exhausted: [],
     failed: [],
@@ -211,6 +212,65 @@ describe('RFC-095 — decideScopeOutcome priority matrix', () => {
       }),
       ffd: FFD,
       expected: { kind: 'awaiting_human', nodeId: 'h1' },
+    },
+    // What waits in the queue goes by itself: it says that the task waits only when nothing else is to be said (2026-12-31).
+    {
+      name: 'queued alone → awaiting_human, nodeId = first entry',
+      input: scope({ queued: ['q1', 'q2'] }),
+      expected: { kind: 'awaiting_human', nodeId: 'q1' },
+    },
+    {
+      name: 'queued + awaitingHuman → the one that a person has to act on',
+      input: scope({ queued: ['q1'], awaitingHuman: ['h1'] }),
+      expected: { kind: 'awaiting_human', nodeId: 'h1' },
+    },
+    {
+      name: 'queued + awaitingReview → review wins',
+      input: scope({ queued: ['q1'], awaitingReview: ['r1'] }),
+      expected: { kind: 'awaiting_review', nodeId: 'r1' },
+    },
+    {
+      name: 'queued + firstFailureDetail → failed',
+      input: scope({ queued: ['q1'], failed: ['x'] }),
+      ffd: FFD,
+      expected: { kind: 'failed', detail: { ...FFD } },
+    },
+    {
+      name: 'queued + exhausted → failed',
+      input: scope({ queued: ['q1'], exhausted: ['loopA'] }),
+      expected: {
+        kind: 'failed',
+        detail: {
+          summary: 'wrapper-loop loopA exhausted (max iterations reached)',
+          message: 'wrapper-loop-exhausted',
+          nodeId: 'loopA',
+        },
+      },
+    },
+    {
+      name: 'queued + a merge that failed before the task went on → failed',
+      input: scope({
+        queued: ['q1'],
+        failed: ['m1'],
+        unmerged: [{ nodeId: 'm1', runId: 'r1' }],
+      }),
+      expected: {
+        kind: 'failed',
+        detail: {
+          summary: 'merge failed: m1 — before the task went on',
+          message: "what 'm1' has done was not merged, and that is not tried again: retry the node",
+          nodeId: 'm1',
+        },
+      },
+    },
+    {
+      name: 'queued + failed-parked + blocked → not stalled, it still waits',
+      input: scope({
+        queued: ['q1'],
+        failed: ['f1'],
+        blocked: [{ nodeId: 'b1', status: 'running', reason: 'r' }],
+      }),
+      expected: { kind: 'awaiting_human', nodeId: 'q1' },
     },
   ]
 
@@ -351,6 +411,7 @@ type Bucket =
   | 'ready'
   | 'awaitingReview'
   | 'awaitingHuman'
+  | 'queued'
   | 'failed'
   | 'exhausted'
   | 'blocked'
@@ -361,6 +422,7 @@ function buckets(f: Frontier, nodeId: string): Bucket[] {
   if (f.ready.includes(nodeId)) out.push('ready')
   if (f.awaitingReview.includes(nodeId)) out.push('awaitingReview')
   if (f.awaitingHuman.includes(nodeId)) out.push('awaitingHuman')
+  if (f.queued.includes(nodeId)) out.push('queued')
   if (f.failed.includes(nodeId)) out.push('failed')
   if (f.exhausted.includes(nodeId)) out.push('exhausted')
   if (f.blocked.some((b) => b.nodeId === nodeId)) out.push('blocked')

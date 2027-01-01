@@ -884,10 +884,10 @@ describeEachProvider('RFC-128 P5-BC §5.2.14 questioner mixed-path write-flow', 
 
   // 2nd-gate finding 2 (reciprocal in-flight check): a concurrent dispatch of another entry
   // to the same questioner home already committed a pending cross-clarify-questioner-rerun
-  // BEFORE this answer. dispatchTaskQuestions' in-flight gate rejects the mint
-  // ('task-question-node-dispatch-in-flight'); the unified quick channel treats it as a
-  // RECOVERABLE park — the answer commits (round answered, entries sealed-undispatched),
-  // the call returns success with dispatchDeferredReason, and NO second rerun mints.
+  // BEFORE this answer. dispatchTaskQuestions' in-flight gate holds the mint back
+  // ('task-question-node-dispatch-in-flight') — the answer commits (round answered, entries
+  // sealed-undispatched, in the queue to be sent by themselves), the call returns success with
+  // dispatchDeferredReason, and NO second rerun mints.
   test('finding 2 (reciprocal) — an OPEN dispatched questioner entry on the home defers the mint (no double rerun)', async () => {
     const db = harness.db
     const { taskId } = await seedTask(db, { deferred: true })
@@ -950,7 +950,7 @@ describeEachProvider('RFC-128 P5-BC §5.2.14 questioner mixed-path write-flow', 
       answers: [makeAns('q1')],
       actor,
     })
-    // The answer is saved + parked; the mint was DEFERRED by the in-flight gate.
+    // The answer is saved + waits; the mint was DEFERRED by the in-flight gate.
     expect(res.dispatchDeferredReason).toBe('task-question-node-dispatch-in-flight')
     expect(res.dispatch.reruns).toHaveLength(0)
     const sess = (

@@ -18,8 +18,9 @@
 //    members one HEAD call each on the transaction; the runner forwards inline once; the store decides nothing;
 // ④ the transaction shape and lock B: one inline callback; the three 409s (`task-terminal`, the stale gate revision, the
 //    uncommitted same-key operation) and the three sentinels thrown inside it; the sentinels mapped by the `catch` around
-//    the runner; lock B held three times (the automatic entry's pipeline, the decision entry's pipeline after its replay
-//    read, the deferred entry's selection + pipeline + marker clear);
+//    the runner; lock B held five times (the automatic entry's pipeline, the decision entry's pipeline after its replay
+//    read, the deferred entry's selection + pipeline + marker clear, and the selection + pipeline for nodes that nothing
+//    brings to run any more);
 // ⑤ HEAD's order: the clock and id draws (count and place); the error construction sites per function (RFC-662 counts them
 //    by code: 20 in all, the unreachable multi-borrow among them); the after-commit order (nothing committed → empty;
 //    barrier only on a fresh decision; publication always; the in-transaction replay's copy; the log with its name,
@@ -190,6 +191,7 @@ const READ_MEMBERS = [
   'originFrames',
   'dispatchedEntries',
   'listDispatchFacts',
+  'isTaskDriven',
   'runIdsWithOutput',
   'targetRuns',
   'targetFamilyHistory',
@@ -219,7 +221,9 @@ const SESSION_MEMBERS = [
   'roundShards',
   'stampDispatched',
   'stampDeferredMarkers',
+  'stampStaged',
   'nodeRunMint',
+  'bindTriggerRun',
   'stampSealed',
   'humanGateProjection',
   'acceptGateDecision',
@@ -661,16 +665,17 @@ function shapeFindings(text: string): string[] {
     findings.push('the mint participant is not built once in the callback')
   return findings
 }
-/** Lock B: three holdings, the decision's replay read before it, the deferred selection and marker clear inside it. */
+/** Lock B: five holdings, the decision's replay read before it, the scheduler's three selections (and the marker clears) inside
+ *  it. */
 function lockFindings(text: string): string[] {
   const findings: string[] = []
   const all = code(USE_CASE, text)
-  if (count(all, 'getTaskQuestionWriteSem(taskId)') !== 3)
+  if (count(all, 'getTaskQuestionWriteSem(taskId)') !== 5)
     findings.push(`lock B taken ${count(all, 'getTaskQuestionWriteSem(taskId)')} times`)
   if (/\bgetTaskWriteSem\(/.test(all)) findings.push('the dispatch takes lock A')
   const auto = functionBody(USE_CASE, text, 'dispatchTaskQuestions')
   if (
-    !/const permits = dependencies\.permits; return await permits\.getTaskQuestionWriteSem\(taskId\)\.run\(\(\) => dispatchTaskQuestionsLocked\(dependencies, taskId, entryIds, actor, undefined, committedEventIdentity\)\);/.test(
+    !/const permits = dependencies\.permits; return await permits\.getTaskQuestionWriteSem\(taskId\)\.run\(\(\) => dispatchTaskQuestionsLocked\(dependencies, taskId, entryIds, actor, undefined, committedEventIdentity, mayWait\)\);/.test(
       auto,
     )
   )
@@ -686,10 +691,31 @@ function lockFindings(text: string): string[] {
   for (const step of [
     'const deferred = await dependencies.reads.deferredEntryIds(taskId);',
     'return await dispatchTaskQuestionsLocked(dependencies, taskId, ids, actor);',
-    'await dependencies.store.clearDeferredMarkers(ids, Date.now());',
+    'await dependencies.store.clearDeferredMarkers(handedBack, Date.now());',
   ])
     if (holding < 0 || deferred.indexOf(step) < holding)
       findings.push(`deferred: ${step} is not inside lock B`)
+  const handedBack = functionBody(USE_CASE, text, 'handBackDeferredTaskQuestions')
+  const kept = handedBack.indexOf(
+    'return await permits.getTaskQuestionWriteSem(taskId).run(async () => {',
+  )
+  for (const step of [
+    'await reads.deferredEntryIds(taskId)',
+    'await store.clearDeferredMarkers(queued, Date.now());',
+  ])
+    if (kept < 0 || handedBack.indexOf(step) < kept)
+      findings.push(`handed back: ${step} is not inside lock B`)
+  const leftBehind = functionBody(USE_CASE, text, 'dispatchTaskQuestionsLeftBehind')
+  const held = leftBehind.indexOf(
+    'return await permits.getTaskQuestionWriteSem(taskId).run(async () => {',
+  )
+  for (const step of [
+    'await reads.dispatchedEntries(taskId)',
+    'await reads.listDispatchFacts(taskId)',
+    'return await commitDispatchPlan(dependencies, taskId, actor, {...plan, isSent: true });',
+  ])
+    if (held < 0 || leftBehind.indexOf(step) < held)
+      findings.push(`left behind: ${step} is not inside lock B`)
   return findings
 }
 /** The clock and id draws (count and place); none in the other files. */
@@ -697,7 +723,7 @@ function drawFindings(texts: Readonly<Record<string, string>>): string[] {
   const findings: string[] = []
   const useCase = texts[USE_CASE]!
   const all = code(USE_CASE, useCase)
-  if (count(all, 'Date.now()') !== 2)
+  if (count(all, 'Date.now()') !== 3)
     findings.push(`use case: Date.now() ×${count(all, 'Date.now()')}`)
   if (count(all, 'ulid(') !== 4) findings.push(`use case: ulid( ×${count(all, 'ulid(')}`)
   const commit = functionBody(USE_CASE, useCase, 'commitDispatchPlan')
@@ -798,7 +824,7 @@ function planFindings(text: string): string[] {
     findings.push('the plan reads are not run read, then history read')
   return findings
 }
-/** The adapters: each defers one import — its entry; the entries bind statically and never wait. */
+/** The adapters: each of their calls defers one import — its entry; the entries bind statically and never wait. */
 function adapterFindings(texts: Readonly<Record<string, string>>): string[] {
   const findings: string[] = []
   const deferredOf = (rel: string) =>
@@ -808,21 +834,22 @@ function adapterFindings(texts: Readonly<Record<string, string>>): string[] {
   const takes = (rel: string, targets: readonly string[]) =>
     specifiers(join(SRC, `${rel}.ts`), texts[rel]!).filter((site) => targets.includes(site.target))
   const dispatchTargets = [USE_CASE, STORE, ENTRY, BORROW_ENTRY, OLD]
-  for (const [adapter, entry, others] of [
+  for (const [adapter, entry, others, calls = 1] of [
     [COMMAND, ENTRY, dispatchTargets],
     [MECHANICS, BORROW_ENTRY, dispatchTargets],
     [CLARIFY_COMMAND, CLARIFY_ENTRY, [AUTO, AUTO_STORE]],
-    [DAG, TICK_ENTRY, [AUTO, AUTO_STORE]],
+    // The scheduler sends what was held back or leaves it to a person, and gives a run to who was left behind.
+    [DAG, TICK_ENTRY, [AUTO, AUTO_STORE], 3],
     // RFC-683's third two-import site (design gate N3): the route seal loads one entry too.
     [ROUTES, SEAL_ENTRY, [SEAL, SEAL_STORE]],
   ] as const) {
     const taken = takes(adapter, [...others, entry]).map(
       (site) => `${site.dynamic ? 'deferred' : 'static'} ${site.target}`,
     )
-    if (JSON.stringify(taken) !== JSON.stringify([`deferred ${entry}`]))
+    if (JSON.stringify(taken) !== JSON.stringify(Array(calls).fill(`deferred ${entry}`)))
       findings.push(`${adapter}: ${taken.join(' | ')}`)
-    if (deferredOf(adapter).filter((target) => target === entry).length !== 1)
-      findings.push(`${adapter}: not one deferred import of its entry`)
+    if (deferredOf(adapter).filter((target) => target === entry).length !== calls)
+      findings.push(`${adapter}: not one deferred import of its entry for each call`)
   }
   // Each adapter awaits the import and calls its entry at once (HEAD's single wait).
   const calls: readonly (readonly [string, string])[] = [
@@ -842,6 +869,14 @@ function adapterFindings(texts: Readonly<Record<string, string>>): string[] {
     [
       DAG,
       "const { dispatchDeferredQuestions } = await import('./clarify/deferredDispatchEntry'); await dispatchDeferredQuestions({ db, taskExecutionParticipants }, taskId, atWork);",
+    ],
+    [
+      DAG,
+      "const { leaveDeferredQuestionsToAPerson } = await import('./clarify/deferredDispatchEntry'); await leaveDeferredQuestionsToAPerson({ db, taskExecutionParticipants }, taskId);",
+    ],
+    [
+      DAG,
+      "const { dispatchLeftBehindQuestions } = await import('./clarify/deferredDispatchEntry'); return await dispatchLeftBehindQuestions({ db, taskExecutionParticipants }, taskId, nodeIds);",
     ],
     [
       ROUTES,
@@ -883,6 +918,20 @@ function adapterFindings(texts: Readonly<Record<string, string>>): string[] {
       'return autoDispatchDeferredQuestions(createClarifyDeferredDispatchDependencies(input), taskId, atWork);',
     ],
     [
+      TICK_ENTRY,
+      AUTO,
+      AUTO_STORE,
+      'leaveDeferredQuestionsToAPerson',
+      'return handBackDeferredQuestions(createClarifyDeferredDispatchDependencies(input), taskId);',
+    ],
+    [
+      TICK_ENTRY,
+      AUTO,
+      AUTO_STORE,
+      'dispatchLeftBehindQuestions',
+      'return dispatchQuestionsLeftBehind(createClarifyDeferredDispatchDependencies(input), taskId, nodeIds);',
+    ],
+    [
       SEAL_ENTRY,
       SEAL,
       SEAL_STORE,
@@ -909,7 +958,7 @@ function adapterFindings(texts: Readonly<Record<string, string>>): string[] {
     count(
       code(AUTO_STORE, texts[AUTO_STORE]!),
       'createQuestionDispatchDependencies({ db, taskExecutionParticipants })',
-    ) !== 3
+    ) !== 5
   )
     findings.push(`${AUTO_STORE}: the dispatch members do not build the dependencies`)
   return findings
@@ -989,7 +1038,7 @@ describe('RFC-689 ① the placement', () => {
     CORPUS_TIMEOUT,
   )
 
-  test('the five adapters defer one import each — their entry, bound statically; RFC-683’s members call statically', () => {
+  test('the five adapters defer one import for each call — their entry, bound statically; RFC-683’s members call statically', () => {
     expect(adapterFindings(texts())).toEqual([])
   })
 
@@ -1035,7 +1084,7 @@ describe('RFC-689 ① the placement', () => {
           "const { autoDispatchDeferredQuestions } = await import('../application/clarify/autoDispatch'); const { dispatchDeferredQuestions } = await import('./clarify/deferredDispatchEntry')",
         ),
       ),
-    ).toContain(`${DAG}: deferred ${AUTO} | deferred ${TICK_ENTRY}`)
+    ).toContain(`${DAG}: deferred ${AUTO}${` | deferred ${TICK_ENTRY}`.repeat(3)}`)
     // An extra wait between the import and the call.
     expect(
       adapterFindings(
@@ -1199,7 +1248,7 @@ describe('RFC-689 ③ the statements', () => {
 })
 
 describe('RFC-689 ④ the transaction shape and lock B', () => {
-  test('one inline callback with the refusals and sentinels; the mapping in its catch; lock B three times', () => {
+  test('one inline callback with the refusals and sentinels; the mapping in its catch; lock B five times', () => {
     const useCase = read(USE_CASE)
     expect(shapeFindings(useCase)).toEqual([])
     expect(lockFindings(useCase)).toEqual([])
@@ -1225,8 +1274,8 @@ describe('RFC-689 ④ the transaction shape and lock B', () => {
       shapeFindings(
         swap(
           useCase,
-          'if (stillNull.length !== dispatchIds.length) throw new ConcurrentClaim()',
-          'if (stillNull.length !== dispatchIds.length) return',
+          'if (stillNull.length !== toBeSent.length) throw new ConcurrentClaim()',
+          'if (stillNull.length !== toBeSent.length) return',
         ),
       ),
     ).toContain('throw new ConcurrentClaim() is not thrown inside the callback')
@@ -1235,8 +1284,8 @@ describe('RFC-689 ④ the transaction shape and lock B', () => {
       shapeFindings(
         swap(
           useCase,
-          '        if (stillNull.length !== dispatchIds.length) throw new ConcurrentClaim()',
-          '        if (stillNull.length !== dispatchIds.length) {\n          if (e instanceof ConcurrentClaim) return EMPTY_RESULT\n          throw new ConcurrentClaim()\n        }',
+          '        if (stillNull.length !== toBeSent.length) throw new ConcurrentClaim()',
+          '        if (stillNull.length !== toBeSent.length) {\n          if (e instanceof ConcurrentClaim) return EMPTY_RESULT\n          throw new ConcurrentClaim()\n        }',
         ),
       ),
     ).toContain(
@@ -1281,7 +1330,7 @@ describe('RFC-689 ④ the transaction shape and lock B', () => {
           '  await dependencies.permits.getTaskQuestionWriteSem(taskId).run(async () => undefined)\n  const replay = await replayCommittedQuestionDispatch({',
         ),
       ),
-    ).toEqual(['lock B taken 4 times', 'the replay read is not before lock B'])
+    ).toEqual(['lock B taken 6 times', 'the replay read is not before lock B'])
     // Lock B dropped from the automatic entry.
     expect(
       lockFindings(
@@ -1298,7 +1347,7 @@ describe('RFC-689 ④ the transaction shape and lock B', () => {
         swap(
           swap(
             useCase,
-            '        await dependencies.store.clearDeferredMarkers(ids, Date.now())\n',
+            '        await dependencies.store.clearDeferredMarkers(handedBack, Date.now())\n',
             '',
           ),
           '  const permits = dependencies.permits\n  return await permits.getTaskQuestionWriteSem(taskId).run(async () => {',
@@ -1306,8 +1355,28 @@ describe('RFC-689 ④ the transaction shape and lock B', () => {
         ),
       ),
     ).toContain(
-      'deferred: await dependencies.store.clearDeferredMarkers(ids, Date.now()); is not inside lock B',
+      'deferred: await dependencies.store.clearDeferredMarkers(handedBack, Date.now()); is not inside lock B',
     )
+    // What is handed back, looked for before the lock is held.
+    expect(
+      lockFindings(
+        swap(
+          useCase,
+          '  const { permits, reads, store } = dependencies\n  return await permits.getTaskQuestionWriteSem(taskId).run(async () => {\n    const queued = (await reads.deferredEntryIds(taskId)).map(({ id }) => id)\n',
+          '  const { permits, reads, store } = dependencies\n  const queued = (await reads.deferredEntryIds(taskId)).map(({ id }) => id)\n  return await permits.getTaskQuestionWriteSem(taskId).run(async () => {\n',
+        ),
+      ),
+    ).toEqual(['handed back: await reads.deferredEntryIds(taskId) is not inside lock B'])
+    // Those that were left behind, looked for before the lock is held.
+    expect(
+      lockFindings(
+        swap(
+          useCase,
+          '  const { permits, reads, boardReads } = dependencies\n  return await permits.getTaskQuestionWriteSem(taskId).run(async () => {\n    const untold = (await reads.dispatchedEntries(taskId)).filter(',
+          '  const { permits, reads, boardReads } = dependencies\n  const sent = await reads.dispatchedEntries(taskId)\n  return await permits.getTaskQuestionWriteSem(taskId).run(async () => {\n    const untold = sent.filter(',
+        ),
+      ),
+    ).toEqual(['left behind: await reads.dispatchedEntries(taskId) is not inside lock B'])
   })
 })
 
@@ -1339,15 +1408,15 @@ describe('RFC-689 ⑤ HEAD’s order', () => {
         ),
       ),
     ).toEqual([
-      'use case: Date.now() ×1',
+      'use case: Date.now() ×2',
       'the commit clock is not before the transaction',
-      'use case: Date.now() ×3',
+      'use case: Date.now() ×4',
     ])
     expect(
       drawFindings(
         replaced(USE_CASE, '    operationId: ulid(),', '    operationId: ulid(Date.now()),'),
       ),
-    ).toContain('use case: Date.now() ×3')
+    ).toContain('use case: Date.now() ×4')
     expect(
       drawFindings(
         replaced(

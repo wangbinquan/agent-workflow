@@ -27,6 +27,8 @@ import type { TaskExecutionParticipantBindings } from '../taskExecutionParticipa
 import {
   dispatchDeferredTaskQuestions,
   dispatchTaskQuestions,
+  dispatchTaskQuestionsLeftBehind,
+  handBackDeferredTaskQuestions,
 } from '../../application/questions/questionDispatch'
 import { createQuestionDispatchDependencies } from '../questions/questionDispatchStore'
 import { loadSealedQuestionIds } from '../questions/taskQuestionEntries'
@@ -95,7 +97,12 @@ export function createClarifyAutoDispatchReads(
     askerEntries(originNodeRunId) {
       const { taskQuestions } = tablesOf(db)
       return db
-        .select({ id: taskQuestions.id, questionId: taskQuestions.questionId })
+        .select({
+          id: taskQuestions.id,
+          questionId: taskQuestions.questionId,
+          stagedAt: taskQuestions.stagedAt,
+          stagedBy: taskQuestions.stagedBy,
+        })
         .from(taskQuestions)
         .where(
           and(
@@ -303,6 +310,7 @@ export function createClarifyAutoDispatchDependencies(
         entryIds,
         actor,
         committedEventIdentity,
+        { mayWait: true },
       )
     },
     dispatchDeferredTaskQuestions(taskId, actor, opts) {
@@ -340,6 +348,20 @@ export function createClarifyDeferredDispatchDependencies(
         taskId,
         actor,
         opts,
+      )
+    },
+    handBackDeferredTaskQuestions(taskId) {
+      return handBackDeferredTaskQuestions(
+        createQuestionDispatchDependencies({ db, taskExecutionParticipants }),
+        taskId,
+      )
+    },
+    dispatchTaskQuestionsLeftBehind(taskId, actor, nodeIds) {
+      return dispatchTaskQuestionsLeftBehind(
+        createQuestionDispatchDependencies({ db, taskExecutionParticipants }),
+        taskId,
+        actor,
+        nodeIds,
       )
     },
   })

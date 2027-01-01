@@ -1485,11 +1485,12 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1523 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1525 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/a-broken-merge-beside-a-person.test.ts',
   'packages/backend/tests/a-broken-merge-beside-others.test.ts',
   'packages/backend/tests/a-question-beside-a-document.test.ts',
+  'packages/backend/tests/a-question-for-a-node-at-work.test.ts',
   'packages/backend/tests/a-review-that-is-retried.test.ts',
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -2992,6 +2993,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/webhook-trigger-digital-employee-validation.test.ts',
   'packages/backend/tests/webhook-trigger-validation-acl-order.test.ts',
   'packages/backend/tests/what-a-git-wrapper-lists.test.ts',
+  'packages/backend/tests/what-was-sent-is-heard-after-a-sync.test.ts',
   'packages/backend/tests/workflow-schema-migrate.test.ts',
   'packages/backend/tests/workflows.test.ts',
   'packages/backend/tests/workgroup-host-output-isolation.test.ts',

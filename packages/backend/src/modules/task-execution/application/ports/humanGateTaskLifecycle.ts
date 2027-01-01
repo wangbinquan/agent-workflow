@@ -34,7 +34,7 @@ export interface HumanGateTaskLifecycle {
   /**
    * Consume the task's obligations to stop for a manual question, and park it if one of those questions is still open.
    * `dueOnly` leaves the obligation of a question that cannot be dispatched yet for a later check: its node still owes
-   * another question its rerun, and a task that stopped here would never get to that rerun.
+   * another question its rerun, or is at work itself, and a task that stopped here would never get to the end of that.
    * The page of a workgroup says why it stopped, and what a person can do: send the question, or first let the leader
    * repeat its turn. `reasonWritten`: the group's turns stopped it themselves and have written why.
    */

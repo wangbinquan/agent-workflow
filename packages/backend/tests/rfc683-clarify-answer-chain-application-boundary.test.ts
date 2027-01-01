@@ -679,7 +679,8 @@ describe('RFC-683 ① the answer chain moved, nothing forwards it', () => {
     expect(of(decision, ENTRIES.decision)).toEqual(['dynamic'])
     expect(of(dag, AUTO)).toEqual([])
     expect(of(dag, AUTO_STORE)).toEqual([])
-    expect(of(dag, ENTRIES.dag)).toEqual(['dynamic'])
+    // Three calls: what was held back is sent, or is left to a person, and who was left behind gets a run.
+    expect(of(dag, ENTRIES.dag)).toEqual(['dynamic', 'dynamic', 'dynamic'])
     for (const entry of Object.values(ENTRIES)) {
       const taken = specifiers(join(SRC, `${entry}.ts`), read(entry))
       expect([entry, of(taken, AUTO), of(taken, AUTO_STORE)]).toEqual([
@@ -709,6 +710,18 @@ describe('RFC-683 ① the answer chain moved, nothing forwards it', () => {
     )
     expect(code(ENTRIES.dag, read(ENTRIES.dag))).toContain(
       'return autoDispatchDeferredQuestions(createClarifyDeferredDispatchDependencies(input), taskId, atWork)',
+    )
+    expect(code(ADAPTERS.dag, read(ADAPTERS.dag))).toContain(
+      "const { leaveDeferredQuestionsToAPerson } = await import('./clarify/deferredDispatchEntry'); await leaveDeferredQuestionsToAPerson({ db, taskExecutionParticipants }, taskId)",
+    )
+    expect(code(ENTRIES.dag, read(ENTRIES.dag))).toContain(
+      'return handBackDeferredQuestions(createClarifyDeferredDispatchDependencies(input), taskId)',
+    )
+    expect(code(ADAPTERS.dag, read(ADAPTERS.dag))).toContain(
+      "const { dispatchLeftBehindQuestions } = await import('./clarify/deferredDispatchEntry'); return await dispatchLeftBehindQuestions({ db, taskExecutionParticipants }, taskId, nodeIds)",
+    )
+    expect(code(ENTRIES.dag, read(ENTRIES.dag))).toContain(
+      'return dispatchQuestionsLeftBehind(createClarifyDeferredDispatchDependencies(input), taskId, nodeIds)',
     )
     expect(code(ADAPTERS.routes, read(ADAPTERS.routes))).toContain(
       "const loadClarifySeal = () => import('./clarify/clarifySealEntry')",

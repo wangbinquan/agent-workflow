@@ -29,6 +29,9 @@
 //
 // 2026-12-30 re-recorded (D09, D27): an open round that turns out empty no longer moves the task to `pending`
 // (`an-open-review-turns-out-empty.test.ts`). Checked the same way: that transition and its event are all that is gone.
+//
+// 2026-12-31 re-recorded (D23): those two reads also say which of the questions wait in the queue and go by themselves (RFC-120
+// §18.5). Checked by replaying the recording before with those two columns taken out, on both engines: nothing else moved.
 import { afterAll, describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

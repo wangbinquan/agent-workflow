@@ -64,13 +64,14 @@ async function loadUnsentQuestions(
   })
 }
 
-async function loadParkTargets(
+async function loadQuestionTargets(
   db: PersistenceDb,
   taskExecutionParticipants: TaskExecutionParticipantBindings,
   taskId: string,
 ): ReturnType<typeof partitionTaskDagParkTargets> {
   const entries = await loadParkEntries(db, taskId)
-  if (entries.length === 0) return { parked: new Set(), owed: new Set() }
+  if (entries.length === 0)
+    return { parked: new Set(), queued: new Set(), owed: new Set(), untold: new Set() }
 
   const runs = await taskExecutionParticipants
     .createRunSelectionReader(db)
@@ -90,18 +91,6 @@ async function loadParkTargets(
   )
 }
 
-async function loadUndispatchedParkTargets(
-  ...task: Parameters<typeof loadParkTargets>
-): Promise<ReadonlySet<string>> {
-  return (await loadParkTargets(...task)).parked
-}
-
-async function loadOwedRerunTargets(
-  ...task: Parameters<typeof loadParkTargets>
-): Promise<ReadonlySet<string>> {
-  return (await loadParkTargets(...task)).owed
-}
-
 export function createTaskDagCollaborationOperations(
   db: PersistenceDb,
   taskExecutionParticipants: TaskExecutionParticipantBindings,
@@ -115,12 +104,18 @@ export function createTaskDagCollaborationOperations(
       const { dispatchDeferredQuestions } = await import('./clarify/deferredDispatchEntry')
       await dispatchDeferredQuestions({ db, taskExecutionParticipants }, taskId, atWork)
     },
+    handBackDeferredQuestions: async (taskId: string) => {
+      const { leaveDeferredQuestionsToAPerson } = await import('./clarify/deferredDispatchEntry')
+      await leaveDeferredQuestionsToAPerson({ db, taskExecutionParticipants }, taskId)
+    },
+    dispatchQuestionsLeftBehind: async (taskId: string, nodeIds: ReadonlySet<string>) => {
+      const { dispatchLeftBehindQuestions } = await import('./clarify/deferredDispatchEntry')
+      return await dispatchLeftBehindQuestions({ db, taskExecutionParticipants }, taskId, nodeIds)
+    },
     loadOpenClarifyEvidence: (taskId: string) => loadOpenClarifyEvidence(db, taskId),
     loadRunsWaitingForAnswers: (taskId: string) => loadRunsWaitingForAnswers(db, taskId),
-    loadUndispatchedParkTargets: (taskId: string) =>
-      loadUndispatchedParkTargets(db, taskExecutionParticipants, taskId),
+    loadQuestionTargets: (taskId: string) =>
+      loadQuestionTargets(db, taskExecutionParticipants, taskId),
     loadUnsentQuestions: (taskId: string) => loadUnsentQuestions(db, taskId),
-    loadOwedRerunTargets: (taskId: string) =>
-      loadOwedRerunTargets(db, taskExecutionParticipants, taskId),
   })
 }

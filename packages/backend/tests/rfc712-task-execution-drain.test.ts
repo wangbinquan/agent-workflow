@@ -58,11 +58,17 @@ function scope(signal: AbortSignal) {
     } as unknown as DagScopePorts['persistence'],
     collaboration: {
       autoDispatchDeferredQuestions: async () => {},
+      handBackDeferredQuestions: async () => {},
+      dispatchQuestionsLeftBehind: async () => false,
       loadOpenClarifyEvidence: async () => ({
         clarifyNodeIds: new Set(),
         askingRunIds: new Set(),
       }),
-      loadUndispatchedParkTargets: async () => new Set(),
+      loadQuestionTargets: async () => ({
+        parked: new Set(),
+        queued: new Set(),
+        untold: new Set(),
+      }),
     },
     executeNode: async ({ node }) => {
       events.push(`start:${node.id}`)

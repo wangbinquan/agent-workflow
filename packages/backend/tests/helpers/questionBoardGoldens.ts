@@ -13,7 +13,9 @@
 // every old recording replayed on both engines. On 2026-12-30, for RFC-751, every card of the list got two fields, for what
 // sending it does to the wrappers of the workflow, and the list one read more, of that workflow, while a question is not
 // sent (L01, L02 and the list in M02); and the read of the task's runs in M02, R01 and R04 got the fields that tell which run
-// a wrapper goes on from. The unhashed recordings of both engines, before and after, differ in nothing else.
+// a wrapper goes on from. The unhashed recordings of both engines, before and after, differ in nothing else. On 2026-12-31
+// S01 and R04: taking a question out of 待下发 writes down who did it, and a handler that is added to an answer in the queue
+// joins it there. Without the two, the old recordings replayed on both engines.
 //
 // Per call it keeps the outcome (the response's hash, or the error's class, code, category, message and details), every
 // side event in order — the question write lock B (request, enter, exit), task-execution's participant calls (with the

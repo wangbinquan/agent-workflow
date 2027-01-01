@@ -6,7 +6,7 @@
 // 不丢卡（case 6）。任何 refactor 破坏这些立即变红。
 
 import { describe, expect, test } from 'vitest'
-import { groupBoardEntries } from '../src/lib/task-question-board'
+import { groupBoardEntries, waitsForPerson } from '../src/lib/task-question-board'
 import type { TaskQuestionEntry, TaskQuestionPhase } from '../src/components/tasks/TaskQuestionList'
 
 function mk(over: Partial<TaskQuestionEntry> & { id: string }): TaskQuestionEntry {
@@ -137,5 +137,15 @@ describe('RFC-163 groupBoardEntries', () => {
       mk({ id: 'b', questionId: 'qB', originNodeRunId: 'nrB', phase: 'pending' }),
     ])
     expect(cards.map((c) => c.questionId)).toEqual(['qA', 'qB'])
+  })
+})
+
+describe('waitsForPerson', () => {
+  test('待指派、待下发的要人处理；排着队、会自己发出去的不用，后面几个相位的也不用', () => {
+    const phases = ['pending', 'staged', 'processing', 'awaiting_confirm', 'done'] as const
+    const waiting = (autoDispatchDeferred: boolean) =>
+      phases.filter((phase) => waitsForPerson({ phase, autoDispatchDeferred }))
+    expect(waiting(false)).toEqual(['pending', 'staged'])
+    expect(waiting(true)).toEqual(['pending'])
   })
 })

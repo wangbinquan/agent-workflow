@@ -56,10 +56,13 @@ designer 行语义完全重叠（同一条 Q&A、同一个目标节点），而�
   + echo，RFC-127/131/134 机制）。designer 行改派语义不变（RFC-138 塌缩 + override 均不动）。
 - **不改 auto-split 的选择规则**（aging + CAUSE_PRIORITY 破平）。
 - **不改 in-flight 门 / 双台账守卫**（RFC-133 / RFC-139 语义原样）。
-  （2026-12-30 修订：一批里有节点还欠着更早一条的重跑时，不再整批拒绝，只扣下给它的几条，与上面第 1 条一样自动补发。）
+  （2026-12-30 修订：一批里有节点还欠着更早一条的重跑时，不再整批拒绝，只扣下给它的几条，与上面第 1 条一样自动补发。
+  2026-12-31：节点正在执行的也这样扣下，排在它后面、还没执行过的节点的一起扣下，见 RFC-120 `design.md` §18.5。）
 - **仅 staged 未点发的条目不自动下发**：自动补发只针对「用户点过批量下发但被 auto-split
   defer」的条目（`auto_dispatch_deferred_at` 有值）；stage 而未点发 = 用户还在暂存区斟酌，
   系统绝不越权代发。
+  （2026-12-31 补：说的是在看板上点的下发。“反问”页给出的回答本来就由系统替人下发，发不出去时也排队、自己发，
+  验收 4 的“re-stage 也不复活登记”也不管它，见 RFC-120 `design.md` §18.5。）
 - 塌缩不追溯已下发行（`dispatched_at` 已盖 → 409 `task-question-already-dispatched`，与
   override 路径同边界；此时该题修订已在轨道上，零新增 mint——镜像 RFC-138 D6 裁决）。
 
@@ -96,7 +99,8 @@ designer 行语义完全重叠（同一条 Q&A、同一个目标节点），而�
    target-changed / designer-not-ready，复用既有 `DESIGNER_DEFERRABLE_CONFLICTS` 白名单）→
    静默留待下一 tick，不失败任务、不丢登记；**白名单外的不可恢复 Conflict → 清登记 + WARN
    回手动轨道**（「宁可回手动、不可错 frontier」裁决——清列不丢数据，看板批量下发照常可用并
-   显示真实报错），绝不静默空转（Codex 设计门 P2）。
+   显示真实报错），绝不静默空转（Codex 设计门 P2）。（2026-12-31：拒绝时写明了是哪几条的，只有那几条回手动，
+   别的重新算一遍再发，见 RFC-120 `design.md` §18.5。）
 7. UI：deferred 条目显示等待状态徽标 + 塌缩知会（镜像 RFC-138 `tq-collapse-notice`）；i18n
    zh/en。
 8. `bun run typecheck && bun run test && bun run format:check` + binary smoke + CI 全绿；

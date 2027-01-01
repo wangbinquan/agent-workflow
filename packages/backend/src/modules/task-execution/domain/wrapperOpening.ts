@@ -122,6 +122,17 @@ const NOT_ENDED: ReadonlySet<NodeRunStatus> = new Set([
   'awaiting_review',
 ])
 
+/**
+ * Is the agent of this run at work? It is as soon as it has a folder of its own; one that waits for its turn has none. An
+ * agent that outlives its service waits with its folder for the next one, which goes on with it.
+ */
+export function isAgentAtWork({
+  status,
+  mergeState,
+}: Pick<OpenableWrapperRun, 'status' | 'mergeState'>): boolean {
+  return status === 'running' || (status === 'pending' && mergeState === 'isolating')
+}
+
 /** A run whose change has not reached the folder around it, although nothing is left to do but that. */
 export function isStillToBeMerged({ status, mergeState }: WrapperRun): boolean {
   return (

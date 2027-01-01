@@ -7,8 +7,8 @@
 // .saveDraft`, the port the REST and MCP drafts converge on), the follow-up store (`createClarifyFollowupStore`, directly
 // and under the follow-up operations with a scripted generator) and the workgroup ask gate through the workgroup turns
 // persistence (`createWorkgroupTurnsPersistence(...).clarifyAllowed`). Recorded at HEAD fccd590 (before the five items
-// moved to application) into `tests/fixtures/rfc693-clarify-remainder-goldens.json` and replayed on the moved code, never
-// re-recorded.
+// moved to application) into `tests/fixtures/rfc693-clarify-remainder-goldens.json` and replayed on the moved code. The head
+// of the test tells what was recorded again, and why.
 //
 // Per call it keeps the outcome (the response's hash, or the error's class, code, category, message and details), every
 // side event in order — locks A / B, task-execution's participant factories and calls (with the handle they were given:

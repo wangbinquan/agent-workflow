@@ -129,6 +129,33 @@ function cases(provider: ProviderHarness) {
     TURNS_LIMIT,
   )
 
+  // The two are of two kinds, and a run is told one kind only. In a group nobody sends on what was held back. The board said
+  // all the same that it goes by itself, and the page had no button for it then (2026-12-31).
+  test(
+    'the question and the answer are sent together: one of them is held back for the person, and the board says so',
+    async () => {
+      const f = await leaderAsked([ASK, END('one of them'), END('both')], false)
+      await f.answerOnTheBoard()
+      const { deferred } = await f.sendStaged()
+      expect(deferred).toHaveLength(1)
+      expect(await f.leftToThePerson()).toEqual(deferred.map(({ entryId }) => entryId))
+      await f.goOn()
+      expect(await f.page()).toEqual({
+        ...STOPPED,
+        pauseReason: 'leader-clarify',
+        summary: 'one of them',
+      })
+
+      await f.sendStaged()
+      await f.goOn()
+      expect(await f.page()).toMatchObject({ status: 'done', summary: 'both' })
+      const [, ...told] = await f.prompts(LEADER)
+      for (const question of [QUESTION, ASKED])
+        expect(told.filter((prompt) => prompt.includes(question))).toHaveLength(1)
+    },
+    TURNS_LIMIT,
+  )
+
   test(
     'without a confirmation: a leader that asks twice does not end the task past the question',
     async () => {

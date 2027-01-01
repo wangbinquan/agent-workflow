@@ -6,6 +6,9 @@
 // The rule: a task stops for a manual question once a person can act on it. While the question's node still owes another
 // question its rerun, dispatching is refused, so the rerun goes first and the end of the pass stops the task. A question
 // that can be dispatched still stops the task before any new work (RFC-333 T7).
+//
+// The same holds while the node itself is at work, or its change is being merged (2026-12-31; with real turns in
+// `a-question-for-a-node-at-work.test.ts`).
 
 import { describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
@@ -28,10 +31,12 @@ import { describeEachProvider, type ProviderHarness } from './helpers/eachProvid
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import {
   nodeRunFixture,
+  patchClarifyRoundFixture,
   patchTaskFixture,
   readTaskFixtures,
   taskFixture,
   workflowFixture,
+  type NodeRunFixtureSpec,
 } from './helpers/model'
 import {
   addManualQuestion,
@@ -53,6 +58,7 @@ import {
   type Step,
   type TurnsTask,
 } from './helpers/questionTurns'
+import { mkQ, seedRound } from './helpers/questionDispatchFixture'
 
 /** writer → a loop around the asker, which ends once the asker says `stop` → after. */
 const LOOP = (agents: Readonly<Record<string, string>>): WorkflowDefinition => {
@@ -95,23 +101,24 @@ const WITH_A_MIDDLE = (agents: Readonly<Record<string, string>>): WorkflowDefini
   }
 }
 
+const ofAGroup = (mode: 'dynamic_workflow' | 'leader_worker' | 'free_collab') => ({
+  workgroupId: 'group',
+  workgroupConfigJson: JSON.stringify({
+    workgroupId: 'group',
+    workgroupName: 'group',
+    mode,
+    leaderMemberId: null,
+    switches: { shareOutputs: true, directMessages: false, blackboard: false },
+    maxRounds: 5,
+    completionGate: false,
+    instructions: '',
+    goal: 'g',
+    members: [],
+  }),
+})
 const BY_A_GROUP: Partial<TurnsTask> = {
   generated: { ...initialDwState(), phase: 'executing' },
-  columns: {
-    workgroupId: 'group',
-    workgroupConfigJson: JSON.stringify({
-      workgroupId: 'group',
-      workgroupName: 'group',
-      mode: 'dynamic_workflow',
-      leaderMemberId: null,
-      switches: { shareOutputs: true, directMessages: false, blackboard: false },
-      maxRounds: 5,
-      completionGate: false,
-      instructions: '',
-      goal: 'g',
-      members: [],
-    }),
-  },
+  columns: ofAGroup('dynamic_workflow'),
 }
 
 function realTurns(provider: ProviderHarness) {
@@ -413,10 +420,15 @@ function realTurns(provider: ProviderHarness) {
   )
 }
 
-type RunStatus = 'pending' | 'done' | 'failed' | 'canceled' | 'interrupted'
+type RunStatus = 'pending' | 'running' | 'done' | 'failed' | 'canceled' | 'interrupted'
+
+type MergeState = NodeRunFixtureSpec['mergeState']
 
 function rule(provider: ProviderHarness) {
-  async function seed(taskStatus: 'awaiting_human' | 'failed' = 'awaiting_human') {
+  async function seed(
+    taskStatus: 'awaiting_human' | 'failed' = 'awaiting_human',
+    columns: TurnsTask['columns'] = {},
+  ) {
     const db = provider.db
     const taskId = newId()
     const workflowId = newId()
@@ -435,10 +447,19 @@ function rule(provider: ProviderHarness) {
       inputs: '{}',
       startedAt: Date.now(),
       ...lineage(taskId),
+      ...columns,
     })
-    const addRun = async (nodeId: string, status: RunStatus) => {
+    const addRun = async (nodeId: string, status: RunStatus, mergeState: MergeState = null) => {
       const id = newId()
-      await nodeRunFixture(db, { id, taskId, nodeId, status, retryIndex: 0, iteration: 0 })
+      await nodeRunFixture(db, {
+        id,
+        taskId,
+        nodeId,
+        status,
+        mergeState,
+        retryIndex: 0,
+        iteration: 0,
+      })
       return id
     }
     /** A question already dispatched to the node; `run` is the rerun that takes it, null when none has yet. */
@@ -631,6 +652,58 @@ function rule(provider: ProviderHarness) {
       .set({ overrideTargetNodeId: 'writer' })
       .where(eq(taskQuestions.id, question))
     expect(await f.check(true)).toEqual(STOPPED)
+  })
+
+  // Such a question cannot be sent (2026-12-31). Stopped for it, the task would have no way out once the service has started
+  // anew: nobody goes on with the merge that the question waits for, and the task would stop again each time before it did.
+  test.each([
+    ['running', 'isolating', LEFT],
+    ['running', 'none', LEFT],
+    // Its agent has outlived the service that started it.
+    ['pending', 'isolating', LEFT],
+    ['done', 'isolating', LEFT],
+    ['done', 'pending-merge', LEFT],
+    // It has not begun yet: it takes the question along.
+    ['pending', 'none', STOPPED],
+    // Nothing is at work there any more.
+    ['done', 'merged', STOPPED],
+    ['done', 'conflict-human', STOPPED],
+    ['done', 'merge-failed', STOPPED],
+    ['interrupted', 'isolating', STOPPED],
+  ] as const)(
+    'the last run of the node is %s, and the state of its merge: %s',
+    async (status, change, outcome) => {
+      const f = await seed()
+      await f.addRun('writer', 'done', 'merged')
+      await f.addRun('writer', status, change === 'none' ? null : change)
+      await addManualQuestion(f.db, f.taskId, 'writer', 'x')
+      expect(await f.check(true)).toEqual(outcome)
+      // Whatever it is, the task does not end without the person having been asked for it.
+      expect(await f.check(false)).toEqual(outcome === LEFT ? STOPPED : LEFT)
+    },
+  )
+
+  test('a node that has asked something is not at work: its question can be dispatched at once', async () => {
+    const f = await seed()
+    const run = await f.addRun('writer', 'done', 'isolating')
+    const { roundId } = await seedRound(f.db, f.taskId, 'self', [mkQ('q1')], {
+      status: 'awaiting_human',
+    })
+    await patchClarifyRoundFixture(f.db, { id: roundId }, { askingNodeRunId: run })
+    await addManualQuestion(f.db, f.taskId, 'writer', 'x')
+    expect(await f.check(true)).toEqual(STOPPED)
+  })
+
+  // The members of a group share a node, and each has turns of its own: nobody waits for the turn of another one.
+  test.each([
+    ['dynamic_workflow', LEFT],
+    ['leader_worker', STOPPED],
+    ['free_collab', STOPPED],
+  ] as const)('a node of a group is at work (%s)', async (mode, outcome) => {
+    const f = await seed('awaiting_human', ofAGroup(mode))
+    await f.addRun('writer', 'running', 'isolating')
+    await addManualQuestion(f.db, f.taskId, 'writer', 'x')
+    expect(await f.check(true)).toEqual(outcome)
   })
 
   test('one question can wait while another stops the task', async () => {

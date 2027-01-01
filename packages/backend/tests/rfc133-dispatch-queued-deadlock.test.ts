@@ -416,16 +416,17 @@ describeEachProvider('RFC-359 rfc133-dispatch-queued-deadlock database behavior'
 
     // DOWN was sent an answer by itself, while ASKER in front of it still had one to be sent. DOWN's rerun waits for
     // ASKER, and refusing the batch that starts ASKER until that rerun is done left both waiting for good. What counts
-    // is whether the rerun has read its answers: until then it takes more. One run takes one class, though: what the batch
-    // has for DOWN is held back while something of another class is still to be told, with a rerun or without.
+    // is whether the rerun has read its answers: until then it takes more. Once it has, what the batch has for DOWN is held
+    // back, and ASKER, which need not wait for it, starts all the same. One run takes one class, though: it is held back as
+    // well while something of another class is still to be told, with a rerun or without.
     test.each([
       ['has not started', 'pending', 'questioner', 'joined'],
       ['was cut short by a restart, and starts again', 'interrupted', 'questioner', 'joined'],
       ['failed, and starts again', 'failed', 'questioner', 'joined'],
       ['was canceled, and starts again', 'canceled', 'questioner', 'joined'],
-      ['is at work: it has been told its answers', 'running', 'questioner', 'refused'],
-      ['asks something itself', 'awaiting_human', 'questioner', 'refused'],
-      ['waits for a review', 'awaiting_review', 'questioner', 'refused'],
+      ['is at work: it has been told its answers', 'running', 'questioner', 'held back'],
+      ['asks something itself', 'awaiting_human', 'questioner', 'held back'],
+      ['waits for a review', 'awaiting_review', 'questioner', 'held back'],
       ['has not started, and is of another class', 'pending', 'designer', 'held back'],
       ['is at work on something of another class', 'running', 'designer', 'held back'],
       ['is still to come: it follows by itself', null, 'questioner', 'joined'],
@@ -481,14 +482,6 @@ describeEachProvider('RFC-359 rfc133-dispatch-queued-deadlock database behavior'
           actor,
         ).catch((error: unknown) => error)
         const queued = (await entryRow(db, behind))[0]!
-        if (outcome === 'refused') {
-          expect(sent).toMatchObject({
-            code: 'task-question-node-dispatch-in-flight',
-            details: { nodeId: DOWN, runId: rerun, runStatus: status },
-          })
-          expect(queued.dispatchedAt).toBeNull()
-          return
-        }
         const later = [{ entryId: behind, homeNodeId: DOWN, reason: expect.stringContaining(DOWN) }]
         expect(sent).toMatchObject({
           reruns: [{ targetNodeId: ASKER }],
@@ -640,11 +633,11 @@ describeEachProvider('RFC-359 rfc133-dispatch-queued-deadlock database behavior'
           expect(await marks(db, id)).toEqual({ isSent: false, isHeldBack: false })
       })
 
-      // DOWN has no run to start from, and gets its first one behind ASKER. By itself it cannot be sent anything.
-      test('what is left needs the one that was left out: refused, for that one', async () => {
+      // Refused as a whole until 2026-12-31: DOWN has no run to start from, and cannot be sent anything without ASKER.
+      test('what it has for the node behind the first waits as well, and the rest goes', async () => {
         const db = harness.db
         const taskId = `t_${ulid()}`
-        const { forAsker, forBeside, rerun } = await staged(db, taskId, false)
+        const { forAsker, forBeside } = await staged(db, taskId, false)
         const first = await insertEntry(db, taskId, {
           originNodeRunId: await seedRun(db, taskId, CC, { status: 'done' }),
           questionId: 'for-its-first-run',
@@ -652,25 +645,35 @@ describeEachProvider('RFC-359 rfc133-dispatch-queued-deadlock database behavior'
           defaultTargetNodeId: DOWN,
           stagedAt: Date.now(),
         })
-        expect(
-          await rejectionOf(sendQuestions(db, taskId, [forAsker, first, forBeside])),
-        ).toMatchObject({ ...IN_FLIGHT, details: { nodeId: ASKER, runId: rerun } })
-        for (const id of [forAsker, first, forBeside])
-          expect(await marks(db, id)).toEqual({ isSent: false, isHeldBack: false })
+        expect(await sendQuestions(db, taskId, [forAsker, first, forBeside])).toMatchObject({
+          dispatchedEntryIds: [forBeside],
+          deferred: [
+            { entryId: forAsker, homeNodeId: ASKER },
+            {
+              entryId: first,
+              homeNodeId: DOWN,
+              reason: expect.stringContaining(
+                `'${DOWN}' has never run, and starts behind '${ASKER}'`,
+              ),
+            },
+          ],
+        })
+        for (const id of [forAsker, first])
+          expect(await marks(db, id)).toEqual({ isSent: false, isHeldBack: true })
       })
 
-      // An answer that is sent from its page stays on the board when it cannot go, and a person sends it from there.
-      test('the answers of one round go together or not at all', async () => {
+      // Nothing sends the rest on by itself where members take turns. The scheduler sends on what was held back before.
+      test('what goes without a person goes together or not at all', async () => {
         const db = harness.db
         const taskId = `t_${ulid()}`
         const { forAsker, forBeside } = await staged(db, taskId)
-        const round = [forAsker, forBeside]
+        const batch = [forAsker, forBeside]
         expect(
           await rejectionOf(
-            dispatchTaskQuestions(db, taskExecutionParticipants, taskId, round, actor),
+            dispatchTaskQuestions(db, taskExecutionParticipants, taskId, batch, actor),
           ),
         ).toMatchObject(IN_FLIGHT)
-        for (const id of round)
+        for (const id of batch)
           expect(await marks(db, id)).toEqual({ isSent: false, isHeldBack: false })
       })
     })
@@ -750,8 +753,8 @@ describeEachProvider('RFC-359 rfc133-dispatch-queued-deadlock database behavior'
       })
       const runsBefore = (await taskRuns(db, taskId)).length
       // RFC-132 unified quick channel: the alien-cause gate fires AFTER the seal committed, so the
-      // answer is saved + the dispatch PARKS (dispatchDeferredReason) instead of the legacy pre-seal
-      // ConflictError — the mint is still blocked: no rerun, no new node_run.
+      // answer is saved + the dispatch WAITS in the queue (dispatchDeferredReason) instead of the legacy
+      // pre-seal ConflictError — the mint is still blocked: no rerun, no new node_run.
       const ret = await autoDispatchClarifyRound({
         taskExecutionParticipants,
         db,

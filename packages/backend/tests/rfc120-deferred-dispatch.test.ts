@@ -489,6 +489,36 @@ describe('RFC-120 T9 — frontier park gate', () => {
     })
   })
 
+  // Found on 2026-12-31: an agent that has outlived its service is taken up by the next one. Nobody can send the question
+  // before it is through, so the node may not wait for that.
+  test.each([
+    ['is at work', 'isolating', { ready: [DESIGNER], awaitingHuman: [] }],
+    ['still waits for its turn', null, { ready: [], awaitingHuman: [DESIGNER] }],
+  ] as const)(
+    'deferred designer with a pending run, whose agent %s',
+    async (_, mergeState, expected) => {
+      const { definition, scopeNodes, scopeIds } = defOf([{ id: DESIGNER, kind: 'agent-single' }])
+      const { ready, awaitingHuman } = await deriveFrontier(
+        [{ ...row(DESIGNER, 'pending'), mergeState }],
+        definition,
+        scopeNodes,
+        scopeIds,
+        { containerRunId: null, iteration: 0 },
+        ups({ [DESIGNER]: [] }),
+        NONE,
+        NONE,
+        NONE,
+        NONE,
+        NONE,
+        new Set([DESIGNER]), // deferredHandlerNodeIds
+      )
+      expect({ ready, awaitingHuman }).toEqual({
+        ready: [...expected.ready],
+        awaitingHuman: [...expected.awaitingHuman],
+      })
+    },
+  )
+
   test('golden-lock: empty deferred set → designer completed, downstream ready', async () => {
     const { definition, scopeNodes, scopeIds } = defOf([
       { id: DESIGNER, kind: 'agent-single' },
@@ -1428,7 +1458,10 @@ describeEachProvider('RFC-120 T9 — dispatch correctness (Codex impl-gate H1/H2
     } catch (e) {
       threw = e
     }
-    expect((threw as { code?: string }).code).toBe('task-question-unsafe-dispatch-target')
+    expect(threw).toMatchObject({
+      code: 'task-question-unsafe-dispatch-target',
+      details: { nodeId: OTHER, entryIds: [entries[0]!.id] }, // the page names the node
+    })
     expect((await designerEntries(db, taskId))[0]?.dispatchedAt).toBeNull() // nothing stamped
     const { nodeRuns } = tablesOf(db)
     const pending = await db

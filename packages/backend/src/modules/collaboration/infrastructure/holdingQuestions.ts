@@ -76,6 +76,8 @@ export async function loadRunsWaitingForAnswers(
 const parkEntryOf = (taskQuestions: ReturnType<typeof tablesOf>['taskQuestions']) => ({
   id: taskQuestions.id,
   dispatchedAt: taskQuestions.dispatchedAt,
+  stagedAt: taskQuestions.stagedAt,
+  autoDispatchDeferredAt: taskQuestions.autoDispatchDeferredAt,
   triggerRunId: taskQuestions.triggerRunId,
   defaultTargetNodeId: taskQuestions.defaultTargetNodeId,
   overrideTargetNodeId: taskQuestions.overrideTargetNodeId,

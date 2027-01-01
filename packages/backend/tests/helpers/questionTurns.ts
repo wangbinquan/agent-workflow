@@ -28,6 +28,7 @@ import { autoDispatchClarifyRound, sealRoundQuestions } from './clarifyUseCases'
 import { submitContinuation } from './continuationAdmission'
 import type { ProviderHarness } from './eachProvider'
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
+import { testExecutionPermits } from './executionPermits'
 import { pendingRequest } from './leasedTaskDrive'
 import { setDwStateTx } from './legacyWorkgroupState'
 import { createSqliteMemoryDistillEnqueuer } from './memoryDistill'
@@ -49,6 +50,7 @@ import {
   createManualTaskQuestion,
   listTaskQuestions,
   reassignTaskQuestion,
+  stageTaskQuestion,
 } from './questionUseCases'
 import { taskExecutionParticipants } from './taskExecutionParticipantBindings'
 import { taskRecoveryOperations } from './taskRecoveryOperations'
@@ -195,10 +197,27 @@ export const storeAnswers = (
     autoStage: true,
   })
 
-/** Sends questions of the board in the state the task is in, which the command changes as well. */
-export const sendQuestions = (db: PersistenceDb, taskId: string, questionIds: readonly string[]) =>
+/**
+ * Sends questions of the board in the state the task is in, which the command changes as well. `isDriven`: whether somebody
+ * drives the task, where that is not to be read from its owner.
+ */
+export const sendQuestions = (
+  db: PersistenceDb,
+  taskId: string,
+  questionIds: readonly string[],
+  isDriven?: () => boolean,
+) =>
   createQuestionDispatchCommand(db, o2Ports(db).taskLock, {
-    taskExecutionParticipants,
+    taskExecutionParticipants:
+      isDriven === undefined
+        ? taskExecutionParticipants
+        : {
+            ...taskExecutionParticipants,
+            createTaskGateQueries: (handle) => ({
+              ...taskExecutionParticipants.createTaskGateQueries(handle),
+              isDriven: async () => isDriven(),
+            }),
+          },
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
   }).dispatch({
     actor: PERSON,
@@ -208,7 +227,7 @@ export const sendQuestions = (db: PersistenceDb, taskId: string, questionIds: re
   })
 
 /** What a person does with the questions of a task: they answer them, or go to the board. */
-export function personOf(db: PersistenceDb, taskId: string) {
+export function personOf(db: PersistenceDb, taskId: string, isDriven?: () => boolean) {
   /** The rounds that nobody has answered to the end yet, each with its questions, the newest last. */
   const waitingRounds = async () => {
     const { clarifyRounds } = tablesOf(db)
@@ -235,7 +254,7 @@ export function personOf(db: PersistenceDb, taskId: string) {
     return round!
   }
   const board = () => listTaskQuestions(db, taskExecutionParticipants, taskId)
-  const dispatch = (...questionIds: string[]) => sendQuestions(db, taskId, questionIds)
+  const dispatch = (...questionIds: string[]) => sendQuestions(db, taskId, questionIds, isDriven)
   return {
     /** Submits a round, which sends the answers: the newest that waits, or the one with this question. */
     answer: async (directive: 'continue' | 'stop' = 'stop', title?: string) => {
@@ -271,11 +290,21 @@ export function personOf(db: PersistenceDb, taskId: string) {
       const card = (await board()).find((candidate) => candidate.questionTitle === title)
       await reassignTaskQuestion(db, taskExecutionParticipants, card!.id, nodeId, ASKING_PERSON)
     },
+    /** Puts a card into 待下发, and takes it out again. */
+    stage: (questionId: string) =>
+      stageTaskQuestion(db, testExecutionPermits, questionId, true, ASKING_PERSON),
+    takeBack: (questionId: string) =>
+      stageTaskQuestion(db, testExecutionPermits, questionId, false, ASKING_PERSON),
     /** What waits on the board to be sent: all of it, or what belongs to one question. */
     unsent: async (title?: string) =>
       (await board())
         .filter((card) => ['pending', 'staged'].includes(card.phase))
         .filter((card) => title === undefined || card.questionTitle === title)
+        .map((card) => card.id),
+    /** Those that the board does not say go by themselves. While there is one, the page has its button, 全部下发. */
+    leftToThePerson: async () =>
+      (await board())
+        .filter((card) => ['pending', 'staged'].includes(card.phase) && !card.autoDispatchDeferred)
         .map((card) => card.id),
     /** The one that waits on the board for this node. */
     unsentFor: async (nodeId: string) => {
@@ -470,7 +499,7 @@ export function taskTurns(provider: ProviderHarness) {
     const topLevelRuns = async (nodeId: string) =>
       (await readNodeRunFixtures(db, { $and: [{ taskId }, { nodeId }] }))
         .filter((row) => row.parentNodeRunId === null)
-        .sort((a, b) => (a.id < b.id ? -1 : 1))
+        .sort((a, b) => a.seq - b.seq)
     /**
      * The task goes on, as it does after a person acted: on what the act has asked for, or else because they resume it. A
      * retry does that itself, and the stand-in for it leaves only the state of the task.
@@ -498,15 +527,18 @@ export function taskTurns(provider: ProviderHarness) {
       return !existsSync(file)
         ? []
         : readFileSync(file, 'utf8')
-            .trim()
             .split('\n')
+            // The first agent makes the file a moment before it writes its line.
+            .filter((line) => line !== '')
             .map((line) => JSON.parse(line) as { agent: string; session: string | null })
     }
     /** The agents in the order they ran. */
     const turns = () => trace().map(({ agent }) => agent)
+    // These drives have no owner, so the task says itself whether one is under way.
+    let isDriven = false
     if (unstarted !== true) await drive()
     return {
-      ...personOf(db, taskId),
+      ...personOf(db, taskId, () => isDriven),
       db,
       taskId,
       /** The folder that holds everything of this case. */
@@ -544,7 +576,8 @@ export function taskTurns(provider: ProviderHarness) {
       ): Promise<T> => {
         const driven = begin()
         while (turns().length < n) await Bun.sleep(20)
-        const result = await act()
+        isDriven = true
+        const result = await act().finally(() => (isDriven = false))
         writeFileSync(join(paths.state, ACTED), '')
         await driven
         return result
@@ -555,7 +588,7 @@ export function taskTurns(provider: ProviderHarness) {
       prompts: async (nodeId: string) =>
         (await readNodeRunFixtures(db, { $and: [{ taskId }, { nodeId }] }))
           .filter((run) => run.promptText !== null || run.promptPath !== null)
-          .sort((a, b) => (a.id < b.id ? -1 : 1))
+          .sort((a, b) => a.seq - b.seq)
           .map(
             (run) => run.promptText ?? readFileSync(join(root, 'runs', run.promptPath!), 'utf8'),
           ),

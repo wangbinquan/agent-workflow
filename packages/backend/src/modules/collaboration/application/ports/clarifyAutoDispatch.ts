@@ -115,9 +115,14 @@ export interface ClarifyAutoDispatchReads {
   /** The question ids of the origin's entries that carry a `sealed_at` stamp. */
   sealedQuestionIds(originNodeRunId: string): Promise<Set<string>>
   /** The round's sealed, undispatched, open self / questioner entries. */
-  askerEntries(
-    originNodeRunId: string,
-  ): PromiseLike<readonly Readonly<{ id: string; questionId: string }>[]>
+  askerEntries(originNodeRunId: string): PromiseLike<
+    readonly Readonly<{
+      id: string
+      questionId: string
+      stagedAt: number | null
+      stagedBy: string | null
+    }>[]
+  >
   /** The question ids of the round's undispatched designer entries. */
   undispatchedDesignerQuestions(
     originNodeRunId: string,
@@ -188,7 +193,9 @@ export interface ClarifyAutoDispatchDependencies {
   readonly permits: TaskExecutionPermits
   /** The task's node-run workspace rollback scope (null when the task has no workspace record). */
   loadWorkspaceRollback(taskId: string): Promise<NodeRunWorkspaceRollbackScope | null>
-  /** The board's question dispatch (it takes lock B itself; callers must not hold it). */
+  /** The board's question dispatch (it takes lock B itself; callers must not hold it). What cannot go yet, since its node is
+   *  at work or still owes a run to an earlier question, waits in the queue and is sent by itself later: `deferred`. In a
+   *  workgroup whose members take turns nothing is sent by itself: there it is refused. */
   dispatchTaskQuestions(
     taskId: string,
     entryIds: string[],
@@ -217,8 +224,18 @@ export interface ClarifyAutoDispatchDependencies {
   publishAfterCommit(eventRefs: readonly CommittedEventRef[]): Promise<boolean>
 }
 
-/** The scheduler tick's deferred dispatch: only the deferred question dispatch. */
-export type ClarifyDeferredDispatchDependencies = Pick<
+/** What the scheduler sends on by itself: the questions that were held back, and those that were left behind. And what it
+ *  cannot send on. */
+export interface ClarifyDeferredDispatchDependencies extends Pick<
   ClarifyAutoDispatchDependencies,
   'dispatchDeferredTaskQuestions'
->
+> {
+  /** Leaves what is in the queue to a person. Returns how many questions that were. */
+  handBackDeferredTaskQuestions(taskId: string): Promise<number>
+  /** The runs that these nodes owe to what they were sent, when nothing runs in front of them any more. */
+  dispatchTaskQuestionsLeftBehind(
+    taskId: string,
+    actor: ClarifyDispatchActor,
+    nodeIds: ReadonlySet<string>,
+  ): Promise<ClarifyDispatchResult>
+}

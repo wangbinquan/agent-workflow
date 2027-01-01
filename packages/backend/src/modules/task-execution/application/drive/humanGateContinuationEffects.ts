@@ -40,8 +40,9 @@ export function createGateContinuationPreDriveStep(input: {
               `clarify continuation '${context.execution.intentId}' changed its gate reference`,
             )
           }
-          // A question it leaves undispatched waits for a person on the board, as one does that was given to
-          // another handler before the submit. The drive goes on, and stops the task for it.
+          // An answer that it leaves undispatched waits in the queue until its node is through, and goes by itself then. Or it
+          // waits for a person on the board, as one does that was given to another handler before the submit. The drive goes
+          // on, and stops the task for that.
           await input.clarifyConvergence.finish({
             operationId: clarify.operationId,
             expectedTaskId: context.taskId,

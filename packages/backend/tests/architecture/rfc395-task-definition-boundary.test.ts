@@ -466,7 +466,7 @@ test(
       // RFC-688: the board's turn-engine workgroup check moved to collaboration's application.
       [
         'modules/collaboration/application/questions/taskQuestionBoard.ts',
-        't.workgroupConfig?.launch.mode',
+        'task.workgroupConfig?.launch.mode',
       ],
       // RFC-689: the question dispatch's shared-member backstop moved to collaboration's application.
       [
@@ -734,8 +734,9 @@ test(
     expect(source).toContain('this.gates.inTransaction(tx, {')
     // RFC-485: task-execution's node-run reads on the same transaction arrive with the other task participants.
     expect(source).toContain('nodeRuns: createNodeRunQueries(tx),')
+    expect(source).toContain('tasks: createTaskDispatchContextQueries(tx),')
     expect(factory).toMatch(
-      /new DatabaseHumanGateOpenParticipantInTx\(\s*tx,\s*journal,\s*participants\.mint,\s*participants\.lifecycle,\s*participants\.consumedInputs,\s*participants\.nodeRuns,\s*input\.historyRestrictions,/,
+      /new DatabaseHumanGateOpenParticipantInTx\(\s*tx,\s*journal,\s*participants\.mint,\s*participants\.lifecycle,\s*participants\.consumedInputs,\s*participants\.nodeRuns,\s*participants\.tasks,\s*input\.historyRestrictions,/,
     )
     const fenceStart = source.indexOf('async function fence(')
     const fenceEnd = source.indexOf('async function parkRevision(')

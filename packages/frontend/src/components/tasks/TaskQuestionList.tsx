@@ -37,7 +37,7 @@ import {
 import { QuestionAuthorForm } from '@/components/tasks/QuestionAuthorForm'
 import { QuestionDispatchHint } from '@/components/tasks/QuestionDispatchHint'
 import { questionHandlerOptions } from '@/lib/node-names'
-import { groupBoardEntries } from '@/lib/task-question-board'
+import { groupBoardEntries, waitsForPerson } from '@/lib/task-question-board'
 
 export type TaskQuestionPhase = 'pending' | 'staged' | 'processing' | 'awaiting_confirm' | 'done'
 // RFC-126: 'closed' 相位移除（不再有 abandon/closed 终态；问题留在原地）。
@@ -60,8 +60,8 @@ export interface TaskQuestionEntry extends TaskQuestionDispatchEffects {
   phase: TaskQuestionPhase
   confirmation: 'open' | 'confirmed'
   staged: boolean
-  /** RFC-140 W2 — auto-split-deferred out of a clicked batch dispatch; the scheduler will
-   *  auto-redispatch it once its home's in-flight rerun finishes (staged badge). */
+  /** RFC-140 W2 — somebody has sent it, and it was held back; the scheduler will send it once the
+   *  node that it waits for is through (staged badge; RFC-120 §18.5). */
   autoDispatchDeferred: boolean
   /** RFC-128 §10 — this (question × role) entry's answer is sealed/locked (per-question
    *  `sealed_at != null` OR the whole round answered). Drives the centralized-answer pane
@@ -111,7 +111,7 @@ const PHASE_KIND: Record<TaskQuestionPhase, 'neutral' | 'info' | 'warn' | 'succe
 
 // RFC-120 §18 — batch-dispatch ConflictError codes → localized notice keys. These
 // are the terminal (non-retryable) rejections from POST .../questions/dispatch
-// (node busy / designer not ready / mixed-target round / unsafe target). The
+// (node busy / designer not ready / mixed-target round). The
 // retryable `task-question-target-changed` is handled separately (re-fetch + retry
 // prompt). Any unmapped code falls back to the raw server message via ErrorBanner.
 // RFC-133: `task-question-node-dispatch-in-flight` now carries `details.nodeId` —
@@ -121,7 +121,6 @@ const DISPATCH_ERROR_KEYS: Record<string, string> = {
   'task-question-node-dispatch-in-flight': 'taskQuestions.dispatchInFlight',
   'task-question-designer-not-ready': 'taskQuestions.dispatchDesignerNotReady',
   'task-question-round-multi-target': 'taskQuestions.dispatchRoundMultiTarget',
-  'task-question-unsafe-dispatch-target': 'taskQuestions.dispatchUnsafeTarget',
   // RFC-120 §15: dispatch (mint + inject) reuses the §18 per-node queue, which only runs on
   // a deferred-dispatch task — defensive mapping (the board only shows manual buttons when
   // deferred, so this is a belt-and-suspenders for any edge path).
@@ -324,8 +323,16 @@ export function TaskQuestionList({
   // staged 卡（尊重节点 filter；无 filter 时=全部 staged）。RFC-163: 每张 staged 卡展开其
   // **整组** handler id（未经 filter 裁剪）——组内提问节点与增派 designer 一起进同一个
   // dispatch 批、走同一个 frontier。
+  // 2026-12-31: a card that waits in the queue has been dispatched before, and goes by itself (RFC-120 §18.5). Sending it once
+  // more only got the answer that its node is not through yet, and to come back. So it is not counted, and with nothing but
+  // such cards there is no bar. It goes along with the others all the same: one of them may be for a node behind its node that
+  // has never run, and such a one cannot be sent alone.
   const stagedCards = shown.filter((c) => c.phase === 'staged')
-  const stagedDispatchIds = stagedCards.flatMap((c) => c.handlers.map((h) => h.entry.id))
+  const idsOf = (cards: typeof stagedCards) =>
+    cards.flatMap((c) => c.handlers.map((h) => h.entry.id))
+  const idsToCount = idsOf(
+    stagedCards.filter((c) => c.handlers.some((h) => waitsForPerson(h.entry))),
+  )
 
   return (
     <div className="task-questions-wrap">
@@ -364,8 +371,8 @@ export function TaskQuestionList({
         <div className="task-questions__actions">
           {/* 批量下发（用户 2026-07-02 拍板恢复 RFC-128 §11.1 全下、删 RFC-133 逐卡勾选）。
               Only present when ≥1 staged card is visible (golden-lock: no staged ⇒ no bar);
-              一键下发当前视图的全部 staged 条目。 */}
-          {stagedCards.length > 0 && (
+              一键下发当前视图的全部 staged 条目（排着队的一起发，数字里不算）。 */}
+          {idsToCount.length > 0 && (
             <div className="task-questions__batch" data-testid="tq-batch-dispatch-bar">
               <button
                 type="button"
@@ -375,10 +382,10 @@ export function TaskQuestionList({
                 title={execution.unavailableReason}
                 onClick={() => {
                   setDispatchError(null)
-                  dispatchM.mutate(stagedDispatchIds)
+                  dispatchM.mutate(idsOf(stagedCards))
                 }}
               >
-                {t('taskQuestions.batchDispatchCount', { count: stagedDispatchIds.length })}
+                {t('taskQuestions.batchDispatchCount', { count: idsToCount.length })}
               </button>
             </div>
           )}
@@ -400,7 +407,7 @@ export function TaskQuestionList({
         </div>
       </div>
       {dispatchError !== null && (
-        <ErrorBanner error={dispatchError} overrides={DISPATCH_ERROR_KEYS} />
+        <ErrorBanner error={dispatchError} overrides={DISPATCH_ERROR_KEYS} nodeName={labelFor} />
       )}
       {/* The picker goes back to the node that still has the question. So the refusal names the one it is about. */}
       {reassignM.error !== null && (
@@ -490,8 +497,8 @@ export function TaskQuestionList({
                   >
                     <div className="card__title">
                       {rep.questionTitle}
-                      {/* RFC-140 W2 — auto-split defer 徽标：已点过批量下发、等 home 当前续跑
-                          结束后由系统自动补发。组卡=任一 handler 带标即显。 */}
+                      {/* RFC-140 W2 — 排队徽标：已经下发过，扣下来等节点做完手上的，之后由系统自动
+                          补发（RFC-120 §18.5）。组卡=任一 handler 带标即显。 */}
                       {anyAutoDeferred && (
                         <StatusChip kind="info" data-testid={`tq-auto-dispatch-chip-${rep.id}`}>
                           {t('taskQuestions.autoDispatchQueued')}

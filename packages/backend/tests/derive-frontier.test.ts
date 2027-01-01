@@ -39,7 +39,7 @@ function row(nodeId: string, status: string, over: Partial<Row> = {}): Row {
   } as unknown as Row
 }
 
-function def(nodes: Array<{ id: string; kind: NodeKind }>): {
+function def(nodes: Array<{ id: string; kind: NodeKind; nodeIds?: string[] }>): {
   definition: WorkflowDefinition
   scopeNodes: WorkflowNode[]
   scopeIds: Set<string>
@@ -348,6 +348,168 @@ describe('RFC-076 PR-B — deriveFrontier', () => {
 })
 
 // A sync has cut `code → test`, and `test` has read `code`: it runs again behind it all the same. `report` stands behind `test`.
+describe('a node is held back by questions that are not sent (RFC-120 §18.5)', () => {
+  const at = async (
+    node: Partial<Row>,
+    {
+      isAsking = false,
+      isBoxed = false,
+      held = ['n'],
+      queued = held,
+    }: { isAsking?: boolean; isBoxed?: boolean; held?: string[]; queued?: string[] },
+  ) => {
+    const box = row('box', 'done')
+    const run = row('n', 'done', { ...node, ...(isBoxed ? { containerRunId: box.id } : {}) })
+    const nodes = [
+      ...(isBoxed ? [{ id: 'box', kind: 'wrapper-git', nodeIds: ['n', 'o'] }] : []),
+      { id: 'n', kind: 'agent-single' },
+      { id: 'o', kind: 'agent-single' },
+    ] as unknown as WorkflowNode[]
+    const scopeNodes = nodes.filter(({ id }) => id === (isBoxed ? 'box' : 'n'))
+    const f = await deriveFrontier(
+      isBoxed ? [box, run] : [run],
+      { nodes, edges: [] } as unknown as WorkflowDefinition,
+      scopeNodes,
+      new Set(scopeNodes.map(({ id }) => id)),
+      { containerRunId: null, iteration: 0 },
+      ups({}),
+      NONE,
+      NONE,
+      NONE,
+      isAsking ? new Set([run.id]) : NONE,
+      NONE,
+      new Set(held),
+      NONE,
+      new Set(queued),
+    )
+    expect([...f.completed, ...f.ready]).toEqual([])
+    return { queued: f.queued, awaitingHuman: f.awaitingHuman, failed: f.failed }
+  }
+  const NOBODY = { queued: [], awaitingHuman: [], failed: [] }
+
+  // Until 2026-12-31 every one of them counted as waiting for a person. When the node that the question waited for had failed,
+  // the task did not say so.
+  test('they go by themselves: nobody has anything to do for it', async () => {
+    expect(await at({}, {})).toEqual({ ...NOBODY, queued: ['n'] })
+    expect(await at({ mergeState: 'merged' }, {})).toEqual({ ...NOBODY, queued: ['n'] })
+    expect(await at({}, { isBoxed: true })).toEqual({ ...NOBODY, queued: ['box'] })
+  })
+
+  test('a person has to act: on one of the questions, on what it has asked itself, or on the conflict of its change', async () => {
+    const waits = { ...NOBODY, awaitingHuman: ['n'] }
+    expect(await at({}, { queued: [] })).toEqual(waits)
+    expect(await at({}, { isAsking: true })).toEqual(waits)
+    expect(await at({ mergeState: 'conflict-human' }, {})).toEqual(waits)
+    expect(await at({}, { isBoxed: true, held: ['n', 'o'], queued: ['n'] })).toEqual({
+      ...NOBODY,
+      awaitingHuman: ['box'],
+    })
+  })
+
+  // The wrapper had been taken up, and has stopped for the question itself.
+  test('the same for a wrapper that is open: what its nodes wait for decides', async () => {
+    const open = (
+      body: Partial<Row>,
+      {
+        held = ['n'],
+        queued = held,
+        asks,
+        // It has been taken up once in this drive, and nobody does so again for what has not changed.
+        before = ['box'],
+      }: { held?: string[]; queued?: string[]; asks?: string; before?: string[] } = {},
+    ) => {
+      const box = row('box', 'awaiting_human')
+      const inBox = { containerRunId: box.id }
+      const rows = [box, row('n', 'done', inBox), row('o', 'done', { ...inBox, ...body })]
+      const { definition, scopeNodes } = def([
+        { id: 'box', kind: 'wrapper-git', nodeIds: ['n', 'o', 'gate', 'doc'] },
+        { id: 'n', kind: 'agent-single' },
+        { id: 'o', kind: 'agent-single' },
+        { id: 'gate', kind: 'clarify' },
+        { id: 'doc', kind: 'review' },
+      ])
+      return deriveFrontier(
+        rows,
+        definition,
+        scopeNodes.filter(({ id }) => id === 'box'),
+        new Set(['box']),
+        { containerRunId: null, iteration: 0 },
+        ups({}),
+        NONE,
+        new Set(before),
+        NONE,
+        new Set(asks === undefined ? [] : [rows.find(({ nodeId }) => nodeId === asks)!.id]),
+        NONE,
+        new Set(held),
+        NONE,
+        new Set(queued),
+      ).then(({ ready, queued: waits, awaitingHuman }) => ({ ready, queued: waits, awaitingHuman }))
+    }
+    const IN_THE_QUEUE = { ready: [], queued: ['box'], awaitingHuman: [] }
+    const FOR_A_PERSON = { ready: [], queued: [], awaitingHuman: ['box'] }
+    expect(await open({})).toEqual(IN_THE_QUEUE)
+    expect(await open({}, { held: ['n', 'o'] })).toEqual(IN_THE_QUEUE)
+    expect(await open({}, { held: ['n', 'o'], queued: ['n'] })).toEqual(FOR_A_PERSON)
+    expect(await open({}, { asks: 'o' })).toEqual(FOR_A_PERSON)
+    expect(await open({ nodeId: 'gate', status: 'awaiting_human' })).toEqual(FOR_A_PERSON)
+    expect(await open({ nodeId: 'doc', status: 'awaiting_review' })).toEqual(FOR_A_PERSON)
+    expect(await open({ mergeState: 'conflict-human' })).toEqual(FOR_A_PERSON)
+    // Nothing of it is in the queue: as it has always been.
+    expect(await open({}, { held: [] })).toEqual(FOR_A_PERSON)
+    // Each drive takes it up once, unless a person has still something to do in it. Else what has become of its other nodes
+    // since it stopped was not seen: one of them has failed, or a document waits.
+    const TAKEN_UP = { ready: ['box'], queued: [], awaitingHuman: [] }
+    expect(await open({ status: 'failed' }, { before: [] })).toEqual(TAKEN_UP)
+    expect(await open({ nodeId: 'doc', status: 'awaiting_review' }, { before: [] })).toEqual(
+      TAKEN_UP,
+    )
+    expect(await open({}, { before: [], held: ['n', 'o'], queued: ['n'] })).toEqual(FOR_A_PERSON)
+    expect(await open({}, { before: [], asks: 'o' })).toEqual(FOR_A_PERSON)
+  })
+
+  // Not only what stands right in a wrapper: here there is another one between the two.
+  test.each(['done', 'awaiting_human'] as const)(
+    'the same for a node two wrappers deep, when those are %s',
+    async (status) => {
+      const box = row('box', status)
+      const inner = row('inner', status, { containerRunId: box.id })
+      const { definition, scopeNodes } = def([
+        { id: 'box', kind: 'wrapper-git', nodeIds: ['inner'] },
+        { id: 'inner', kind: 'wrapper-loop', nodeIds: ['n'] },
+        { id: 'n', kind: 'agent-single' },
+      ])
+      const waits = async (queued: string[]) => {
+        const f = await deriveFrontier(
+          [box, inner, row('n', 'done', { containerRunId: inner.id })],
+          definition,
+          scopeNodes.slice(0, 1),
+          new Set(['box']),
+          { containerRunId: null, iteration: 0 },
+          ups({}),
+          NONE,
+          new Set(['box']),
+          NONE,
+          NONE,
+          NONE,
+          new Set(['n']),
+          NONE,
+          new Set(queued),
+        )
+        return { queued: f.queued, awaitingHuman: f.awaitingHuman, failed: f.failed }
+      }
+      expect(await waits(['n'])).toEqual({ ...NOBODY, queued: ['box'] })
+      expect(await waits([])).toEqual({ ...NOBODY, awaitingHuman: ['box'] })
+    },
+  )
+
+  test('its merge has failed: that is what is said', async () => {
+    expect(await at({ mergeState: 'merge-failed' }, {})).toMatchObject({
+      queued: [],
+      awaitingHuman: [],
+    })
+  })
+})
+
 describe('a node waits for one before it that is about to run again (waitForFollowers)', () => {
   const read = (nodeId: string, from: Row) =>
     row(nodeId, 'done', { consumedUpstreamRunsJson: JSON.stringify({ [from.nodeId]: from.id }) })

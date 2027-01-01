@@ -264,7 +264,7 @@ export function createTaskQuestionBoardStore(input: Handle): TaskQuestionBoardSt
         .update(taskQuestions)
         .set({
           stagedAt: null,
-          stagedBy: null,
+          stagedBy: unstage.takenOutBy,
           autoDispatchDeferredAt: null,
           updatedAt: unstage.updatedAt,
         })

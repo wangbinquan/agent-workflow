@@ -1,10 +1,10 @@
 // RFC-688 (RFC-294 S15 batch 7a) — the per-role deferred-dispatch park oracles of HEAD a7c921f7f's
 // `infrastructure/taskQuestions.ts`, moved verbatim (signatures and statements). They had no production caller: the
-// scheduler parks through `taskDagCollaborationOperations.ts` (`loadUndispatchedParkTargets`, all roles together) and the
+// scheduler parks through `taskDagCollaborationOperations.ts` (`loadQuestionTargets`, all roles together) and the
 // recovery reads through `taskCollaborationReads.ts` / task-execution's own copy. The suites use them as oracles that ask
 // one ROLE at a time (20 designer calls, 9 self / questioner calls); pointing them at the all-role production function
 // would change what they assert, so the oracles stay — here, as test helpers. HEAD's all-role oracle
-// (`loadUndispatchedParkTargets`; its two callers in `rfc128-p5-d-autodispatch` now call the scheduler's production
+// (`loadQuestionTargets`; its two callers in `rfc128-p5-d-autodispatch` now call the scheduler's production
 // function) and `hasUndispatchedDesignerQuestions` (no caller at HEAD) are not carried over.
 //
 // Divergence from production (pre-existing, kept): these read the task's runs through `list({ taskId })`; the scheduler

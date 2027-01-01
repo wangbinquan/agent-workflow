@@ -407,6 +407,7 @@ self re-emit 与 cross iteration 规则保持 current：稳定 manifest key 先�
 - 起跑前，以及一趟以失败、等评审、等人收场时，第 4 步只取派得出去的那些，其余的义务留着；只有这一趟把任务做完时全部取走，任务不会越过问题结束。从前不管派不派得出去都先停，那次重跑永远轮不到，页面上没有出路。
 - 工作组（组长制与自由协作；它写出来的工作流能恢复，按工作流算）失败了就不能恢复，所以它的一趟以失败收场时也全部取走，停在 `awaiting_human`。问题派得出去，房间说“有问题还没下发”（`unsent-question`）；组长这一轮失败、还欠着回答，说“组长这一轮失败了”（`leader-turn-failed`）：在房间里说一句话，它重做那一轮，之后问题就能派发。
 - 派得出去的问题照旧在起跑前停下，包括目标节点上有一次为别的原因等着跑的。
+- 目标节点正在执行，或者改动还在合并，问题同样派不出去（2026-12-31 补，RFC-120 §18.5），所以也先让它做完，不为这条问题停。只改派发、不改这一步，服务重启之后就没有出路：没合并完的改动没有谁去合并，任务每次往下走，又先为这条问题停下。轮流发言的工作组不看这一条，它的成员共用一个节点。
 - “欠着”看承接那条问题的运行做完没有（task-execution 的 `resolveHandlerRun`）。工作组与动态工作流的确认在节点上占着的那一行，不是这个节点的活，不算。
   回答时选了“提交并停止反问”的，没有派发时不拦着节点，派发之后同样算欠着（2026-12-30 补：从前派发了也不算，那次重跑与同一个节点上的人工问题互相等着）。
   工作组成员的消息轮不占卡片，失败之后没有人再跑它，也不算欠着（2026-12-30 补）。从前算，成员一轮问了两条、先答的那条接着做时失败，另一条的回答就永远派不出去。
@@ -420,7 +421,7 @@ self re-emit 与 cross iteration 规则保持 current：稳定 manifest key 先�
 - 成员问的问题可以改派给组长：两边都会拿到回答。组长问的问题不能改派给“成员”——成员共用一个节点，分不清由谁来接——改派时就拒绝，页面也不再列出来。
 - 没有组长的工作组（自由协作）不收派给组长的问题：添加、改派、派发都被拒（`workgroup-question-without-leader`）。从前加进去的，任务照第 4 步为它停一次，之后不再挡着结束。
 
-双引擎回归：`packages/backend/tests/manual-question-waits-for-the-owed-run.test.ts`、`packages/backend/tests/workgroup-question-for-the-leader.test.ts`。
+双引擎回归：`packages/backend/tests/manual-question-waits-for-the-owed-run.test.ts`、`packages/backend/tests/a-question-for-a-node-at-work.test.ts`、`packages/backend/tests/workgroup-question-for-the-leader.test.ts`。
 
 这条特例保持当前“运行中也能提问”的能力，又避免 HTTP route 绕过 RFC-328 fencing 强改 active task。
 
@@ -579,6 +580,10 @@ compat:v1:<gate-kind>:<gate-id>:<actor>:<expected-gate-revision>:<payload-hash>
 
 这不会把两个合法连续决定合并，因为 gate revision 会前进。相同 HTTP response 丢失后的重试命中 committed receipt；
 同 key 不同 hash/actor 返回现有 conflict error family，零业务写。
+
+**2026-12-31 补（RFC-120 §18.5）**：问题下发的重发没有写明期望 revision 的，拿来比的是上次那条 operation 自己记下的 revision，所以同一个人
+对同一批条目再下发一次，总会对上上次的 receipt，task 与 gate 前进过也一样。可是一批里的问题可以被扣下，扣下之后又可能被人移出过，
+它等的节点也可能已经做完。所以没有显式 key 的重发，只要上次扣下的还有没发出去的，就照当时的情形重新算；算下来还发不了、仍排着队的，才答上次的 receipt。
 
 ### 7.3 revisions
 

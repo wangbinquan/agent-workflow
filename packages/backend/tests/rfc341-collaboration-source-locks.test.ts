@@ -113,7 +113,7 @@ const CONVERGENCE = {
       'args.committedOperationId !== undefined',
       'return await finishCommittedClarifyAutoDispatch(dependencies, {',
       'const askerRows = await dependencies.reads.askerEntries(originNodeRunId)',
-      'return await dependencies.dispatchTaskQuestions(',
+      'const sent = await dependencies.dispatchTaskQuestions(',
     ],
   },
   preDrive: {

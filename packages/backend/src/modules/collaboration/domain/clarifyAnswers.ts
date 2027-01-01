@@ -80,6 +80,13 @@ export function roundWaitsOnTheBoard(
   return askers.some((entry) => given.has(entry.questionId))
 }
 
+/** A person has taken it out of 待下发 again: `staged_by` names who put it in there, or took it out. */
+export function wasTakenOut(
+  entry: Readonly<{ stagedAt: number | null; stagedBy: string | null }>,
+): boolean {
+  return entry.stagedAt === null && entry.stagedBy !== null
+}
+
 export interface ClarifySealEntry {
   readonly questionId: string
   readonly sealedAt: number | null

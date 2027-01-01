@@ -640,7 +640,7 @@
         ],
         "stepDetails": "af55b4dff9872457b0c13029",
         "statementCount": 44,
-        "statements": "fdba49cd23c6435ddb989b80",
+        "statements": "c34a3f55872cf1ae93e42d4f",
         "rows": "9a8db941414ba4f2776acb0e",
         "logs": [
           "32 INFO  [lifecycle.invariants] scan complete scanned=1 findings=0 newAlerts=0 promotedAlerts=0 resolvedAlerts=0",
@@ -3423,7 +3423,7 @@
         ],
         "stepDetails": "1f951e2c4334d95098f96c22",
         "statementCount": 49,
-        "statements": "b920ef343447db1d578b4fe0",
+        "statements": "a5f898464bdb7967b9abbb69",
         "rows": "1ac601090ab42c4ce68bc2b9",
         "logs": [
           "37 INFO  [lifecycle.invariants] scan complete scanned=1 findings=0 newAlerts=0 promotedAlerts=0 resolvedAlerts=0",

@@ -235,7 +235,7 @@ async function sealGuarded(
 // ---------------------------------------------------------------------------
 // RFC-132 PR-B (universal deferred model): the P5-0 stranding guard is REMOVED. A self/questioner
 // FULL seal no longer strands — EVERY task now has the self/questioner park source
-// (loadUndispatchedParkTargets) + control-channel dispatch release path, so a full seal PARKS
+// (loadQuestionTargets) + control-channel dispatch release path, so a full seal PARKS
 // (round answered, intermediary node closed, entries sealed-undispatched) until dispatch mints the
 // continuation. These tests (formerly asserting a 409 guard) now assert the full seal SUCCEEDS.
 // ---------------------------------------------------------------------------

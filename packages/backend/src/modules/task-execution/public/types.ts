@@ -293,6 +293,7 @@ export type {
 export type {
   TaskDagCollaborationOperations,
   TaskDagOpenClarifyEvidence,
+  TaskDagQuestionTargets,
   TaskDagUnsentQuestion,
 } from '../application/ports/taskDagCollaborationOperations'
 

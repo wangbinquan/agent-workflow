@@ -45,6 +45,7 @@ import {
   withTaskExecutionAggregateWrite,
   type TaskExecutionTransaction,
 } from './ownedTaskExecution'
+import { createTaskDispatchContextQueries } from './taskGateQueries'
 import type { DrizzleTaskRuntimeLifecyclePersistence } from './taskRuntimeLifecyclePersistence'
 
 class ManualQuestionPending extends Error {}
@@ -123,6 +124,7 @@ export class DatabaseHumanGateTaskLifecyclePersistence implements HumanGateTaskL
       lifecycle: createNodeRunLifecycleParticipantInTx(tx),
       consumedInputs: createConsumedInputsParticipantInTx(),
       nodeRuns: createNodeRunQueries(tx),
+      tasks: createTaskDispatchContextQueries(tx),
     })
   }
 

@@ -83,11 +83,13 @@
           [8, "factory.createNodeOutputQueries"],
           [8, "participant.createNodeOutputQueries.runsWithOutput"],
           [9, "factory.createTaskGateQueries"],
-          [9, "participant.createTaskGateQueries.listDefinitionContexts"]
+          [9, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [10, "factory.createTaskGateQueries"],
+          [10, "participant.createTaskGateQueries.listDispatchContexts"]
         ],
-        "stepDetails": "fc18bc84b5bbe687ea4d25b1",
-        "statementCount": 10,
-        "statements": "dbabb97a9f1c4fca45b6ef93",
+        "stepDetails": "d3c9ce000bac6c632909215d",
+        "statementCount": 11,
+        "statements": "1eced3eddfc6532e0fa0da1f",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       },
@@ -104,11 +106,13 @@
           [8, "factory.createNodeOutputQueries"],
           [8, "participant.createNodeOutputQueries.runsWithOutput"],
           [9, "factory.createTaskGateQueries"],
-          [9, "participant.createTaskGateQueries.listDefinitionContexts"]
+          [9, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [10, "factory.createTaskGateQueries"],
+          [10, "participant.createTaskGateQueries.listDispatchContexts"]
         ],
-        "stepDetails": "fc18bc84b5bbe687ea4d25b1",
-        "statementCount": 10,
-        "statements": "dbabb97a9f1c4fca45b6ef93",
+        "stepDetails": "d3c9ce000bac6c632909215d",
+        "statementCount": 11,
+        "statements": "1eced3eddfc6532e0fa0da1f",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       },
@@ -125,11 +129,13 @@
           [8, "factory.createNodeOutputQueries"],
           [8, "participant.createNodeOutputQueries.runsWithOutput"],
           [9, "factory.createTaskGateQueries"],
-          [9, "participant.createTaskGateQueries.listDefinitionContexts"]
+          [9, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [10, "factory.createTaskGateQueries"],
+          [10, "participant.createTaskGateQueries.listDispatchContexts"]
         ],
-        "stepDetails": "fc18bc84b5bbe687ea4d25b1",
-        "statementCount": 10,
-        "statements": "dbabb97a9f1c4fca45b6ef93",
+        "stepDetails": "d3c9ce000bac6c632909215d",
+        "statementCount": 11,
+        "statements": "1eced3eddfc6532e0fa0da1f",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       }
@@ -399,7 +405,7 @@
         ],
         "stepDetails": "926c90610f20ca18474d497a",
         "statementCount": 15,
-        "statements": "1ff15f7a29472b75cc5f61c2",
+        "statements": "bd82c1b3d2ed5d7788509844",
         "rows": "ce08a0273377bf41bcf047cb",
         "logs": []
       },
@@ -422,7 +428,7 @@
         ],
         "stepDetails": "0680162dca8442cb3234d0ce",
         "statementCount": 15,
-        "statements": "122d8f8efde3016e4e771111",
+        "statements": "879cbbde1a2876f2e1b81dd1",
         "rows": "e210e2df4e921bbfea861200",
         "logs": []
       },
@@ -445,7 +451,7 @@
         ],
         "stepDetails": "5406671cd09d07338ee356d8",
         "statementCount": 15,
-        "statements": "66d1eb0e3c3c9a72bd2b5fea",
+        "statements": "eb18fc806f27801653d9628c",
         "rows": "fdaabcfdeea7f3de735084bd",
         "logs": []
       },
@@ -468,7 +474,7 @@
         ],
         "stepDetails": "46c9b8f48563118947e41d4d",
         "statementCount": 15,
-        "statements": "c398946bde0aa03880742815",
+        "statements": "3b56d537bb1a5441a226f3d7",
         "rows": "0d77ac640a367633bee33703",
         "logs": []
       },
@@ -1213,8 +1219,8 @@
         ],
         "stepDetails": "5bb406c34e0926ef84822810",
         "statementCount": 2,
-        "statements": "59f9850d7cd7ef0a229be58b",
-        "rows": "44136fa355b3678a1146ad16",
+        "statements": "221f19e640089b1a2ae249c4",
+        "rows": "6243b330914f51db7a663d1c",
         "logs": []
       },
       {
@@ -1248,8 +1254,8 @@
         ],
         "stepDetails": "5bb406c34e0926ef84822810",
         "statementCount": 2,
-        "statements": "59f9850d7cd7ef0a229be58b",
-        "rows": "7618dc0eed8f3ddef8178f24",
+        "statements": "221f19e640089b1a2ae249c4",
+        "rows": "7a582effd787c50da8946eb7",
         "logs": []
       },
       {
@@ -1289,7 +1295,7 @@
         ],
         "stepDetails": "5bb406c34e0926ef84822810",
         "statementCount": 2,
-        "statements": "59f9850d7cd7ef0a229be58b",
+        "statements": "221f19e640089b1a2ae249c4",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       },
@@ -1363,7 +1369,10 @@
             "code": "task-question-unsafe-dispatch-target",
             "category": "conflict",
             "message": "cannot dispatch to frontier 'fresh': no prior node_run to inherit. Safe first-run minting for never-run frontier targets is the next layer (RFC-120 §16 F3).",
-            "details": null
+            "details": {
+              "nodeId": "fresh",
+              "entryIds": ["tq_<ulid1>"]
+            }
           }
         },
         "steps": [
@@ -1775,7 +1784,7 @@
         ],
         "stepDetails": "6a3a29a1d6b3564181ad4bc9",
         "statementCount": 17,
-        "statements": "6e7002e124568d35eec4d9ec",
+        "statements": "f387858ffe542700cad9606a",
         "rows": "abb98f61b19f42fc3de4dfc9",
         "logs": []
       },
@@ -1798,7 +1807,7 @@
         ],
         "stepDetails": "ae6cb9dfdfcb0f65520b8e26",
         "statementCount": 17,
-        "statements": "e0a88084b342d1cbcb32e110",
+        "statements": "35914b5ca64488be5631eea9",
         "rows": "9c678ed9fdc0dfb0800b0435",
         "logs": []
       },
@@ -1821,7 +1830,7 @@
         ],
         "stepDetails": "61f77efc13ad598c0318f48e",
         "statementCount": 17,
-        "statements": "fb9f4d1f821b5dbc91162c29",
+        "statements": "7d82f8042b040d98c232c314",
         "rows": "e6c1d8d300ac30c7bcc6ac3c",
         "logs": []
       },
@@ -1844,7 +1853,7 @@
         ],
         "stepDetails": "926c90610f20ca18474d497a",
         "statementCount": 17,
-        "statements": "35666c6a06ff51af8e731825",
+        "statements": "d40d45cd43844733775e47ea",
         "rows": "02a31d7322f17b28185fd527",
         "logs": []
       },
@@ -1932,7 +1941,10 @@
             "code": "task-question-unsafe-dispatch-target",
             "category": "conflict",
             "message": "cannot dispatch to frontier 'fresh': no prior node_run to inherit. Safe first-run minting for never-run frontier targets is the next layer (RFC-120 §16 F3).",
-            "details": null
+            "details": {
+              "nodeId": "fresh",
+              "entryIds": ["tq_<ulid1>"]
+            }
           }
         },
         "steps": [
@@ -2558,8 +2570,8 @@
         ],
         "stepDetails": "5bb406c34e0926ef84822810",
         "statementCount": 5,
-        "statements": "ce18cb6388279cdc6e7f0690",
-        "rows": "44136fa355b3678a1146ad16",
+        "statements": "c87fc2a1c0eb1f3791150f13",
+        "rows": "a17f6fea99e8e66f6598f58c",
         "logs": []
       },
       {
@@ -2593,8 +2605,8 @@
         ],
         "stepDetails": "5bb406c34e0926ef84822810",
         "statementCount": 5,
-        "statements": "ce18cb6388279cdc6e7f0690",
-        "rows": "95502b81835ccf5fc6cc82ab",
+        "statements": "c87fc2a1c0eb1f3791150f13",
+        "rows": "713e03f854e6db152348ba38",
         "logs": []
       },
       {
@@ -2634,7 +2646,7 @@
         ],
         "stepDetails": "5bb406c34e0926ef84822810",
         "statementCount": 5,
-        "statements": "ce18cb6388279cdc6e7f0690",
+        "statements": "c87fc2a1c0eb1f3791150f13",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       },
@@ -3254,11 +3266,13 @@
           [9, "factory.createNodeOutputQueries"],
           [9, "participant.createNodeOutputQueries.runsWithOutput"],
           [10, "factory.createTaskGateQueries"],
-          [10, "participant.createTaskGateQueries.listDefinitionContexts"]
+          [10, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [11, "factory.createTaskGateQueries"],
+          [11, "participant.createTaskGateQueries.listDispatchContexts"]
         ],
-        "stepDetails": "fc18bc84b5bbe687ea4d25b1",
-        "statementCount": 11,
-        "statements": "31d7927febbd130a1bfeb2fd",
+        "stepDetails": "d3c9ce000bac6c632909215d",
+        "statementCount": 12,
+        "statements": "d77cafa6e6ce719ec74b2607",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       },
@@ -3275,11 +3289,13 @@
           [9, "factory.createNodeOutputQueries"],
           [9, "participant.createNodeOutputQueries.runsWithOutput"],
           [10, "factory.createTaskGateQueries"],
-          [10, "participant.createTaskGateQueries.listDefinitionContexts"]
+          [10, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [11, "factory.createTaskGateQueries"],
+          [11, "participant.createTaskGateQueries.listDispatchContexts"]
         ],
-        "stepDetails": "fc18bc84b5bbe687ea4d25b1",
-        "statementCount": 11,
-        "statements": "31d7927febbd130a1bfeb2fd",
+        "stepDetails": "d3c9ce000bac6c632909215d",
+        "statementCount": 12,
+        "statements": "d77cafa6e6ce719ec74b2607",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       },
@@ -3296,11 +3312,13 @@
           [9, "factory.createNodeOutputQueries"],
           [9, "participant.createNodeOutputQueries.runsWithOutput"],
           [10, "factory.createTaskGateQueries"],
-          [10, "participant.createTaskGateQueries.listDefinitionContexts"]
+          [10, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [11, "factory.createTaskGateQueries"],
+          [11, "participant.createTaskGateQueries.listDispatchContexts"]
         ],
-        "stepDetails": "fc18bc84b5bbe687ea4d25b1",
-        "statementCount": 11,
-        "statements": "31d7927febbd130a1bfeb2fd",
+        "stepDetails": "d3c9ce000bac6c632909215d",
+        "statementCount": 12,
+        "statements": "d77cafa6e6ce719ec74b2607",
         "rows": "44136fa355b3678a1146ad16",
         "logs": []
       }

@@ -25,16 +25,19 @@ import {
   type WorkflowDefinition,
 } from '@agent-workflow/shared'
 import {
+  createRerunReach,
   isTurnEngineTaskSubject,
   resolveHandlerRun,
   taskSubjectFromDefinition,
   workgroupHasNoLeader,
   type NodeRunFactSnapshot,
+  type TaskDispatchContext,
 } from '@/modules/task-execution/public/queries'
 import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { ulid } from 'ulid'
 import { isClarifyQuestionSealed } from '../../domain/clarifyAnswers'
-import { parseDefinition } from '../../domain/questionDispatchPlan'
+import { effectiveTarget, parseDefinition } from '../../domain/questionDispatchPlan'
+import { goesByItself } from '../../domain/queuedQuestions'
 import { assertTaskAcceptsQuestions } from '../../domain/taskQuestionAdmission'
 import { TASK_QUESTION_CONFLICT } from '../../domain/taskQuestionConflicts'
 import { createManualQuestionOpen } from '../commandEntries'
@@ -181,6 +184,8 @@ export async function listTaskQuestions(
     holdingQuestions: () => reads.holdingQuestions(taskId),
   })
 
+  const isInTheQueue = await queueOf(reads, taskId, entries, runs)
+
   const out: TaskQuestionDTO[] = []
   for (const e of entries) {
     // RFC-120 §15 — manual question: human-authored, no clarify round. Phase derives
@@ -220,8 +225,7 @@ export async function listTaskQuestions(
         confirmation: e.confirmation,
         confirmedBy: e.confirmedBy,
         staged: e.stagedAt !== null,
-        autoDispatchDeferred:
-          e.autoDispatchDeferredAt !== null && e.dispatchedAt === null && e.stagedAt !== null,
+        autoDispatchDeferred: isInTheQueue(e),
         // Manual questions are always sealed — the human-authored instruction IS the
         // answer/content; there is no separate human-answer step to seal.
         sealed: true,
@@ -270,8 +274,7 @@ export async function listTaskQuestions(
       confirmation: e.confirmation,
       confirmedBy: e.confirmedBy,
       staged: e.stagedAt !== null,
-      autoDispatchDeferred:
-        e.autoDispatchDeferredAt !== null && e.dispatchedAt === null && e.stagedAt !== null,
+      autoDispatchDeferred: isInTheQueue(e),
       sealed,
       reopenCount: 0,
       ...summarizeAnswer(answersByRound.get(round.id)!, e.questionId, sealed),
@@ -392,6 +395,27 @@ async function frozenWorkflow(
   return t === undefined ? null : parseDefinition(t.snapshot)
 }
 
+/**
+ * Which entries the system sends by itself, with nothing left for a person to do. In a group whose members take turns it sends
+ * none: what was held back there has to be sent once more. One for a node whose change a person has to merge waits for that
+ * person: it goes once they have done so. They may as well send it again, and the node then does its work anew.
+ */
+async function queueOf(
+  reads: TaskQuestionBoardReads,
+  taskId: string,
+  entries: readonly TaskQuestionEntry[],
+  runs: readonly NodeRunRow[],
+): Promise<(entry: TaskQuestionEntry) => boolean> {
+  if (!entries.some(goesByItself)) return () => false
+  const [task] = await reads.dispatchContexts(taskId)
+  if (task === undefined || hasTurnEngine(task)) return () => false
+  const definition = parseDefinition(task.workflowSnapshot)
+  if (definition === null) return goesByItself
+  const reach = createRerunReach(definition, runs)
+  return (entry) =>
+    goesByItself(entry) && reach.lastRun(effectiveTarget(entry) ?? '')?.isMergeWithAPerson !== true
+}
+
 /** Agent-kind node ids of the frozen workflow (reassign candidates). */
 function agentNodeIdsOf(definition: WorkflowDefinition): Set<string> {
   return new Set(
@@ -410,11 +434,11 @@ async function taskIsTurnEngineWorkgroup(
   taskId: string,
 ): Promise<boolean> {
   const [t] = await reads.dispatchContexts(taskId)
-  return (
-    t !== undefined &&
-    isTurnEngineTaskSubject(taskSubjectFromDefinition(t), t.workgroupConfig?.launch.mode)
-  )
+  return t !== undefined && hasTurnEngine(t)
 }
+
+const hasTurnEngine = (task: TaskDispatchContext): boolean =>
+  isTurnEngineTaskSubject(taskSubjectFromDefinition(task), task.workgroupConfig?.launch.mode)
 
 // RFC-172 R2-T5 (Codex impl-gate P1): a manual question carries NO shard binding
 // (resolveEntryShardKeys → null for source_kind='manual'); dispatched at the shared '__wg_member__'
@@ -688,6 +712,9 @@ export async function reassignTaskQuestion(
       // 非空，二者自洽。pending asker ⇒ 继承 null，行为不变。
       stagedAt: entry.stagedAt,
       stagedBy: entry.stagedBy,
+      // While the answer waits in the queue, the new handler joins it there. Otherwise the answer would go alone, and this
+      // one would stay behind on the board. (An answer that has gone keeps its marker. What is added then, a person sends.)
+      autoDispatchDeferredAt: entry.dispatchedAt === null ? entry.autoDispatchDeferredAt : null,
       lastReassignedBy: actor.userId,
       lastReassignedAt: now,
       createdAt: now,
@@ -728,8 +755,9 @@ async function isEntrySealed(
  *  same lock across its whole read→plan→stamp pipeline, so a stage/unstage can never interleave
  *  with a dispatch's deferred-marker planning (the resurrect-withdrawn-intent race). Both stage
  *  directions clear `auto_dispatch_deferred_at`: the marker's lifecycle invariant is "born only
- *  from a user-clicked batch dispatch's auto-split defer; ANY staging change kills it" — a
- *  re-staged entry is back in the暂存 state and must be batch-dispatched again. */
+ *  where a dispatch holds an entry back (RFC-120 §18.5); ANY staging change kills it" — a
+ *  re-staged entry is back in the暂存 state and must be batch-dispatched again (but for an answer
+ *  from the 反问 page: that round is gone over once more when the task first goes on). */
 export async function stageTaskQuestion(
   dependencies: Pick<TaskQuestionBoardDependencies, 'reads' | 'store' | 'permits'>,
   entryId: string,
@@ -779,6 +807,7 @@ export async function stageTaskQuestion(
     await dependencies.store.unstage({
       originNodeRunId: entry.originNodeRunId,
       questionId: entry.questionId,
+      takenOutBy: actor.userId,
       updatedAt: Date.now(),
     })
   })

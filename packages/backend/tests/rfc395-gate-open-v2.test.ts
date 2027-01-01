@@ -1,5 +1,6 @@
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { createNodeRunQueries } from '@/modules/task-execution/composition'
+import { createTaskDispatchContextQueries } from '@/modules/task-execution/infrastructure/taskGateQueries'
 import {
   createConsumedInputsParticipantInTx,
   createHumanGatePersistenceParticipantInTx,
@@ -161,6 +162,7 @@ describeEachProvider('RFC-395 C open v2', (h) => {
         createNodeRunLifecycleParticipantInTx(tx),
         createConsumedInputsParticipantInTx(),
         createNodeRunQueries(tx),
+        createTaskDispatchContextQueries(tx),
         // @ts-expect-error The negative case deliberately omits the now-required provider.
         historyRestrictions,
         createHumanGatePersistenceParticipantInTx(tx),

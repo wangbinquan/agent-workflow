@@ -39,13 +39,10 @@ export function bindTaskGateQueries(
   return (db) => createTaskGateQueries(db, memberTaskIds)
 }
 
-/** 与调用者共用当前会话（包括事务），不另开事务或解释冻结定义。 */
-function createTaskGateQueries(
-  db: PersistenceDb,
-  memberTaskIds: TaskMembershipSubquery,
-): TaskGateQueries {
+/** 每一种任务门读取都带的列。 */
+function contextColumns(db: PersistenceDb) {
   const { tasks } = tablesOf(db)
-  const context = {
+  return {
     id: tasks.id,
     name: tasks.name,
     status: tasks.status,
@@ -58,9 +55,50 @@ function createTaskGateQueries(
     sourceName: taskReadColumns(db).sourceName,
     worktreePath: taskReadColumns(db).worktreePath,
   }
+}
+
+/** 与成员关系无关的那一项：一个任务的问题按什么下发。停靠原子在自己的事务里也用它。 */
+export function createTaskDispatchContextQueries(
+  db: PersistenceDb,
+): Pick<TaskGateQueries, 'listDispatchContexts'> {
+  const { tasks } = tablesOf(db)
   return {
+    async listDispatchContexts(taskIds) {
+      if (taskIds.length === 0) return []
+      return db
+        .select({
+          ...contextColumns(db),
+          workflowSnapshot: taskReadColumns(db).workflowSnapshot,
+          workgroupId: taskReadColumns(db).workgroupId,
+          codeRoundId: taskReadColumns(db).codeRoundId,
+          sourceAgentName: taskReadColumns(db).sourceAgentName,
+          workgroupConfig: taskWorkgroupConfigSelection(db),
+        })
+        .from(tasks)
+        .where(inArray(tasks.id, [...taskIds]))
+    },
+  }
+}
+
+/** 与调用者共用当前会话（包括事务），不另开事务或解释冻结定义。 */
+function createTaskGateQueries(
+  db: PersistenceDb,
+  memberTaskIds: TaskMembershipSubquery,
+): TaskGateQueries {
+  const { tasks } = tablesOf(db)
+  const context = contextColumns(db)
+  return {
+    ...createTaskDispatchContextQueries(db),
     visibleTaskIds(subject, taskIds) {
       return visibleTaskIdsFor(db, memberTaskIds, subject, taskIds)
+    },
+    async isDriven(taskId) {
+      const { taskExecutionOwners } = tablesOf(db)
+      const [owner] = await db
+        .select({ state: taskExecutionOwners.state })
+        .from(taskExecutionOwners)
+        .where(eq(taskExecutionOwners.taskId, taskId))
+      return owner !== undefined && owner.state !== 'released'
     },
     async listContexts(taskIds) {
       if (taskIds.length === 0) return []
@@ -73,20 +111,6 @@ function createTaskGateQueries(
       if (taskIds.length === 0) return []
       return db
         .select({ ...context, workflowSnapshot: taskReadColumns(db).workflowSnapshot })
-        .from(tasks)
-        .where(inArray(tasks.id, [...taskIds]))
-    },
-    async listDispatchContexts(taskIds) {
-      if (taskIds.length === 0) return []
-      return db
-        .select({
-          ...context,
-          workflowSnapshot: taskReadColumns(db).workflowSnapshot,
-          workgroupId: taskReadColumns(db).workgroupId,
-          codeRoundId: taskReadColumns(db).codeRoundId,
-          sourceAgentName: taskReadColumns(db).sourceAgentName,
-          workgroupConfig: taskWorkgroupConfigSelection(db),
-        })
         .from(tasks)
         .where(inArray(tasks.id, [...taskIds]))
     },

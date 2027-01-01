@@ -8364,13 +8364,15 @@ export const enUS: Resources = {
     'task-question-designer-not-ready':
       'The target node still has clarifications in flight; dispatch is blocked.',
     'task-question-node-dispatch-in-flight':
-      'The target node has an unfinished rerun in flight; dispatch is blocked.',
+      'The target node has not finished yet; dispatch is blocked.',
     'task-question-borrow-ledger-conflict':
       'This node has conflicting open reassignment records; dispatch is blocked.',
     'task-question-home-multi-borrow':
       'Questions on this node were reassigned to conflicting handlers.',
     'task-question-unsafe-dispatch-target':
-      'The target node has no prior run to inherit; dispatch would be unsafe.',
+      '“{{node}}” has not run yet, so a question cannot reach it on its own.',
+    'task-question-unsafe-dispatch-target__hint':
+      'Give it to a node that has run, or dispatch it together with a question for a node in front of it.',
     'task-question-target-in-fan-out':
       '"{{node}}" is inside a fan-out wrapper, whose nodes do not read questions from the board.',
     'task-question-target-in-fan-out__hint': 'Give the question to another node.',
@@ -9619,13 +9621,12 @@ export const enUS: Resources = {
     batchDispatch: 'Batch dispatch',
     batchDispatchCount: 'Dispatch all ({{count}})',
     dispatchTargetChanged: 'Target changed, please retry',
-    dispatchInFlight: 'That node is re-running; wait for it to finish before dispatching',
+    dispatchInFlight: 'That node has not finished yet; dispatch after it has',
     dispatchInFlightNode:
-      'Node {{node}} still has an unfinished rerun (or an open dispatched question of a different kind); wait for it to finish before dispatching',
+      'Node {{node}} has not finished yet (it is at work, or still has to handle what was dispatched to it before); dispatch after it has',
     dispatchDesignerNotReady: 'Designer is not ready yet; dispatch is unavailable',
     dispatchRoundMultiTarget:
       'Questions from one round are assigned to multiple handler nodes; in v1 reassign them to a single handler before dispatching',
-    dispatchUnsafeTarget: 'The selected handler node cannot be safely dispatched right now',
     dispatchNotDeferred:
       'This task does not have deferred dispatch enabled; manual questions cannot be dispatched',
     addQuestion: '+ New question',

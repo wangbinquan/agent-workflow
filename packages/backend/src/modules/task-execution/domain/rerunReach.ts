@@ -37,7 +37,7 @@ import type {
 import { nodePlaces, TOP, type NodePlaces } from './nodePlaces'
 import { runsAgainAfter } from './runsAgain'
 import type { Frame } from './runSelection/slots'
-import { wrappersInTheWay } from './steppingAside'
+import { isMergeWithAPerson, wrappersInTheWay } from './steppingAside'
 import {
   bodyFrameOf,
   firstRound,
@@ -49,7 +49,7 @@ import {
   unfinishedBodyRun,
 } from './wrapperBody'
 import { nodesBefore } from './wrapperGraph'
-import { isStillToBeMerged, type OpenableWrapperRun } from './wrapperOpening'
+import { isAgentAtWork, isStillToBeMerged, type OpenableWrapperRun } from './wrapperOpening'
 
 export type RerunOutOfReach =
   | {
@@ -84,6 +84,16 @@ export interface LastRun {
    * for a person, or it broke off. Another run would take its place, and the change would be lost.
    */
   readonly isNotMerged: boolean
+  /**
+   * Its agent is at work, or its change is on the way into the folder around it: now, or as soon as the task goes on after a
+   * stop of the service. Another run would take its place, and what it does would be lost. A run that has asked something
+   * looks the same, which is for the caller to know: its change stays where it is until it has its answer.
+   */
+  readonly isAtWork: boolean
+  /** Its change is not in the folder around it, and a person has to bring it in. */
+  readonly isMergeWithAPerson: boolean
+  /** It waits for its turn, without a folder of its own yet. What its node is sent now, it reads when it begins. */
+  readonly isYetToBegin: boolean
 }
 
 export interface RerunReach {
@@ -348,9 +358,15 @@ export function createRerunReach<R extends OpenableWrapperRun>(
     lastRun(nodeId) {
       const newest = newestInOpenFrame(nodeId)
       if (newest === undefined) return null
+      const { id, status, mergeState } = newest
+      const isToBeMerged = isStillToBeMerged(newest)
+      const itsAgentIs = isAgentAtWork(newest)
       return {
-        id: newest.id,
-        isNotMerged: isStillToBeMerged(newest) || newest.mergeState === 'merge-failed',
+        id,
+        isNotMerged: isToBeMerged || mergeState === 'merge-failed',
+        isAtWork: itsAgentIs || (isToBeMerged && mergeState !== 'conflict-human'),
+        isMergeWithAPerson: isMergeWithAPerson(newest),
+        isYetToBegin: status === 'pending' && !itsAgentIs,
       }
     },
 

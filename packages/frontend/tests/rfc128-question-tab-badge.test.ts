@@ -22,9 +22,10 @@ describe('RFC-128 question section badge (source-level lock)', () => {
     expect(SRC).toContain("? 'attention' : undefined")
   })
 
+  // What counts is tested with `waitsForPerson` (task-question-board.test.ts).
   test('badge count = 待指派(pending) + 待下发(staged) only (needs-action), incl. manual', () => {
     expect(SRC).toMatch(/const pendingQuestionCount = useMemo/)
-    expect(SRC).toContain("e.phase === 'pending' || e.phase === 'staged'")
+    expect(SRC).toContain('(taskQuestionsForBadge.data ?? []).filter(waitsForPerson).length')
   })
 })
 

@@ -400,9 +400,10 @@ export function mountClarifyRoutes(app: Hono, operations: CollaborationRouteOper
         reruns: auto.reruns,
         dispatchedEntryIds: auto.dispatchedEntryIds,
         deferred: auto.deferred,
-        // Codex round-5: set when the answer WAS sealed but auto-dispatch was deferred to the board
-        // (a post-seal dispatch conflict, e.g. a same-home in-flight rerun). The answer is saved +
-        // parked; the user dispatches it from the board. The request still succeeds (not a failure).
+        // Codex round-5: set when the answer WAS sealed but is not dispatched yet. `deferred` names what waits for its
+        // node (at work, or still with an earlier question) and is sent by itself after that. Without it a post-seal
+        // dispatch conflict has parked the answer, and the user dispatches it from the board. The request still succeeds
+        // (not a failure).
         ...(auto.dispatchDeferredReason !== undefined
           ? { dispatchDeferredReason: auto.dispatchDeferredReason }
           : {}),

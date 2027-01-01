@@ -37,7 +37,7 @@ export const questionsOf = (db: PersistenceDb, taskId: string) => {
   return {
     unsentQuestions: () => reads.loadUnsentQuestions(taskId),
     owesAnswer: async (nodeId: string): Promise<boolean> =>
-      (await reads.loadOwedRerunTargets(taskId)).has(nodeId),
+      (await reads.loadQuestionTargets(taskId)).owed.has(nodeId),
   }
 }
 

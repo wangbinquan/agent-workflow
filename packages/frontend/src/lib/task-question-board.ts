@@ -37,6 +37,16 @@ const UNDISPATCHED: ReadonlySet<TaskQuestionPhase> = new Set<TaskQuestionPhase>(
   'staged',
 ])
 
+/**
+ * 这一条还要人来处理：回答、交给一个节点，或者下发。待下发里排着队的不算：它已经下发过，扣下来等节点做完手上的，之后由系统
+ * 自己发出去（RFC-120 §18.5）。
+ */
+export function waitsForPerson(
+  entry: Pick<TaskQuestionEntry, 'phase' | 'autoDispatchDeferred'>,
+): boolean {
+  return entry.phase === 'pending' || (entry.phase === 'staged' && !entry.autoDispatchDeferred)
+}
+
 /** 组内排序权重：提问节点（self/questioner）在前，designer 在后；同权重保持原序（稳定）。 */
 function roleRank(entry: TaskQuestionEntry): number {
   return entry.roleKind === 'designer' ? 1 : 0

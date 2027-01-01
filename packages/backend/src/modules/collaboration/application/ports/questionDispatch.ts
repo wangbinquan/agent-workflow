@@ -100,7 +100,7 @@ export interface QuestionDispatchReads {
     taskId: string,
     gateRef: string,
   ): PromiseLike<readonly QuestionDispatchOperationRow[]>
-  /** The auto-split-deferred entries still undispatched and staged (no `ORDER BY`). */
+  /** The deferred entries still undispatched and staged (no `ORDER BY`). */
   deferredEntryIds(taskId: string): PromiseLike<readonly Readonly<{ id: string }>[]>
   /** The task's dispatch context, mapped as HEAD mapped it (empty when the task is gone). */
   dispatchContexts(taskId: string): Promise<readonly QuestionDispatchTaskContext[]>
@@ -124,6 +124,8 @@ export interface QuestionDispatchReads {
   dispatchedEntries(taskId: string): PromiseLike<readonly TaskQuestionEntry[]>
   /** The task's node runs, light projection (task-execution's dispatch facts; no `ORDER BY`). */
   listDispatchFacts(taskId: string): ReturnType<TaskNodeRunReads['listDispatchFacts']>
+  /** Does a service drive the task at this moment (`TaskGateQueries.isDriven`)? */
+  isTaskDriven(taskId: string): Promise<boolean>
   /** The subset of the runs that produced an output (no read for an empty list). */
   runIdsWithOutput(runIds: string[]): Promise<Set<string>>
   /** The target node's runs with their checkpoints (no `ORDER BY`). */
@@ -279,8 +281,16 @@ export interface QuestionDispatchSession {
   ): PromiseLike<unknown>
   /** Stamps the auto-serial redispatch marker on the still-undispatched deferred entries. */
   stampDeferredMarkers(stamp: Readonly<{ entryIds: string[]; now: number }>): PromiseLike<unknown>
+  /** Puts those of the entries into the queue that are not in it and not dispatched. */
+  stampStaged(
+    stamp: Readonly<{ entryIds: string[]; stagedBy: string; now: number }>,
+  ): PromiseLike<unknown>
   /** task-execution's node-run mint participant on this transaction (built once per commit, as HEAD built it). */
   nodeRunMint(): QuestionDispatchNodeRunMint
+  /** Writes down that this run is the one for these entries. */
+  bindTriggerRun(
+    bind: Readonly<{ entryIds: string[]; triggerRunId: string; now: number }>,
+  ): PromiseLike<unknown>
   /** Backfills `sealed_at` on the stamped clarify entries that have none. */
   stampSealed(stamp: Readonly<{ entryIds: string[]; now: number }>): PromiseLike<unknown>
   /** The minted reruns' human-gate projection (task-execution's node-run read on this transaction). */

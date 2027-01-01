@@ -288,7 +288,7 @@ export async function sealRoundQuestions(
       // RFC-132 PR-B (universal deferred model, §6) — the RFC-128 P5-0 stranding guard is REMOVED.
       // It rejected a self/questioner FULL seal on a NON-deferred task (no park/dispatch release path
       // → the quick channel's continuation would strand). Under the universal deferred model EVERY
-      // task has the self/questioner park source (loadUndispatchedParkTargets) + control-channel
+      // task has the self/questioner park source (loadQuestionTargets) + control-channel
       // dispatch release path, so a full seal parks (never strands) for all tasks — the guard is
       // lifted universally. The former opt-in guard arg (a no-op after the lift) was deleted in
       // the flag audit W0 (design/flag-audit-2026-07-07.md §3); the `deferredQuestionDispatch`

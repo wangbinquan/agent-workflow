@@ -20,6 +20,7 @@ import {
   workflowFixture,
   type ClarifyRoundFixtureSpec,
 } from './helpers/model'
+import { goesByItself } from '@/modules/collaboration/domain/queuedQuestions'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describeEachProvider } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -592,6 +593,52 @@ describeEachProvider('RFC-120 PR-B writes (confirm / reassign / stage)', (harnes
     expect(designer.stagedAt).toBe(stagedAt) // 随组进待下发
     expect(designer.stagedBy).toBe('u9')
     expect(designer.sealedAt).not.toBeNull()
+  })
+
+  // 排着队等自动下发的回答（“反问”页提交时，提问的节点恰好又在执行）：新的处理节点一起排队。不然回答自己先发走，
+  // 增派的这一份留在看板上，提问节点做完、任务做完，它从没听到（2026-12-31）。
+  const QUEUED_AT = 1_700_000_000_000
+  test.each([
+    ['回答还排着', '一起排队', null, QUEUED_AT],
+    ['回答已经发走', '由人来发', QUEUED_AT + 1, null],
+  ] as const)(
+    '给在“反问”页答过的一条增派处理节点，%s：%s',
+    async (_, _outcome, dispatchedAt, autoDispatchDeferredAt) => {
+      const db = harness.db
+      const { taskQuestions } = tablesOf(db)
+      const taskId = await seedAnsweredCross(db)
+      const [questioner] = await listTaskQuestions(db, taskExecutionParticipants, taskId)
+      await db
+        .update(taskQuestions)
+        .set({
+          stagedAt: QUEUED_AT,
+          stagedBy: 'u9',
+          sealedAt: QUEUED_AT,
+          autoDispatchDeferredAt: QUEUED_AT,
+          dispatchedAt,
+        })
+        .where(eq(taskQuestions.id, questioner!.id))
+      await reassignTaskQuestion(db, taskExecutionParticipants, questioner!.id, 'coder', ACTOR)
+      const rows = await db.select().from(taskQuestions)
+      const designer = rows.find((row) => row.roleKind === 'designer')
+      expect(designer).toMatchObject({ stagedAt: QUEUED_AT, autoDispatchDeferredAt })
+      // 看板上写着“自动下发排队中”的，只有还排着的：回答发走时标记没有抹掉。
+      const isQueued = dispatchedAt === null
+      expect(
+        (await listTaskQuestions(db, taskExecutionParticipants, taskId)).map(
+          (entry) => entry.autoDispatchDeferred,
+        ),
+      ).toEqual([isQueued, isQueued])
+    },
+  )
+
+  // 系统只替人发排在待下发里的。旧版本移出时没有抹掉标记，那样的一条要人来发。
+  test('只有已下发过、还没发走、仍在待下发里的，才会自己发', () => {
+    const queued = { autoDispatchDeferredAt: 1, dispatchedAt: null, stagedAt: 1 }
+    expect(goesByItself(queued)).toBe(true)
+    expect(goesByItself({ ...queued, stagedAt: null })).toBe(false)
+    expect(goesByItself({ ...queued, dispatchedAt: 1 })).toBe(false)
+    expect(goesByItself({ ...queued, autoDispatchDeferredAt: null })).toBe(false)
   })
 
   // 对照：pending（未 staged）asker 改派 → designer 不带 staged（行为不变）。

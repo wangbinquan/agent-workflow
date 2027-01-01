@@ -93,8 +93,8 @@ export interface TaskQuestionDTO extends TaskQuestionDispatchEffects {
   confirmedBy: string | null
   /** staged into 待下发 but not yet dispatched. */
   staged: boolean
-  /** RFC-140 W2 — queued for the scheduler's auto-serial redispatch: the user's batch dispatch
-   *  auto-split-deferred this entry (marker set, still undispatched, still staged). The board
+  /** RFC-140 W2 — queued for the scheduler's auto-serial redispatch: somebody has sent this entry,
+   *  and it was held back (marker set, still undispatched, still staged; RFC-120 §18.5). The board
    *  shows a "自动下发排队中" badge so the deferral is visible without a manual re-click. */
   autoDispatchDeferred: boolean
   /** RFC-128 §10 — this (question × role) entry's answer is sealed/locked. Derived from
@@ -236,6 +236,7 @@ export type TaskQuestionDesignerInsert = Readonly<{
   sealedAt: number | null
   stagedAt: number | null
   stagedBy: string | null
+  autoDispatchDeferredAt: number | null
   lastReassignedBy: string
   lastReassignedAt: number
   createdAt: number
@@ -286,8 +287,13 @@ export interface TaskQuestionBoardStore {
   stage(
     stage: Readonly<{ entryId: string; stagedAt: number; stagedBy: string; updatedAt: number }>,
   ): Promise<number>
-  /** Unstages every still-undispatched entry of the (origin, question) (and clears their deferral markers). */
-  unstage(unstage: TaskQuestionKey & Readonly<{ updatedAt: number }>): PromiseLike<unknown>
+  /**
+   * Unstages every still-undispatched entry of the (origin, question) (and clears their deferral markers). Who did that is
+   * written down (`wasTakenOut`).
+   */
+  unstage(
+    unstage: TaskQuestionKey & Readonly<{ takenOutBy: string; updatedAt: number }>,
+  ): PromiseLike<unknown>
 }
 
 /** Everything the board's use cases take, on the caller's handle (the adapters build one per call). */

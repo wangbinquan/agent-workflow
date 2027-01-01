@@ -80,7 +80,7 @@
   - `routes/clarify.ts` defer=false 分支：deferred→autodispatch、非 deferred→submit\*；+ resumeTask + ifMatchIteration 乐观锁 + answered WS 广播（两 no-op-safe helper、成功/错误两路径都发、不依赖快照 kind）。
   - **新增 all-role deferred park**（`loadUndispatchedParkTargets`，scheduler 改用替代 per-role 并集）：designer + self/q 一次 partition、跨角色在飞感知 → 修同 home（designer undispatched + self/q 在飞）死锁。
   - self isolated 续跑**保留 RFC-098 B1 worktree 回滚**：A⊃B 包 {同 home 开放账本〔dispatched + immediate〕preflight → rollback}、B 在 dispatch 前释放（不 clobber、不重入）。
-  - 不可恢复 dispatch 冲突 rethrow（白名单只吞 in-flight / target-changed）+ post-seal 幂等延后（dispatchDeferredReason）。
+  - 不可恢复 dispatch 冲突 rethrow（白名单只吞 in-flight / target-changed）+ post-seal 幂等延后（dispatchDeferredReason）。（2026-12-31 补：in-flight 的不再留给人手动下发，排进待下发、之后自动补发，RFC-120 §18.5；轮流发言的工作组除外。）
 - **Codex impl-gate 11 轮 fold → round-11 APPROVE/SHIP（无 material findings）**：整轮 finalize 防部分下发 / 不劫持控制通道轮 / locked-scope 不被覆盖 / 同 home all-role park 死锁 / self 回滚保留 / 回滚 preflight（dispatched+immediate 账本）/ 回滚 preflight↔rollback 锁 B 原子 / post-seal 冲突幂等延后 / answered 广播不丢且不依赖快照 kind。
 - 门禁：typecheck×3 / 全量 backend **4589 pass 0 fail** / 前端 vitest **404 files** / lint 0 warn / format / 单二进制 smoke。新增 `rfc128-p5-d-autodispatch.test.ts`(33)。
 

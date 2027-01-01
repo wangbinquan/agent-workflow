@@ -1073,6 +1073,8 @@ describe('/tasks/$id rendered URL-backed panels', () => {
           { id: 'q1', phase: 'pending' },
           { id: 'q2', phase: 'staged' },
           { id: 'q3', phase: 'done' },
+          // It waits in the queue, and nobody has anything to do for it.
+          { id: 'q4', phase: 'staged', autoDispatchDeferred: true },
         ],
       )
     })

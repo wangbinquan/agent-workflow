@@ -11,7 +11,7 @@
 // .submitCrossClarifyAnswers → 'designer-deferred'); the round's designer task_questions
 // rows are created undispatched (dispatched_at NULL) and the scheduler frontier parks the
 // task awaiting_human (the scheduler's park read, taskDagCollaborationOperations.ts
-// loadUndispatchedParkTargets, keyed on dispatched_at). dispatchTaskQuestions is the
+// loadQuestionTargets, keyed on dispatched_at). dispatchTaskQuestions is the
 // explicit "下发" the human triggers once the handlers are chosen:
 //
 //   1. Mark the SELECTED still-undispatched designer entries `dispatched_at` (committed
@@ -96,13 +96,14 @@ import {
   isDispatchedEntryConsumed,
 } from '../clarify/rerunLedger'
 import { evaluateDesignerRerunReadiness } from '../clarify/designerReadiness'
-import { rerunReachOf, waitingForAnother } from './rerunReach'
+import { nodesAtWork, rerunReachOf, waitingForAnother } from './rerunReach'
 import { taskNodeHasRun } from './taskQuestionBoard'
 import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { createLogger } from '@/platform/logging/logger'
 import { committedEventGroupId, type CommittedEventRef } from '@/platform/events/committed/types'
 import {
+  isAgentNodeKind,
   type RunLineageView,
   type WorkflowDefinition,
   WORKGROUP_TURN_LEADER_NODE_ID as WG_LEADER_NODE_ID,
@@ -354,6 +355,8 @@ export async function dispatchTaskQuestions(
   entryIds: string[],
   actor: DispatchTaskQuestionsActor,
   committedEventIdentity?: DispatchTaskQuestionsCommittedEventIdentity,
+  /** `mayWait`: what cannot go now waits in the queue, and is sent by itself later. Otherwise it is refused. */
+  { mayWait = false }: { readonly mayWait?: boolean } = {},
 ): Promise<DispatchTaskQuestionsResult> {
   if (entryIds.length === 0) return EMPTY_RESULT
   // RFC-140 W2 (Codex design-gate rounds 3-4): the QUESTION-WRITE lock (B) is acquired HERE —
@@ -374,6 +377,7 @@ export async function dispatchTaskQuestions(
         actor,
         undefined,
         committedEventIdentity,
+        mayWait,
       ),
     )
 }
@@ -396,24 +400,42 @@ export async function dispatchTaskQuestionsWithDecision(
       'entryIds (a non-empty array of task_question ids) is required',
     )
   }
+  const { reads } = dependencies
   const replay = await replayCommittedQuestionDispatch({
-    reads: dependencies.reads,
+    reads,
     taskId,
     entryIds,
     actor,
     decision,
   })
-  if (replay !== null) return replay
+  // Whoever sends the same again without a key of the request means what is there now. What that dispatch has held back may
+  // have been taken out of the queue since, and put in again; and its node may be through.
+  const heldBack = replay?.deferred.map(({ entryId }) => entryId) ?? []
+  const isStillToBeSent =
+    decision.idempotencyKey === undefined &&
+    heldBack.length > 0 &&
+    (await reads.requestedEntries(taskId, heldBack)).length > 0
+  if (replay !== null && !isStillToBeSent) return replay
 
   const capture: PreparedQuestionDispatchDecision['capture'] = {}
-  await dependencies.permits.getTaskQuestionWriteSem(taskId).run(() =>
-    dispatchTaskQuestionsLocked(dependencies, taskId, entryIds, actor, {
-      args: decision,
-      capture,
-      taskLock,
-      historyRestrictions: options?.historyRestrictions,
-    }),
-  )
+  try {
+    await dependencies.permits.getTaskQuestionWriteSem(taskId).run(() =>
+      dispatchTaskQuestionsLocked(dependencies, taskId, entryIds, actor, {
+        args: decision,
+        capture,
+        taskLock,
+        historyRestrictions: options?.historyRestrictions,
+      }),
+    )
+  } catch (error) {
+    // Nothing has changed for them: they wait in the queue, and are sent by themselves.
+    if (replay !== null && error instanceof ConflictError) {
+      const queued = new Set((await reads.deferredEntryIds(taskId)).map(({ id }) => id))
+      const left = await reads.requestedEntries(taskId, heldBack)
+      if (left.every(({ id }) => queued.has(id))) return replay
+    }
+    throw error
+  }
   if (capture.envelope === undefined) {
     throw new ConflictError(
       'question-dispatch-conflict',
@@ -423,7 +445,7 @@ export async function dispatchTaskQuestionsWithDecision(
   return decisionResultFromEnvelope(capture.envelope, false)
 }
 
-/** RFC-140 W2 (Codex impl-gate P1) — the auto-redispatch entry: SELECT the auto-split-deferred
+/** RFC-140 W2 (Codex impl-gate P1) — the auto-redispatch entry: SELECT the deferred
  *  set (marker + undispatched + still staged) and dispatch it in ONE lock-B holding. The tick's
  *  select and the dispatch MUST share the lock: a pre-selected id list handed to the public
  *  dispatchTaskQuestions would race a concurrent unstage — the withdrawn entry's marker/staged
@@ -437,7 +459,9 @@ export async function dispatchDeferredTaskQuestions(
     /** Codex impl-gate round-2 P2 — when the dispatch fails with a ConflictError whose code
      *  this predicate accepts, clear the markers of THIS attempt's selected ids INSIDE the same
      *  lock-B holding (then rethrow). Clearing after the lock is released races a queued user
-     *  dispatch that stamps FRESH markers — a task-wide post-hoc clear would wipe those too. */
+     *  dispatch that stamps FRESH markers — a task-wide post-hoc clear would wipe those too.
+     *  When the refusal names the entries that cannot be sent (`details.entryIds`), only their rounds leave
+     *  the queue, and the rest goes. */
     clearMarkersOn?: (conflictCode: string) => boolean
     /** The nodes that are at work in the drive which asks. While one of the questions is for one of them, the whole set
      *  waits: it must not be split (see `autoDispatchDeferredQuestions`). For what this drive has only found, see
@@ -458,20 +482,106 @@ export async function dispatchDeferredTaskQuestions(
     if ([...targets].some((nodeId) => opts?.atWork?.has(nodeId))) return EMPTY_RESULT
     const notThrough = await nodesNotThroughYet(dependencies, taskId, targets)
     const later = heldBack.filter((entry) => notThrough.has(effectiveTarget(entry) ?? ''))
-    const ids = all.filter((id) => !later.some((entry) => entry.id === id))
-    if (ids.length === 0) return EMPTY_RESULT
-    try {
-      return await dispatchTaskQuestionsLocked(dependencies, taskId, ids, actor)
-    } catch (err) {
-      if (
-        err instanceof ConflictError &&
-        opts?.clearMarkersOn !== undefined &&
-        opts.clearMarkersOn(err.code)
-      ) {
-        await dependencies.store.clearDeferredMarkers(ids, Date.now())
+    // Each refusal takes at least one of them out of the queue.
+    for (let ids = all.filter((id) => !later.some((entry) => entry.id === id)); ids.length > 0; ) {
+      try {
+        return await dispatchTaskQuestionsLocked(dependencies, taskId, ids, actor)
+      } catch (err) {
+        if (!(err instanceof ConflictError) || opts?.clearMarkersOn?.(err.code) !== true) throw err
+        const refused = (err.details as { readonly entryIds?: readonly string[] } | undefined)
+          ?.entryIds
+        // A round is not split (RFC-163 AC-3). Else the agent that has asked would go on before those that its questions were
+        // given to as well. And when it was told to stop asking, nothing would keep the task until a person has sent them theirs.
+        const rounds = new Set(
+          heldBack.flatMap(({ id, originNodeRunId }) =>
+            ids.includes(id) && refused?.includes(id) === true ? [originNodeRunId] : [],
+          ),
+        )
+        const handedBack =
+          rounds.size === 0
+            ? ids
+            : heldBack.filter((entry) => rounds.has(entry.originNodeRunId)).map(({ id }) => id)
+        await dependencies.store.clearDeferredMarkers(handedBack, Date.now())
+        ids = ids.filter((id) => !handedBack.includes(id))
+        if (ids.length === 0) throw err
+        log.warn('deferred task questions that cannot be sent are left to a person', {
+          taskId,
+          reason: err.code,
+          entryCount: handedBack.length,
+        })
       }
-      throw err
     }
+    return EMPTY_RESULT
+  })
+}
+
+/** Takes out of the queue whatever is still in it: it stays in 待下发, for a person to send. Returns how many that were. */
+export async function handBackDeferredTaskQuestions(
+  dependencies: QuestionDispatchDependencies,
+  taskId: string,
+): Promise<number> {
+  const { permits, reads, store } = dependencies
+  return await permits.getTaskQuestionWriteSem(taskId).run(async () => {
+    const queued = (await reads.deferredEntryIds(taskId)).map(({ id }) => id)
+    if (queued.length > 0) await store.clearDeferredMarkers(queued, Date.now())
+    return queued.length
+  })
+}
+
+/** Gives a run to those of these nodes that have not heard what they were sent. They were to hear it behind another one of
+ *  their batch, and a sync has taken that one away since, or the way from it. Those of them that are behind another one of
+ *  them now hear theirs when they run behind that one, as in any batch.
+ *  A run is bound to the questions it reads (`triggerRunId`). So the last run of a node has not read these, also if it ended
+ *  after they were sent: it was at work already. One that was skipped reads nothing. If that was before the sending, the branch
+ *  was to be decided anew, and nobody does that now; if it was after it, the branch has been.
+ *  Only an agent reads any. A sync may have put a script in its place, or a call of another workflow: it would do its work over
+ *  and over again. */
+export async function dispatchTaskQuestionsLeftBehind(
+  dependencies: QuestionDispatchDependencies,
+  taskId: string,
+  actor: DispatchTaskQuestionsActor,
+  nodeIds: ReadonlySet<string>,
+): Promise<DispatchTaskQuestionsResult> {
+  const { permits, reads, boardReads } = dependencies
+  return await permits.getTaskQuestionWriteSem(taskId).run(async () => {
+    const untold = (await reads.dispatchedEntries(taskId)).filter(
+      (entry) =>
+        entry.triggerRunId === null &&
+        entry.confirmation === 'open' &&
+        nodeIds.has(effectiveTarget(entry) ?? ''),
+    )
+    if (untold.length === 0) return EMPTY_RESULT
+    const { snapshot = '' } = (await reads.dispatchContexts(taskId))[0] ?? {}
+    const definition = parseDefinition(snapshot)
+    if (definition === null) return EMPTY_RESULT
+    const agents = new Set(
+      definition.nodes.flatMap(({ id, kind }) => (isAgentNodeKind(kind) ? [id] : [])),
+    )
+    const reach = await rerunReachOf(boardReads, taskId, definition)
+    const runs = await reads.listDispatchFacts(taskId)
+    const rounds = await reads.roundStatuses(untold.map(({ originNodeRunId }) => originNodeRunId))
+    // An answer whose round was taken back is told to nobody.
+    const takenBack = new Set(
+      rounds.flatMap(({ origin, status }) =>
+        status === 'canceled' || status === 'abandoned' ? [origin] : [],
+      ),
+    )
+    const leftBehind = untold.filter(({ dispatchedAt, ...entry }) => {
+      const nodeId = effectiveTarget(entry)!
+      if (!agents.has(nodeId) || takenBack.has(entry.originNodeRunId)) return false
+      const lastId = reach.lastRun(nodeId)?.id
+      const last = runs.find(({ id }) => id === lastId)
+      return (
+        last?.status === 'done' ||
+        (last?.status === 'skipped' && (last.finishedAt ?? 0) < (dispatchedAt ?? 0))
+      )
+    })
+    if (leftBehind.length === 0) return EMPTY_RESULT
+    const plan = await planBatch(dependencies, taskId, snapshot, leftBehind, {
+      whenHeldUp: 'refuse',
+      isWorkgroup: false,
+    })
+    return await commitDispatchPlan(dependencies, taskId, actor, { ...plan, isSent: true })
   })
 }
 
@@ -599,6 +709,18 @@ function selectDispatchBatch(requested: readonly TaskQuestionRow[]): SelectedBat
   return { dispatchEntries, deferredEntries, byTarget }
 }
 
+interface HeldUp {
+  readonly blocker: OpenDispatchBlocker
+  /** Those of the batch that come after that node and have never run. They have no run to go on from, and start behind it. */
+  readonly startBehindIt: ReadonlySet<string>
+  /**
+   * Nobody else of the batch waits for it. The run that it owes never comes: a sync has taken the node away, or nothing runs
+   * any more where it is now. Or it comes behind one of them, which need not wait for it. (If that run is still to come, it
+   * waits for the one in front, and both would wait for good.)
+   */
+  readonly holdsUpNobody: boolean
+}
+
 interface FrontierPlan {
   blocker: null
   dispatchEntries: TaskQuestionRow[]
@@ -617,13 +739,15 @@ interface FrontierPlan {
  *  prechecks, hold back what comes after an earlier question of another kind,
  *  resolve per-entry shards, and precompute the mint plans (all async reads
  *  happen HERE so the commit tx body stays purely synchronous).
- *  A node that still owes a run to what it was sent before stops the plan: it is what comes back then. */
+ *  A node that still owes a run to what it was sent before stops the plan, and so does one that is at work: it is what
+ *  comes back then. */
 async function planDispatchFrontier(
   dependencies: QuestionDispatchDependencies,
   taskId: string,
   snapshot: string,
   { byTarget, dispatchEntries: batchEntries }: SelectedBatch,
-): Promise<FrontierPlan | { readonly blocker: OpenDispatchBlocker }> {
+  isWorkgroup: boolean,
+): Promise<FrontierPlan | HeldUp> {
   const reads = dependencies.reads
   // 4. The UPSTREAM FRONTIER of the affected set (the only nodes we mint).
   const definition = parseDefinition(snapshot)
@@ -668,7 +792,7 @@ async function planDispatchFrontier(
   //     (non-frontier) affected nodes are minted by the scheduler (first-run / demote
   //     naturally), so they carry no prior-run precondition here.
   for (const nodeId of frontier) {
-    await assertSafeFrontierTarget(dependencies, taskId, nodeId)
+    await assertSafeFrontierTarget(dependencies, taskId, nodeId, byTarget.get(nodeId) ?? [])
   }
   // 5c. Codex (ship-gate) — DO NOT mint a second cross-clarify-answer rerun on a node that
   //     already holds an OPEN (unconsumed) dispatched designer question: two reruns on the
@@ -711,12 +835,42 @@ async function planDispatchFrontier(
   const { blocker, anotherKindFirst } = await findWhatWasSentBefore(
     reads,
     taskId,
+    batchEntries,
     targets,
     mintCauseByTarget,
     queuedCauseByTarget,
     mintShardsByTarget,
   )
-  if (blocker !== null) return { blocker }
+  const heldUpBy = async (inTheWay: OpenDispatchBlocker): Promise<HeldUp> => {
+    const itself = new Set([inTheWay.nodeId])
+    const inFrontOfIt = reach.waitsFor(inTheWay.nodeId)
+    const holdsUpNobody =
+      !definition.nodes.some(({ id }) => itself.has(id)) ||
+      [...targets].some((nodeId) => inFrontOfIt.has(nodeId)) ||
+      reach.outOfReach({ nodes: targets, given: itself, startable: new Set() }) !== null
+    const startBehindIt = new Set<string>()
+    for (const nodeId of holdsUpNobody ? [] : targets)
+      if (
+        reach.waitsFor(nodeId).has(inTheWay.nodeId) &&
+        !(await taskNodeHasRun(dependencies.boardReads, taskId, nodeId))
+      )
+        startBehindIt.add(nodeId)
+    return { blocker: inTheWay, startBehindIt, holdsUpNobody }
+  }
+  if (blocker !== null) return await heldUpBy(blocker)
+  // A node may be at work while the task waits for a person: when one asks something, those beside it go on (RFC-333). The
+  // run for this question would take the place of that one, and what it has done would be lost. One that still waits for
+  // its turn takes the question along. (Of a workgroup several members are at work on one node, each for itself in its own
+  // shard.)
+  const isForMembers =
+    isWorkgroup ||
+    [...mintShardsByTarget.values()].some((shards) => [...shards].some((shard) => shard !== null))
+  const alone = isForMembers ? [] : [...frontier]
+  const [busy] = await nodesAtWork(dependencies.boardReads, taskId, reach, alone)
+  if (busy !== undefined) return await heldUpBy({ ...busy, isAtWork: true })
+  // (Should it begin before this is written, it has not read the question: `dispatchTaskQuestionsLeftBehind` then gives it
+  // another run.)
+  const takeItAlong = new Set(alone.filter((nodeId) => reach.lastRun(nodeId)?.isYetToBegin))
   const isLater = (e: TaskQuestionRow): boolean => anotherKindFirst.has(effectiveTarget(e) ?? '')
   const dispatchEntries = batchEntries.filter((e) => !isLater(e))
   // (RFC-132 ③: the 5d immediate-ledger precheck is gone with the immediate quick channel.)
@@ -729,6 +883,7 @@ async function planDispatchFrontier(
     // target (auto-split). RFC-172: split by shard — `null` (every non-workgroup group) is passed as
     // `undefined` to keep the shard-blind inheritance/mint byte-identical to today.
     [...frontier].flatMap((nodeId) => {
+      if (takeItAlong.has(nodeId)) return []
       const nodeEntries = dispatchEntries.filter((e) => effectiveTarget(e) === nodeId)
       const cause = causeClassForEntry(nodeEntries[0]!)
       const shards = [...new Set(nodeEntries.map(shardOf))]
@@ -778,54 +933,85 @@ const NOTHING_TO_SEND: Omit<FrontierPlan, 'comeLater'> = {
   shardOf: () => null,
 }
 
-/** What goes now, and what is held back. A node that still owes a run to what it was sent before takes nothing else until
- *  then. `inParts`: what the batch has for it waits for that run, like the second kind of a mixed batch, and the rest goes.
- *  The page sends everything that is staged, and a question which a person has written holds the task until it is sent. While
- *  the batch was refused for one of its nodes, nothing could be sent, and nothing was at work that would have changed that.
- *  With nothing left that can go, the batch is refused. */
+/**
+ * A node that still owes a run to what it was sent before takes nothing else until then, nor does one that is at work. What
+ * becomes of a batch that has something for such a node:
+ * - `refuse`: nothing of it goes, unless nobody has to wait for that node (`HeldUp.holdsUpNobody`): then the rest goes.
+ * - `wait`: all of it waits. An answer goes by itself, and nobody is there to send it once more.
+ * - `split`: what it has for that node waits, like the second kind of a mixed batch, and so does what it has for the nodes
+ *   behind that one which have never run: they cannot be sent anything without it. The rest goes, also to a node behind it that
+ *   has run: that one goes on from its own run, and not before the other is through. The page sends everything that is
+ *   staged, and a question which a person has written holds the task until it is sent. While the batch was refused for one of
+ *   its nodes, nothing could be sent, and nothing was at work that would have changed that. With nothing left that can go,
+ *   the batch is refused: whoever sent it can send it once the node is through. Unless no service drives the task: one has
+ *   started anew while it waited for a person, and what its nodes were at work on rests until it goes on. This batch lets
+ *   it, and all of it waits.
+ */
+type WhenHeldUp = 'refuse' | 'wait' | 'split'
+
+/** What goes now, and what is held back. */
 async function planBatch(
   dependencies: QuestionDispatchDependencies,
   taskId: string,
   snapshot: string,
   requested: readonly TaskQuestionRow[],
-  { inParts }: { readonly inParts: boolean },
+  { whenHeldUp, isWorkgroup }: { readonly whenHeldUp: WhenHeldUp; readonly isWorkgroup: boolean },
 ): Promise<Omit<FrontierPlan, 'comeLater'> & { deferredEntries: HeldBack[] }> {
   const waiting: HeldBack[] = []
   let left = requested
   let refusal: ConflictError | undefined
+  let areAllAtWork = true
   for (;;) {
     const batch = selectDispatchBatch(left)
     if (batch.byTarget.size === 0) {
-      if (refusal !== undefined) throw refusal
-      return { ...NOTHING_TO_SEND, deferredEntries: batch.deferredEntries }
+      if (
+        refusal !== undefined &&
+        (!areAllAtWork || (await dependencies.reads.isTaskDriven(taskId)))
+      )
+        throw refusal
+      return { ...NOTHING_TO_SEND, deferredEntries: waiting }
     }
-    const planned = await planDispatchFrontier(dependencies, taskId, snapshot, batch).catch(
-      (error: unknown) => {
-        // What is left cannot go by itself: it needs the node that has been left out.
-        throw error instanceof ConflictError ? (refusal ?? error) : error
-      },
-    )
+    const planned = await planDispatchFrontier(dependencies, taskId, snapshot, batch, isWorkgroup)
     if (planned.blocker === null) {
       const { comeLater, ...plan } = planned
       return { ...plan, deferredEntries: [...batch.deferredEntries, ...comeLater, ...waiting] }
     }
-    const { blocker } = planned
+    const { blocker, startBehindIt, holdsUpNobody } = planned
     refusal ??= new ConflictError(
       TASK_QUESTION_CONFLICT.nodeDispatchInFlight,
-      `cannot dispatch to '${blocker.nodeId}': it has an unfinished rerun obligation${
-        blocker.runStatus !== undefined ? ` (run ${blocker.runId}: ${blocker.runStatus})` : ''
-      } or an open dispatched question of a different kind. Dispatch the remaining questions after that node's run finishes.`,
+      blocker.isAtWork === true
+        ? `cannot dispatch to '${blocker.nodeId}': it is at work (run ${blocker.runId}). Dispatch the question after that run finishes.`
+        : `cannot dispatch to '${blocker.nodeId}': it has an unfinished rerun obligation${
+            blocker.runStatus !== undefined ? ` (run ${blocker.runId}: ${blocker.runStatus})` : ''
+          } or an open dispatched question of a different kind. Dispatch the remaining questions after that node's run finishes.`,
       blocker,
     )
-    if (!inParts) throw refusal
+    if (whenHeldUp === 'refuse' && !holdsUpNobody) throw refusal
+    areAllAtWork &&= blocker.isAtWork === true
+    const why =
+      blocker.isAtWork === true
+        ? `node '${blocker.nodeId}' is at work; dispatch this one after that run finishes.`
+        : `node '${blocker.nodeId}' still owes a run to a question it was sent before; dispatch this one after that rerun finishes (done with output).`
+    const holdBack = (entry: TaskQuestionRow, reason = why): void => {
+      waiting.push({ entryId: entry.id, homeNodeId: effectiveTarget(entry) ?? '', reason })
+    }
+    if (whenHeldUp === 'wait') {
+      for (const entry of left) holdBack(entry)
+      return { ...NOTHING_TO_SEND, deferredEntries: waiting }
+    }
     const inTheWay = new Set(batch.byTarget.get(blocker.nodeId))
-    left = left.filter((entry) => !inTheWay.has(entry))
-    for (const { id } of inTheWay)
-      waiting.push({
-        entryId: id,
-        homeNodeId: blocker.nodeId,
-        reason: `node '${blocker.nodeId}' still owes a run to a question it was sent before; dispatch this one after that rerun finishes (done with output).`,
-      })
+    const canGo: TaskQuestionRow[] = []
+    for (const entry of left) {
+      const nodeId = effectiveTarget(entry) ?? ''
+      if (inTheWay.has(entry)) holdBack(entry)
+      else if (startBehindIt.has(nodeId))
+        holdBack(
+          entry,
+          `node '${nodeId}' has never run, and starts behind '${blocker.nodeId}': ${why}`,
+        )
+      else canGo.push(entry)
+    }
+    left = canGo
   }
 }
 
@@ -841,6 +1027,7 @@ async function dispatchTaskQuestionsLocked(
     readonly capture: PreparedQuestionDispatchDecision['capture']
   },
   committedEventIdentity?: DispatchTaskQuestionsCommittedEventIdentity,
+  mayWait = false,
 ): Promise<DispatchTaskQuestionsResult> {
   const reads = dependencies.reads
   // 0. RFC-132 PR-B (universal deferred model): every task dispatches through this ONE path now
@@ -976,16 +1163,28 @@ async function dispatchTaskQuestionsLocked(
       throw new ConflictError(
         TASK_QUESTION_CONFLICT.roundMultiTarget,
         `round ${roundOrigin} has open designer questions for multiple handler nodes (${[...targets].join(', ')}); a cross-clarify round is consumed as a unit in v1 — reassign its designer questions to a single handler before dispatching.`,
+        { entryIds: roundEntries.map(({ id }) => id) },
       )
     }
   }
 
   // The page sends everything that is staged at once. An engine that sends nothing on by itself gets it all or nothing.
   const plan = await planBatch(dependencies, taskId, taskRow.snapshot, requested, {
-    inParts: decision !== undefined && !hasTurnEngine,
+    whenHeldUp: hasTurnEngine
+      ? 'refuse'
+      : decision !== undefined
+        ? 'split'
+        : mayWait
+          ? 'wait'
+          : 'refuse',
+    isWorkgroup: hasTurnEngine,
   })
-  // Then nothing is held back either: what the batch has for its first nodes goes, or the batch is refused.
-  if (plan.dispatchEntries.length === 0 && decision === undefined) return EMPTY_RESULT
+  if (
+    plan.dispatchEntries.length === 0 &&
+    plan.deferredEntries.length === 0 &&
+    decision === undefined
+  )
+    return EMPTY_RESULT
 
   const prepared =
     decision === undefined
@@ -1068,6 +1267,8 @@ async function commitDispatchPlan(
     queuedCauseByTarget: ReadonlyMap<string, CauseClass>
     mintShardsByTarget: ReadonlyMap<string, Set<string | null>>
     shardOf: (e: TaskQuestionRow) => string | null
+    /** The entries have been sent before, and only their nodes get the run that did not come. */
+    isSent?: true
   },
   decision?: PreparedQuestionDispatchDecision,
   committedEventIdentity?: DispatchTaskQuestionsCommittedEventIdentity,
@@ -1086,6 +1287,7 @@ async function commitDispatchPlan(
   // RFC-128 P5-BC: stamp + plan only the AUTO-SPLIT-selected entries (dispatchEntries), not the
   // full requested set — the deferred (lower-cause) entries stay staged for a follow-up batch.
   const dispatchIds = dispatchEntries.map((e) => e.id)
+  const toBeSent = plan.isSent === true ? [] : dispatchIds
   // Codex (ship-gate) — the snapshot the mint plan was computed from: each entry's effective
   // target (override ?? default) + origin round. A concurrent reassignTaskQuestion can change
   // override_target_node_id while dispatched_at is NULL (between this read and the tx below),
@@ -1201,8 +1403,8 @@ async function commitDispatchPlan(
         // blocks, so without this predicate a now-confirmed entry would still pass the CAS (its
         // `dispatched_at` is still NULL) and get stamped/minted → duplicate rerun. A confirmed entry
         // now shrinks `stillNull` → ConcurrentClaim → whole-tx rollback (nothing stamped/minted).
-        const stillNull = dispatchIds.length === 0 ? [] : await session.claimCheck(dispatchIds)
-        if (stillNull.length !== dispatchIds.length) throw new ConcurrentClaim()
+        const stillNull = toBeSent.length === 0 ? [] : await session.claimCheck(toBeSent)
+        if (stillNull.length !== toBeSent.length) throw new ConcurrentClaim()
         // Re-verify the planned snapshot is unchanged (atomic with the stamp+mint). A concurrent
         // reassign/reconcile that moved any entry's effective target (or origin) → retryable
         // rollback; the caller re-plans against the new target and retries (nothing stamped/minted).
@@ -1231,7 +1433,10 @@ async function commitDispatchPlan(
         // (a) RFC-128 P5-BC (R2-2, §5.2.12 contract 3): the in-flight recheck spans ANY deferred role
         //     (self/questioner/designer) DISPATCHED entry — the cross-batch serialization half.
         //     (RFC-162: 'echo' role deleted; the three deferred roles are the whole set now.)
-        const txDispatched = await session.dispatchedEntries(taskId)
+        const txDispatched = withoutThoseOf(
+          dispatchEntries,
+          await session.dispatchedEntries(taskId),
+        )
         if (txDispatched.length > 0) {
           // RFC-172b (T5): the in-tx recheck must be shard-aware too — else a concurrent sibling
           // member dispatch that committed between the pre-check and here would re-block THIS member
@@ -1258,23 +1463,24 @@ async function commitDispatchPlan(
         // RFC-132 ③: the in-tx IMMEDIATE (quick-channel) recheck is GONE with the immediate
         // ledger — nothing mints quick continuations anymore (autoDispatchClarifyRound is the
         // only answer path and it dispatches), so the dispatched-ledger recheck above is complete.
-        if (dispatchIds.length > 0) {
+        if (toBeSent.length > 0) {
           // §5.2.14 finding B: confirmation='open' mirrors the CAS guard — never stamp a SUPERSEDED
           // (quick-finalize-confirmed) entry (the CAS above already threw ConcurrentClaim if any
           // dispatchId got confirmed; this keeps the write itself self-consistent).
-          await session.stampDispatched({ entryIds: dispatchIds, dispatchedBy: actor.userId, now })
+          await session.stampDispatched({ entryIds: toBeSent, dispatchedBy: actor.userId, now })
         }
-        // RFC-140 W2 — stamp the auto-serial redispatch marker on the auto-split-DEFERRED entries
+        // RFC-140 W2 — stamp the auto-serial redispatch marker on the DEFERRED entries
         // (same tx = atomic with the batch's dispatched_at stamp; lock B is held across the whole
         // read→plan→stamp pipeline, so the plan cannot be stale vs a concurrent stage/unstage).
         // The user expressed dispatch intent for the WHOLE batch; the scheduler tick auto-
-        // dispatches these once their home's in-flight rerun finishes. dispatched_at IS NULL
+        // dispatches these once the node that they wait for is through. dispatched_at IS NULL
         // keeps a concurrently-claimed row inert (its marker would be inert anyway).
         if (deferredEntries.length > 0) {
-          await session.stampDeferredMarkers({
-            entryIds: deferredEntries.map((d) => d.entryId),
-            now,
-          })
+          const entryIds = deferredEntries.map((d) => d.entryId)
+          await session.stampDeferredMarkers({ entryIds, now })
+          // The tick sends what waits in the queue. A question that was sent by its name need not have been there, nor is an
+          // answer that goes by itself.
+          await session.stampStaged({ entryIds, stagedBy: actor.userId, now })
         }
         const nodeRunMint = session.nodeRunMint()
         for (const p of mintPlans) {
@@ -1289,6 +1495,11 @@ async function commitDispatchPlan(
             },
           })
         }
+        // This is the run that they were still to get. They get no other one, also if the agent is not told one of them after
+        // all: it would be found again each time the agent is through.
+        if (plan.isSent === true)
+          for (const { nodeRunId, entryIds } of dispatchedReruns)
+            await session.bindTriggerRun({ entryIds, triggerRunId: nodeRunId, now })
         // RFC-134 §3.1 (retained) — seal 行戳归一化：本批 stamp 的 clarify 行若 sealed_at NULL
         // （能过 assertRequestedEntriesSealed 只因源轮已 answered——契约「已下发 ≠ 可渲染」），
         // 同事务补行戳，凡下发必可被 selectAgentQueue 渲染。sealed_by 留 NULL =「answered 轮证据
@@ -1395,7 +1606,9 @@ async function commitDispatchPlan(
             ...(questionEventRef === null ? [] : [questionEventRef]),
           ]
           decision.capture.envelope = envelope
-        } else if (dispatchIds.length > 0 || deferredEntries.length > 0) {
+        } else if (dispatchIds.length > 0) {
+          // (An answer of which nothing goes yet has announced itself. It is dispatched once more before the task goes on, as
+          // the same operation: that dispatch announces what it sends.)
           const operationRef =
             committedEventIdentity?.operationRef ?? `question-dispatch:${taskId}:${ulid(now)}`
           const eventGroupId = committedEventGroupId('collaboration', operationRef)
@@ -1431,12 +1644,7 @@ async function commitDispatchPlan(
               nodeId: rerun.targetNodeId,
               entryIds: rerun.entryIds,
             })),
-            dispatchMode:
-              dispatchIds.length > 0 && deferredEntries.length > 0
-                ? 'mixed'
-                : dispatchIds.length > 0
-                  ? 'immediate'
-                  : 'deferred',
+            dispatchMode: deferredEntries.length > 0 ? 'mixed' : 'immediate',
             occurredAt: now,
             identity: {
               operationRef,
@@ -1540,6 +1748,8 @@ interface OpenDispatchBlocker {
   nodeId: string
   runId?: string
   runStatus?: string
+  /** It owes nothing to an earlier question: it is just at work. */
+  isAtWork?: true
 }
 
 /** What was sent before this batch and has not been worked off yet. */
@@ -1716,6 +1926,15 @@ async function findOpenDispatchTarget(
   }
 }
 
+/** The entries of a batch are not in their own way: those that were left behind have been sent before (`isSent`). */
+function withoutThoseOf(
+  batch: readonly TaskQuestionRow[],
+  sent: readonly TaskQuestionRow[],
+): readonly TaskQuestionRow[] {
+  const ids = new Set(batch.map(({ id }) => id))
+  return sent.filter(({ id }) => !ids.has(id))
+}
+
 /**
  * Async pre-check: does ANY affected target node already have an OPEN
  * (unconsumed) dispatched question — a pending/running/FAILED handler rerun, a queued entry
@@ -1726,6 +1945,7 @@ async function findOpenDispatchTarget(
 async function findWhatWasSentBefore(
   reads: QuestionDispatchReads,
   taskId: string,
+  batch: readonly TaskQuestionRow[],
   affected: ReadonlySet<string>,
   mintCauseByTarget: ReadonlyMap<string, CauseClass>,
   queuedCauseByTarget: ReadonlyMap<string, CauseClass>,
@@ -1739,7 +1959,7 @@ async function findWhatWasSentBefore(
   // serialization). isDispatchedEntryConsumed / findOpenDispatchTarget are already role-agnostic
   // (they key on the HOME = default ?? override + trigger_run_id lineage).
   // RFC-162: 'echo' role deleted; self/questioner/designer are the whole deferred set.
-  const entries = await reads.dispatchedEntries(taskId)
+  const entries = withoutThoseOf(batch, await reads.dispatchedEntries(taskId))
   if (entries.length === 0) return { blocker: null, anotherKindFirst: new Set() }
   const runs = await reads.listDispatchFacts(taskId)
   const outputRunIds = await reads.runIdsWithOutput(runs.map((r) => r.id))
@@ -2011,6 +2231,7 @@ async function assertSafeFrontierTarget(
   dependencies: QuestionDispatchDependencies,
   taskId: string,
   targetNodeId: string,
+  entries: readonly TaskQuestionRow[],
 ): Promise<void> {
   // Shared predicate (RFC-120 §15 Codex re-gate): create / reassign / dispatch all agree on
   // "runnable" via taskNodeHasRun, so a manual/override target accepted upstream is dispatchable.
@@ -2018,6 +2239,7 @@ async function assertSafeFrontierTarget(
     throw new ConflictError(
       TASK_QUESTION_CONFLICT.unsafeDispatchTarget,
       `cannot dispatch to frontier '${targetNodeId}': no prior node_run to inherit. Safe first-run minting for never-run frontier targets is the next layer (RFC-120 §16 F3).`,
+      { nodeId: targetNodeId, entryIds: entries.map(({ id }) => id) },
     )
   }
 }
@@ -2141,6 +2363,7 @@ export async function buildFrontierMintPlan(
     throw new ConflictError(
       TASK_QUESTION_CONFLICT.unsafeDispatchTarget,
       `cannot dispatch to frontier '${targetNodeId}'${shardKey !== undefined ? ` (shard '${shardKey}')` : ''}: no prior node_run to inherit`,
+      { nodeId: targetNodeId },
     )
   }
   const firstIn =

@@ -212,6 +212,9 @@ export function createQuestionDispatchReads(input: Handle): QuestionDispatchRead
     listDispatchFacts(taskId) {
       return taskExecutionParticipants.createNodeRunQueries(db).listDispatchFacts({ taskId })
     },
+    isTaskDriven(taskId) {
+      return taskExecutionParticipants.createTaskGateQueries(db).isDriven(taskId)
+    },
     runIdsWithOutput(runIds) {
       return runIdsWithOutput(db, taskExecutionParticipants, runIds)
     },
@@ -415,8 +418,28 @@ export function createQuestionDispatchSession(
         .set({ autoDispatchDeferredAt: stamp.now, updatedAt: stamp.now })
         .where(and(inArray(taskQuestions.id, stamp.entryIds), isNull(taskQuestions.dispatchedAt)))
     },
+    stampStaged(stamp) {
+      const { taskQuestions } = tablesOf(tx)
+      return tx
+        .update(taskQuestions)
+        .set({ stagedAt: stamp.now, stagedBy: stamp.stagedBy, updatedAt: stamp.now })
+        .where(
+          and(
+            inArray(taskQuestions.id, stamp.entryIds),
+            isNull(taskQuestions.dispatchedAt),
+            isNull(taskQuestions.stagedAt),
+          ),
+        )
+    },
     nodeRunMint() {
       return taskExecutionParticipants.createHumanGateNodeRunMintParticipantInTx(tx)
+    },
+    bindTriggerRun(bind) {
+      const { taskQuestions } = tablesOf(tx)
+      return tx
+        .update(taskQuestions)
+        .set({ triggerRunId: bind.triggerRunId, updatedAt: bind.now })
+        .where(inArray(taskQuestions.id, bind.entryIds))
     },
     stampSealed(stamp) {
       const { taskQuestions } = tablesOf(tx)

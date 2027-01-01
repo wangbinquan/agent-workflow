@@ -5,6 +5,7 @@ import type { MergeRecoveryReport } from './isolationMechanics'
 import type { NodeExecutionPersistence } from './nodeExecutionPersistence'
 import type { NodeRunLifecyclePersistence } from './nodeRunLifecyclePersistence'
 import type { RunSelectionReader } from './runSelection'
+import type { TaskDagQuestionTargets } from './taskDagCollaborationOperations'
 import type { TaskExecutionIntentPersistence } from './taskExecutionIntentPersistence'
 import type { TaskExecutionContextRef } from './taskExecutionTopology'
 
@@ -60,11 +61,15 @@ export interface DagScopePorts {
   /** The collaboration-owned scheduler projection (deferred questions, open clarify, park targets). */
   readonly collaboration: {
     autoDispatchDeferredQuestions(taskId: string, atWork: ReadonlySet<string>): Promise<void>
+    handBackDeferredQuestions(taskId: string): Promise<void>
+    dispatchQuestionsLeftBehind(taskId: string, nodeIds: ReadonlySet<string>): Promise<boolean>
     loadOpenClarifyEvidence(taskId: string): Promise<{
       readonly clarifyNodeIds: ReadonlySet<string>
       readonly askingRunIds: ReadonlySet<string>
     }>
-    loadUndispatchedParkTargets(taskId: string): Promise<ReadonlySet<string>>
+    loadQuestionTargets(
+      taskId: string,
+    ): Promise<Pick<TaskDagQuestionTargets, 'parked' | 'queued' | 'untold'>>
   }
   executeNode(input: {
     readonly node: WorkflowNode

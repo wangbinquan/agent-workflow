@@ -59,10 +59,10 @@ import {
 
 import type { HumanGateTaskLockPort } from '../../composition/required-ports'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
-import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
+import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'
 import { canonicalHumanGateRequestHash } from '../../domain/canonicalGateRequest'
-import { roundWaitsOnTheBoard } from '../../domain/clarifyAnswers'
+import { roundWaitsOnTheBoard, wasTakenOut } from '../../domain/clarifyAnswers'
 import {
   decodeClarifyDecisionManifest,
   decodeClarifyDecisionReceipt,
@@ -98,9 +98,10 @@ const EMPTY_DISPATCH: ClarifyDispatchResult = {
 
 /** Codex round-6 — the dispatchTaskQuestions ConflictError codes the autodispatch may swallow as a
  *  success-with-`dispatchDeferredReason` (the answer is sealed + parked; a LATER board 批量下发 CAN
- *  mint the rerun). Everything ELSE (terminal task / unparseable snapshot / unsafe frontier /
- *  not-deferred / designer multi-target/borrow) is NON-recoverable — the board would reject it too —
- *  so it is RETHROWN rather than promising a rerun that can never mint. */
+ *  mint the rerun). What only waits for its node goes into the queue, without a conflict. Everything ELSE
+ *  (terminal task / unparseable snapshot / unsafe frontier / not-deferred / designer multi-target/borrow)
+ *  is NON-recoverable — the board would reject it too — so it is RETHROWN rather than promising a rerun
+ *  that can never mint. */
 const RECOVERABLE_DISPATCH_CONFLICTS: ReadonlySet<string> = new Set([
   TASK_QUESTION_CONFLICT.nodeDispatchInFlight, // releases when the in-flight rerun reaches done+output
   TASK_QUESTION_CONFLICT.targetChanged, // a concurrent reassign — re-plan against the new target
@@ -111,7 +112,7 @@ const RECOVERABLE_DISPATCH_CONFLICTS: ReadonlySet<string> = new Set([
  *  dispatch mints the rerun). Adds TASK_QUESTION_CONFLICT.designerNotReady (multi-source readiness — sibling
  *  cross-clarify rounds still awaiting an answer) to the shared recoverable set; everything else
  *  (multi-target / unsafe frontier / terminal task) is RETHROWN.
- *  RFC-140 W2: exported — the scheduler-tick auto-redispatch of auto-split-deferred entries uses the
+ *  RFC-140 W2: exported — the scheduler-tick auto-redispatch of deferred entries uses the
  *  SAME retryable set (one definition, no fork): whitelisted → keep the marker, retry next tick;
  *  anything else → clear the marker + WARN (back to the manual board track, never silent-spin). */
 export const DESIGNER_DEFERRABLE_CONFLICTS: ReadonlySet<string> = new Set([
@@ -254,6 +255,9 @@ export interface AutoDispatchClarifyRoundArgs {
     readonly roundId: string
     readonly sealedQuestionIds: readonly string[]
     readonly roundFullySealed: boolean
+    /** Right after the commit. Afterwards this comes by again for what is left: before the task goes on, and when somebody
+     *  sends the same answer once more. */
+    readonly isFirstTry: boolean
   }
 }
 
@@ -266,12 +270,13 @@ export interface AutoDispatchClarifyRoundResult {
   roundFullySealed: boolean
   /** The dispatch outcome of the round's self/questioner entries. */
   dispatch: ClarifyDispatchResult
-  /** Codex round-5 — set (to the dispatch conflict's error code) when the round WAS sealed but the
-   *  AUTO-dispatch was DEFERRED to manual board dispatch because dispatchTaskQuestions hit a conflict
-   *  gate (e.g. a same-home in-flight rerun). The answer is durably saved (round answered, entries
-   *  sealed-undispatched + parked) and recoverable via the board's 批量下发 — so the quick API returns
-   *  SUCCESS (idempotent: a retry hits the answered-round guard, but the entries are already parked
-   *  for manual dispatch) instead of surfacing a failed response for a committed answer. */
+  /** Codex round-5 — set (to the dispatch conflict's error code) when the round WAS sealed but its answers are not
+   *  dispatched yet. The answer is durably saved, so the quick API returns SUCCESS (idempotent: a retry hits the
+   *  answered-round guard) instead of surfacing a failed response for a committed answer.
+   *  - `dispatch.deferred` names them: their node is at work, or still owes a run to an earlier question. They wait in
+   *    the queue and are sent by themselves once it is through.
+   *  - Otherwise dispatchTaskQuestions hit a conflict gate (a concurrent change of the target, or a same-home in-flight
+   *    rerun in a workgroup, which sends nothing by itself): they are parked for the board's 批量下发. */
   dispatchDeferredReason?: string
 }
 
@@ -494,6 +499,7 @@ export async function finishCommittedClarifyAutoDispatch(
     readonly expectedTaskId?: string
     readonly expectedOriginNodeRunId?: string
     readonly expectedContinuationRef?: string
+    readonly isFirstTry?: boolean
   },
 ): Promise<AutoDispatchClarifyRoundResult> {
   const operation = (await dependencies.reads.findOperation(input.operationId))[0]
@@ -583,6 +589,7 @@ export async function finishCommittedClarifyAutoDispatch(
       roundId: receipt.result.roundId,
       sealedQuestionIds: receipt.result.sealedQuestionIds,
       roundFullySealed: receipt.result.roundFullySealed,
+      isFirstTry: input.isFirstTry === true,
     },
   })
 }
@@ -768,6 +775,7 @@ export async function autoDispatchClarifyRound(
       operationId: args.committedOperationId,
       expectedTaskId: round.taskId,
       expectedOriginNodeRunId: originNodeRunId,
+      isFirstTry: true,
     })
   }
 
@@ -785,7 +793,12 @@ export async function autoDispatchClarifyRound(
   // start, because the parked handler before it has not finished; a member of a workgroup would finish its card without
   // the answer that was given away. A round without such a question (the common case) goes at once.
   const handlers = await dependencies.reads.undispatchedDesignerQuestions(originNodeRunId)
-  const entryIds = roundWaitsOnTheBoard(askerRows, handlers) ? [] : askerRows.map((e) => e.id)
+  // A round goes together, also with an answer that was taken out of 待下发 before the rest was submitted. Afterwards a person
+  // may take out one that waits in the queue, to give another answer. That one is sent by hand.
+  const isFirstTry = args.committedConvergence?.isFirstTry ?? true
+  const entryIds = roundWaitsOnTheBoard(askerRows, handlers)
+    ? []
+    : askerRows.filter((e) => isFirstTry || !wasTakenOut(e)).map((e) => e.id)
 
   // 5. RFC-098 B1 worktree rollback for SELF-clarify ISOLATED reruns (Codex round-4 [high]). The
   //    legacy quick path (submitClarifyAnswers) resets the worktree to the asking run's pre_snapshot
@@ -819,12 +832,15 @@ export async function autoDispatchClarifyRound(
   //    A is OUTER, dispatch's B is INNER → lock order A ≻ B, no B held while taking A → deadlock-free.
   //    A no-op when there are no dispatchable self/questioner entries.
   //
+  //    An answer whose node is at work, or still owes a run to an earlier question, waits in the queue: the scheduler sends it
+  //    once that is through, as it sends what a batch has held back (`deferred`; RFC-120 §18.5).
+  //
   //    Codex round-5/6 — the seal above ALREADY committed (round answered + clarify node closed). If
   //    dispatchTaskQuestions then hits a RECOVERABLE conflict gate, do NOT surface a FAILED response
-  //    for the saved answer: the entries are sealed-undispatched + parked (loadUndispatchedParkTargets)
+  //    for the saved answer: the entries are sealed-undispatched + parked (loadQuestionTargets)
   //    and a LATER board 批量下发 CAN mint the rerun, so DEFER the auto-dispatch (return success +
   //    dispatchDeferredReason) — the quick API stays idempotent-safe. Only RECOVERABLE codes are
-  //    swallowed: a same-home in-flight rerun (releases when it reaches done+output) + a concurrent
+  //    swallowed: a same-home in-flight rerun of a workgroup member + a concurrent
   //    target change (re-plan against the new target). NON-recoverable conflicts (terminal task,
   //    unparseable snapshot, never-run/unsafe frontier, not-deferred, designer multi-target/borrow)
   //    are RETHROWN — the board can't recover them either, so masking them as success would promise a
@@ -839,12 +855,15 @@ export async function autoDispatchClarifyRound(
               operationRef: args.committedConvergence.operationId,
               eventGroupOrdinal: 2,
             }
-      return await dependencies.dispatchTaskQuestions(
+      const sent = await dependencies.dispatchTaskQuestions(
         round.taskId,
         entryIds,
         args.actor,
         committedIdentity,
       )
+      if (sent.deferred.length > 0)
+        dispatchDeferredReason = TASK_QUESTION_CONFLICT.nodeDispatchInFlight
+      return sent
     } catch (err) {
       if (err instanceof ConflictError && RECOVERABLE_DISPATCH_CONFLICTS.has(err.code)) {
         dispatchDeferredReason = err.code
@@ -916,14 +935,15 @@ export async function autoDispatchClarifyRound(
         return true
       })
       if (!rolledBack) {
-        // Same-home open ledger → DEFER (no rollback, no mint). The in-flight gate in
-        // dispatchTaskQuestions would reject anyway; the entries stay sealed-undispatched + parked.
-        dispatchDeferredReason = TASK_QUESTION_CONFLICT.nodeDispatchInFlight
+        // Same-home open ledger → no rollback. The dispatch finds that run as well, and the answer waits for it.
         log.warn(
           'autodispatch self rollback DEFERRED — same-home open rerun ledger owns the worktree',
           { taskId: round.taskId, originNodeRunId, home: selfRun.nodeId },
         )
-        return EMPTY_DISPATCH
+        const sent = await tryDispatch()
+        if (sent.dispatchedEntryIds.length === 0)
+          dispatchDeferredReason ??= TASK_QUESTION_CONFLICT.nodeDispatchInFlight
+        return sent
       }
       // B released → dispatch (re-takes B; A still held OUTER → A ≻ B, no reentry). A concurrent mint
       // that lands AFTER this rollback is a FRESH pending rerun (blocked by A from running) → not
@@ -977,26 +997,29 @@ export async function autoDispatchClarifyRound(
   }
 }
 
-/** RFC-140 W2 — the scheduler-tick auto-redispatch of auto-split-DEFERRED task questions.
+/** RFC-140 W2 — the scheduler-tick auto-redispatch of DEFERRED task questions.
  *
- *  Selection: entries whose `auto_dispatch_deferred_at` is set (the user clicked batch dispatch;
- *  only the RFC-128 §5.2.13 cause auto-split queued them) AND still undispatched AND still staged
- *  (belt-and-braces: stage/unstage clears the marker, so an orphaned marker without staged_at is
- *  audit residue that must never fire).
+ *  Selection: entries whose `auto_dispatch_deferred_at` is set (somebody has sent them, and the dispatch held them back: they
+ *  were of the other of two kinds for one node (RFC-128 §5.2.13), or their node was at work or owed a run, or they start behind
+ *  such a node (RFC-120 §18.5)) AND still undispatched AND still staged (belt-and-braces: stage/unstage clears the marker, so
+ *  an orphaned marker without staged_at is audit residue that must never fire).
  *
  *  Execution: ONE full-set dispatchTaskQuestions call — NEVER split per home (Codex design-gate
  *  round 3 P1: the upstream frontier is computed from the WHOLE affected set; per-home singleton
  *  calls would mint a DAG-downstream home directly against stale inputs instead of leaving it to
- *  the scheduler cascade). Nested defers (3 cause classes) keep their markers and converge over
- *  subsequent ticks (≤2 redispatch rounds — CAUSE_PRIORITY is a total order).
+ *  the scheduler cascade). What is held back once more keeps its marker, and goes on a later tick: of the kinds for one node
+ *  the one that has waited longest first. A node that has asked something itself, or whose change is not merged yet, holds
+ *  back what is for it and for those behind it. One that is at work, or still owes a run to an earlier question, holds back
+ *  the whole set, unless nobody has to wait for it, as after a sync that has taken it away (`HeldUp`).
  *
  *  Failure: DESIGNER_DEFERRABLE_CONFLICTS (the ONE shared retryable set — in-flight /
  *  target-changed / designer-not-ready) → keep the markers, retry next tick (idempotent; ticks
  *  fire on every node-run completion). Any other ConflictError is NON-recoverable (terminal task /
- *  unparseable snapshot / unsafe frontier / multi-target / unsealed): clear ALL selected markers +
+ *  unparseable snapshot / unsafe frontier / multi-target / unsealed): clear the markers +
  *  WARN — back to the manual board track (the board shows the same real error on the next manual
- *  dispatch attempt). The full-set-vs-per-home coupling makes this a deliberate connect-and-clear:
- *  "rather back to manual than a wrong frontier" (design §3.2). Non-Conflict errors rethrow.
+ *  dispatch attempt). A refusal that names the entries it is about (unsafe frontier, multi-target)
+ *  clears only those of their rounds, and the others are planned anew. Else ALL the selected ones lose
+ *  it: "rather back to manual than a wrong frontier" (design §3.2). Non-Conflict errors rethrow.
  *
  *  Runs OUTSIDE lock B (dispatchTaskQuestions acquires it internally — non-reentrant). Callers:
  *  the scope tick top (task-execution/engine/scope/runScope.ts), pre-deriveFrontier, so a freshly-released home (its
@@ -1057,6 +1080,50 @@ export async function autoDispatchDeferredQuestions(
       }
       throw err
     }
+  }
+}
+
+/** The scheduler's last word on the queue. The task has come to rest, and nothing but the queue is left: whatever that waits
+ *  for does not come. The page has no button for a question that goes by itself, so nobody could do anything about it. */
+export async function handBackDeferredQuestions(
+  dependencies: ClarifyDeferredDispatchDependencies,
+  taskId: string,
+): Promise<void> {
+  const entryCount = await dependencies.handBackDeferredTaskQuestions(taskId)
+  if (entryCount > 0)
+    log.warn(
+      'deferred task questions are left to a person: nothing runs that they could wait for',
+      {
+        taskId,
+        entryCount,
+      },
+    )
+}
+
+/** The scheduler's other one, for nodes that nothing runs in front of any more, and that have not heard what they were sent
+ *  (`dispatchTaskQuestionsLeftBehind`). Tells whether one of them has a run to start now. A dispatch that is refused changes
+ *  nothing. */
+export async function dispatchQuestionsLeftBehind(
+  dependencies: ClarifyDeferredDispatchDependencies,
+  taskId: string,
+  nodeIds: ReadonlySet<string>,
+): Promise<boolean> {
+  try {
+    const { reruns } = await dependencies.dispatchTaskQuestionsLeftBehind(
+      taskId,
+      SYSTEM_DISPATCH_ACTOR,
+      nodeIds,
+    )
+    if (reruns.length === 0) return false
+    log.info('questions that were left behind get their run', {
+      taskId,
+      nodeIds: reruns.map(({ targetNodeId }) => targetNodeId),
+    })
+    return true
+  } catch (err) {
+    if (!(err instanceof ConflictError) && !(err instanceof ValidationError)) throw err
+    log.warn('questions that were left behind cannot get their run', { taskId, reason: err.code })
+    return false
   }
 }
 

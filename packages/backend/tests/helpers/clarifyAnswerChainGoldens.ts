@@ -12,7 +12,13 @@
 // the chain moved to application) into `tests/fixtures/rfc683-clarify-answer-chain-goldens.json` and replayed on the moved
 // code. Two were recorded again on 2026-12-27: C01, which lost the call about undispatched work together with that
 // question, and D05, where an answer whose round waits on the board goes to 待下发 at once. Without the latter the code of
-// that day replayed the old recording of D05 on both engines.
+// that day replayed the old recording of D05 on both engines. Four on 2026-12-31 (D03, D04, D05, D07): an answer whose node
+// still owes a run to an earlier question waits in the queue, to be sent by itself, where it was left on the board. The code
+// of that day replayed the old ones on both engines with that taken out. D04 and D07 became seven scenarios the same day, one
+// world each: of the unhashed records only the numbers of the runs differed (they count on from world to world), and the
+// order of two reads without `ORDER BY` in D07. The last time that day, 14 scenarios: the read of the asker's entries brings
+// two columns more, by which a later try leaves out what a person has taken out of 待下发. Without those two, the old
+// recordings replayed on both engines.
 //
 // Per call it keeps the outcome (the response's hash, or the error's class, code, category, message and details), every
 // side event in order — lock A / lock B enter, hold and exit, the task-execution participant factories with the handle
@@ -687,28 +693,38 @@ scenario('D03 recoverable post-seal conflict and distillation failure', async (h
     submit(db, world.origin, [ans('q1')]),
   )
 })
-scenario('D04 self rollback', async (h) => {
-  const db = h.db
-  const rolled = await selfRollbackWorld(db)
+// Each of these has a world of its own: with several in one scenario the rows of the later ones lay on two pages, and in what
+// order PostgreSQL gives them then depends on whether it could reuse the space of old row versions meanwhile.
+scenario('D04a self rollback, then the dispatch', async (h) => {
+  const world = await selfRollbackWorld(h.db)
   await call(h, 'rollback under lock A and lock B, then dispatch', { rollback: 'scope' }, () =>
-    submit(db, rolled.origin, [ans('q1')]),
+    submit(h.db, world.origin, [ans('q1')]),
   )
-  const failing = await selfRollbackWorld(db)
+})
+scenario('D04b a self rollback that fails', async (h) => {
+  const world = await selfRollbackWorld(h.db)
   await call(
     h,
     'a failing rollback is logged and the dispatch goes on',
     { rollback: 'throw' },
-    () => submit(db, failing.origin, [ans('q1')]),
+    () => submit(h.db, world.origin, [ans('q1')]),
   )
-  const unbound = await selfRollbackWorld(db)
+})
+scenario('D04c a self rollback without a workspace record', async (h) => {
+  const world = await selfRollbackWorld(h.db)
   await call(h, 'no workspace record', { rollback: 'none' }, () =>
-    submit(db, unbound.origin, [ans('q1')]),
+    submit(h.db, world.origin, [ans('q1')]),
   )
-  const owned = await selfRollbackWorld(db)
-  await inFlightOnDesigner(db, owned.taskId)
+})
+scenario('D04d no self rollback: an open ledger on the same home', async (h) => {
+  const world = await selfRollbackWorld(h.db)
+  await inFlightOnDesigner(h.db, world.taskId)
   await call(h, 'an open same-home ledger defers without rolling back', { rollback: 'scope' }, () =>
-    submit(db, owned.origin, [ans('q1')]),
+    submit(h.db, world.origin, [ans('q1')]),
   )
+})
+scenario('D04e no self rollback: a dispatch claimed in the preflight window', async (h) => {
+  const db = h.db
   const claimed = await selfRollbackWorld(db)
   const { taskQuestions } = tablesOf(db)
   await call(
@@ -831,21 +847,22 @@ async function shardedSelfRollbackWorld(db: PersistenceDb, shard: string) {
 }
 // The shard-scoped open-ledger preflight reads the dispatched entries' round shards (`roundShards`): only a sharded self
 // run takes that read, and no other scenario or behaviour suite drives it.
-scenario('D07 sharded self rollback', async (h) => {
-  const db = h.db
-  const sibling = await shardedSelfRollbackWorld(db, 'a2')
+scenario("D07a sharded self rollback beside a sibling member's open ledger", async (h) => {
+  const world = await shardedSelfRollbackWorld(h.db, 'a2')
   await call(
     h,
     "a sibling member's open ledger does not block the rollback",
     { rollback: 'scope' },
-    () => submit(db, sibling.origin, [ans('q1')]),
+    () => submit(h.db, world.origin, [ans('q1')]),
   )
-  const own = await shardedSelfRollbackWorld(db, 'a1')
+})
+scenario("D07b no sharded self rollback: the member's own open ledger", async (h) => {
+  const world = await shardedSelfRollbackWorld(h.db, 'a1')
   await call(
     h,
     "the member's own open ledger defers without rolling back",
     { rollback: 'scope' },
-    () => submit(db, own.origin, [ans('q1')]),
+    () => submit(h.db, world.origin, [ans('q1')]),
   )
 })
 

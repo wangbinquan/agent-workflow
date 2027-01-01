@@ -86,6 +86,7 @@ import {
 } from '@/lib/call-node-nav'
 import { reviewRunDisplay } from '@/lib/reviewRunDisplay'
 import { describeTaskFailure, type TaskGoesOn } from '@/lib/task-failure'
+import { waitsForPerson } from '@/lib/task-question-board'
 import { displayRetryForRun, formatFrameBreadcrumb } from '@/lib/node-history'
 import { shownNodeRunByNode } from '@/lib/shown-node-run'
 import {
@@ -309,11 +310,8 @@ function TaskDetailPage() {
   })
   const pendingQuestionCount = useMemo(
     // RFC-128 (用户 2026-06-29): 「待处理」= 待指派(pending) + 待下发(staged) 两态——
-    // 需人答/分配/下发的那些；不含处理中(在跑) / 已处理待确认(待确认) / 完成。
-    () =>
-      (taskQuestionsForBadge.data ?? []).filter(
-        (e) => e.phase === 'pending' || e.phase === 'staged',
-      ).length,
+    // 需人答/分配/下发的那些；不含处理中(在跑) / 已处理待确认(待确认) / 完成，也不含排着队、会自己发出去的。
+    () => (taskQuestionsForBadge.data ?? []).filter(waitsForPerson).length,
     [taskQuestionsForBadge.data],
   )
 

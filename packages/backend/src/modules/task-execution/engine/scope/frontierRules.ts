@@ -115,7 +115,9 @@ function wrapperBodyMembers(
 
 /**
  * An open wrapper waits for an answer, and nothing in it does any more: the question that held one of its nodes back has been
- * given to a node outside. No run in its body tells of that, so nothing else would take the wrapper up again.
+ * given to a node outside. No run in its body tells of that, so nothing else would take the wrapper up again. What goes by
+ * itself does not count (`heldBack`): with a question like that in it the wrapper had stayed as it was, and nobody saw that a
+ * node in it had failed meanwhile, or that a document in it waited for a review (2026-12-31).
  */
 export function waitsForNoAnswer(
   wrapperRow: NodeRunRow,
@@ -124,7 +126,7 @@ export function waitsForNoAnswer(
   waiting: {
     /** The runs whose questions are still open. */
     readonly askingRunIds: ReadonlySet<string>
-    /** The nodes that a question which is not sent yet holds back. */
+    /** The nodes that a question holds back which a person has not sent yet. */
     readonly heldBack: ReadonlySet<string>
   },
 ): boolean {
@@ -139,6 +141,30 @@ export function waitsForNoAnswer(
     (run) =>
       waiting.askingRunIds.has(run.id) ||
       (run.status === 'awaiting_human' && !wrappers.has(run.nodeId)),
+  )
+}
+
+/**
+ * An open wrapper waits, and nobody has anything to do in it: a question for one of its nodes has been sent, and goes by
+ * itself once what it waits for is through. That may be a node outside. When that one fails, the task has failed.
+ */
+export function waitsInTheQueue(
+  wrapperRow: NodeRunRow,
+  definition: WorkflowDefinition,
+  runs: RunsByPlace<NodeRunRow>,
+  waiting: Parameters<typeof waitsForNoAnswer>[3] & {
+    /** The nodes whose questions all go by themselves. */
+    readonly queued: ReadonlySet<string>
+  },
+): boolean {
+  return (
+    [...wrapperInnerDescendants(wrapperRow.nodeId, definition)].some((nodeId) =>
+      waiting.queued.has(nodeId),
+    ) &&
+    waitsForNoAnswer(wrapperRow, definition, runs, waiting) &&
+    !wrapperBodyMembers(wrapperRow, runs, definition).some(
+      (run) => run.status === 'awaiting_review' || isMergeWithAPerson(run),
+    )
   )
 }
 
@@ -440,6 +466,8 @@ export interface BlockedNode {
 
 export interface ScopeOutcomeInput {
   awaitingHuman: readonly string[]
+  /** Nobody has anything to do for these: their questions go by themselves, once what they wait for is through. */
+  queued: readonly string[]
   awaitingReview: readonly string[]
   exhausted: readonly string[]
   failed: readonly string[]
@@ -492,6 +520,9 @@ export function failedInRecovery(
  * A merge that has failed is told from the rest since 2026-12-31. Having the task go on does not try it again, whether it failed
  * in this drive or before: the node has to do its work once more. It was called stalled when it had failed before. A wrapper
  * (`within`) starts over by itself, so what happens in it is said like any other failure.
+ *
+ * What only waits in the queue comes after every failure. It waits for another node, and when that one fails, the task has
+ * failed: said to wait for a person, it had shown neither the failure nor anything that a person could do.
  */
 export function decideScopeOutcome(
   f: ScopeOutcomeInput,
@@ -546,6 +577,9 @@ export function decideScopeOutcome(
         nodeId: unmerged.nodeId,
       },
     }
+  }
+  if (f.queued.length > 0) {
+    return { kind: 'awaiting_human', nodeId: f.queued[0]! }
   }
   // Stalled — surface WHICH nodes are stuck and why (the diagnostic payload is
   // free text for humans/logs, not an API contract; tests prefix-match only).

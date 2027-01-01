@@ -63,7 +63,11 @@ import {
 import { composeGateContinuationPreDrive as createGateContinuationPreDriveStep } from '../src/modules/task-execution/composition/gateContinuationPreDrive'
 import { createTaskExecutionContext } from '../src/modules/task-execution/application/taskExecutionContext'
 import { resolveTaskDriveConfig } from '../src/modules/task-execution/application/drive/taskDriveTypes'
-import { dispatchTaskQuestions, reassignTaskQuestion } from './helpers/questionUseCases'
+import {
+  dispatchTaskQuestions,
+  reassignTaskQuestion,
+  stageTaskQuestion,
+} from './helpers/questionUseCases'
 import {
   loadUndispatchedDesignerTargets,
   loadUndispatchedSelfQuestionerTargets,
@@ -414,7 +418,69 @@ describeEachProvider('RFC-333 clarify decision transaction', (harness) => {
     const preDrive = await preDriveOf(db, taskId, intent!.id)
     await expect(preDrive()).resolves.toEqual({ kind: 'ready' })
     const reads = createTaskDagCollaborationOperations(db, taskExecutionParticipants)
-    expect([...(await reads.loadUndispatchedParkTargets(taskId))].sort()).toEqual([D, P])
+    expect([...(await reads.loadQuestionTargets(taskId)).parked].sort()).toEqual([D, P])
+  })
+
+  // The step before the drive comes by once more for what the submit could not send. An answer that a person had taken out of
+  // the queue in the meantime was sent then, in the name of whoever had given it. What was taken out before the submit is
+  // another matter: a round goes together.
+  test.each([
+    ['after the submit, while it waited in the queue', 'it is left to the person', false],
+    ['before the submit of the rest', 'it goes with its round', true],
+  ] as const)('an answer was taken out of 待下发 %s: %s', async (_, _outcome, isBefore) => {
+    const db = harness.db
+    const { nodeRuns, taskExecutionIntents, taskQuestions } = tablesOf(db)
+    const taskId = `t_${ulid()}`
+    await seedTask(db, taskId)
+    const { intermediaryNodeRunId } = await seedSealableSelfRound(db, taskId, [
+      mkQ('q1', 't1'),
+      mkQ('q2', 't2'),
+    ])
+    const entryOf = async (questionId: string) =>
+      (await db.select().from(taskQuestions).where(eq(taskQuestions.taskId, taskId))).find(
+        (row) => row.questionId === questionId,
+      )!
+    const takeOut = async () =>
+      await stageTaskQuestion(db, testExecutionPermits, (await entryOf('q1')).id, false, {
+        userId: 'u2',
+        role: 'owner',
+      })
+    if (isBefore) {
+      await sealRoundQuestions({
+        taskExecutionParticipants,
+        db,
+        originNodeRunId: intermediaryNodeRunId,
+        answers: [ans('q1')],
+        sealedBy: actor.userId,
+        autoStage: true,
+      })
+      expect(await entryOf('q1')).toMatchObject({ stagedAt: expect.any(Number) })
+      await takeOut()
+    }
+    const atWork = isBefore ? null : await seedRun(db, taskId, P, { status: 'running' })
+    const submitted = await autoDispatchClarifyRoundWithDecision(
+      withO2Closure({
+        db,
+        memoryDistillEnqueuer: createSqliteMemoryDistillEnqueuer(db),
+        originNodeRunId: intermediaryNodeRunId,
+        answers: isBefore ? [ans('q2')] : [ans('q1'), ans('q2')],
+        directive: 'continue' as const,
+        actor,
+        decision: { idempotencyKey: 'taken-out' },
+      }),
+    )
+    expect(submitted.dispatch.dispatchedEntryIds).toHaveLength(isBefore ? 2 : 0)
+    if (atWork !== null) {
+      await takeOut()
+      await patchNodeRunFixture(db, { id: atWork }, { status: 'done' })
+      const [intent] = await db.select().from(taskExecutionIntents)
+      const preDrive = await preDriveOf(db, taskId, intent!.id)
+      await expect(preDrive()).resolves.toEqual({ kind: 'ready' })
+    }
+    expect((await entryOf('q2')).dispatchedAt).not.toBeNull()
+    expect((await entryOf('q1')).dispatchedAt === null).toBe(!isBefore)
+    const waiting = await db.select().from(nodeRuns).where(eq(nodeRuns.taskId, taskId))
+    expect(waiting.filter(({ status }) => status === 'pending')).toHaveLength(1)
   })
 
   test('claimed clarify convergence fails closed and returns the exact intent to pending', async () => {
@@ -879,7 +945,7 @@ describeEachProvider(
           })
         }
         const reads = createTaskDagCollaborationOperations(db, taskExecutionParticipants)
-        expect([...(await reads.loadUndispatchedParkTargets(taskId))].sort()).toEqual(
+        expect([...(await reads.loadQuestionTargets(taskId)).parked].sort()).toEqual(
           [D, kind === 'self' ? P : Q].sort(),
         )
       },
@@ -1522,7 +1588,7 @@ describe('RFC-132 PR-B route defer=false routing (source lock)', () => {
 })
 
 // ===========================================================================
-// 同 home 死锁修复（Codex round-3）— all-role deferred park（loadUndispatchedParkTargets）
+// 同 home 死锁修复（Codex round-3）— all-role deferred park（loadQuestionTargets）
 // ===========================================================================
 describeEachProvider('RFC-128 P5-D all-role deferred park (same-home deadlock fix)', (harness) => {
   test('a home with an UNDISPATCHED designer entry + an IN-FLIGHT self entry is NOT parked (the in-flight rerun must run); the per-role union WOULD have parked it', async () => {
@@ -1570,10 +1636,10 @@ describeEachProvider('RFC-128 P5-D all-role deferred park (same-home deadlock fi
 
     // The ALL-ROLE park (what the scheduler now uses) classifies both roles TOGETHER → D has an
     // in-flight entry → NOT parked → the pending self rerun can run (deadlock broken).
-    const allRoleParked = await createTaskDagCollaborationOperations(
+    const { parked: allRoleParked } = await createTaskDagCollaborationOperations(
       db,
       taskExecutionParticipants,
-    ).loadUndispatchedParkTargets(taskId)
+    ).loadQuestionTargets(taskId)
     expect(allRoleParked.has(D)).toBe(false)
   })
 
@@ -1594,22 +1660,22 @@ describeEachProvider('RFC-128 P5-D all-role deferred park (same-home deadlock fi
       taskExecutionParticipants,
       taskId,
     )
-    const allRoleParked = await createTaskDagCollaborationOperations(
+    const { parked: allRoleParked } = await createTaskDagCollaborationOperations(
       db,
       taskExecutionParticipants,
-    ).loadUndispatchedParkTargets(taskId)
+    ).loadQuestionTargets(taskId)
     expect(designerParked.has(D)).toBe(true)
     expect(allRoleParked.has(D)).toBe(true) // same as the union (no same-home in-flight)
   })
 
-  test('source — DAG scope uses loadUndispatchedParkTargets (all-role), not the per-role union', () => {
+  test('source — DAG scope uses loadQuestionTargets (all-role), not the per-role union', () => {
     // RFC-409: the scope loop moved to engine/scope/runScope.ts; the binding hands it the collaboration
     // projection.
     const src = readFileSync(
       resolve(import.meta.dir, '../src/modules/task-execution/engine/scope/runScope.ts'),
       'utf8',
     )
-    expect(src).toContain('ports.collaboration.loadUndispatchedParkTargets(taskId)')
+    expect(src).toContain('ports.collaboration.loadQuestionTargets(taskId)')
     const binding = readFileSync(
       resolve(import.meta.dir, '../src/modules/task-execution/composition/taskDagScope.ts'),
       'utf8',
@@ -1721,10 +1787,11 @@ describeEachProvider(
 )
 
 // ===========================================================================
-// post-seal dispatch 冲突（Codex round-5）— 答案已 seal、autodispatch 延后到手动（非失败）
+// post-seal dispatch 冲突（Codex round-5）— 答案已 seal、autodispatch 延后（非失败）。2026-12-31 之前是留给人在看板上发，
+// 现在排在自动下发的队里，等那次运行做完自己发出去（真的跑见 a-question-for-a-node-at-work.test.ts）。
 // ===========================================================================
 describeEachProvider(
-  'RFC-128 P5-D post-seal dispatch conflict → deferred to manual (idempotent-safe)',
+  'RFC-128 P5-D post-seal dispatch conflict → deferred (idempotent-safe)',
   (harness) => {
     test('a same-home IN-FLIGHT rerun makes dispatch conflict AFTER the seal → round SEALED + auto-dispatch DEFERRED (dispatchDeferredReason), NOT a failed request', async () => {
       const db = harness.db
@@ -1745,27 +1812,37 @@ describeEachProvider(
       // New self round on the SAME home P → quick autodispatch.
       const { intermediaryNodeRunId: clarifyNodeRunId } = await seedSealableSelfRound(db, taskId, [
         mkQ('q1', 't'),
+        mkQ('q2', 't'),
       ])
       const res = await autoDispatchClarifyRound({
         taskExecutionParticipants,
         db,
         memoryDistillEnqueuer: createSqliteMemoryDistillEnqueuer(db),
         originNodeRunId: clarifyNodeRunId,
-        answers: [ans('q1')],
+        answers: [ans('q1'), ans('q2')],
         actor,
       })
       // The answer WAS sealed (round answered) — the request did NOT fail despite the dispatch conflict.
       expect(res.roundFullySealed).toBe(true)
       expect((await roundByOrigin(db, clarifyNodeRunId))[0]?.status).toBe('answered')
-      // Auto-dispatch was DEFERRED to the board (a post-seal conflict), not surfaced as an error.
+      // Auto-dispatch was DEFERRED (a post-seal conflict), not surfaced as an error.
       expect(res.dispatch.reruns).toHaveLength(0)
       expect(res.dispatchDeferredReason).toBe('task-question-node-dispatch-in-flight')
-      // The new self entry is sealed-undispatched → parked, recoverable via the board's manual dispatch.
-      const selfEntry = (await entriesByOrigin(db, clarifyNodeRunId)).find(
+      // The new self entries are sealed-undispatched, and wait in the queue to be sent by themselves.
+      const selfEntries = (await entriesByOrigin(db, clarifyNodeRunId)).filter(
         (e) => e.roleKind === 'self',
       )
-      expect(selfEntry?.sealedAt).not.toBeNull()
-      expect(selfEntry?.dispatchedAt).toBeNull()
+      expect(selfEntries).toHaveLength(2)
+      for (const entry of selfEntries)
+        expect(entry).toMatchObject({
+          sealedAt: expect.any(Number),
+          dispatchedAt: null,
+          stagedAt: expect.any(Number),
+          autoDispatchDeferredAt: expect.any(Number),
+        })
+      expect(res.dispatch.deferred.map(({ entryId }) => entryId).sort()).toEqual(
+        selfEntries.map(({ id }) => id).sort(),
+      )
     })
 
     test('no conflict → dispatchDeferredReason is undefined (golden path)', async () => {
@@ -1982,12 +2059,15 @@ describeEachProvider(
         expect(res.dispatchDeferredReason).toBe('task-question-node-dispatch-in-flight')
         expect(res.dispatch.reruns).toHaveLength(0)
         expect(readFileSync(join(repo, 'data.txt'), 'utf8')).toBe('DIRTY\n') // worktree untouched
-        // The answer is still sealed (round answered) + the new entry parked for a later board dispatch.
+        // The answer is still sealed (round answered) + the new entry waits in the queue.
         expect((await roundByOrigin(db, clarifyNodeRunId))[0]?.status).toBe('answered')
         const selfEntry = (await entriesByOrigin(db, clarifyNodeRunId)).find(
           (e) => e.roleKind === 'self' && e.questionId === 'q1',
         )
-        expect(selfEntry?.dispatchedAt).toBeNull()
+        expect(selfEntry).toMatchObject({
+          dispatchedAt: null,
+          autoDispatchDeferredAt: expect.any(Number),
+        })
       } finally {
         rmSync(repo, { recursive: true, force: true })
       }

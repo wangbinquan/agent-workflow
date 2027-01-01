@@ -25,6 +25,7 @@ export function createHumanGateOpenParticipantScope(input: {
           typeof DatabaseHumanGateOpenParticipantInTx
         >[4]
         readonly nodeRuns: ConstructorParameters<typeof DatabaseHumanGateOpenParticipantInTx>[5]
+        readonly tasks: ConstructorParameters<typeof DatabaseHumanGateOpenParticipantInTx>[6]
       },
     ) =>
       new DatabaseHumanGateOpenParticipantInTx(
@@ -34,6 +35,7 @@ export function createHumanGateOpenParticipantScope(input: {
         participants.lifecycle,
         participants.consumedInputs,
         participants.nodeRuns,
+        participants.tasks,
         input.historyRestrictions,
         input.taskPersistenceInTransaction(tx),
       ),

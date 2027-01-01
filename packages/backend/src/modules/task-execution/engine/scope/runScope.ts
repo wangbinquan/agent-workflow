@@ -5,7 +5,7 @@ import { storedCommitPush } from '../../domain/commitPushOutcome'
 import { runsByPlace } from '../../domain/runsByPlace'
 import { hasLeftUnendedWork } from '../../domain/steppingAside'
 import { TaskScopeHandoffSignal, type TaskScopeOutcome } from '../../domain/taskEngine'
-import { deriveFrontier, type Frontier } from './dagFrontier'
+import { deriveFrontier, type Frontier, nodesThatAreThrough } from './dagFrontier'
 import { buildScopeUpstreams, findScopeCycle } from './dagGraph'
 import {
   decideScopeOutcome,
@@ -346,10 +346,10 @@ export async function runScope(
 
     let f: Frontier | undefined
     if (!handoffRequested) {
-      // RFC-140 W2 — auto-redispatch the auto-split-DEFERRED task questions (marker set at batch
-      // dispatch + still undispatched + still staged) BEFORE deriving the frontier. The tick re-
+      // RFC-140 W2 — auto-redispatch the DEFERRED task questions (marker set where a dispatch held
+      // them back + still undispatched + still staged) BEFORE deriving the frontier. The tick re-
       // enters after EVERY node-run completion, so the home whose in-flight rerun just finished
-      // redispatches its deferred cause batch on this very tick (the in-flight gate inside
+      // redispatches its deferred questions on this very tick (the in-flight gate inside
       // dispatchTaskQuestions releases on done, incl. done-no-output — RFC-133/139). Retryable
       // conflicts keep the marker for the next tick; non-recoverable ones clear it (WARN, back to
       // the manual board). Runs OUTSIDE lock B (dispatch acquires it internally). A successful
@@ -368,16 +368,20 @@ export async function runScope(
       // sealed-undispatched entry (a designer waiting for its siblings — "park 等齐" — or a
       // self/questioner entry whose auto-dispatch was deferred by a recoverable conflict) parks its
       // home so the frontier never falsely completes the asking node on a clarify-only output
-      // (RFC-076 T0). loadUndispatchedParkTargets returns EMPTY for a task with no sealed-undispatched
+      // (RFC-076 T0). loadQuestionTargets returns no `parked` one for a task with no sealed-undispatched
       // entries (every steady-state task the instant its answers dispatch), so this stays byte-for-byte
       // the old frontier for that case; the `deferredQuestionDispatch` flag is no longer read.
       // RFC-128 P5-BC (clean-path ③) + P5-D (Codex round-3 fix): the park set classifies designer +
-      // self/questioner entries TOGETHER (loadUndispatchedParkTargets), NOT as the per-role UNION. The
+      // self/questioner entries TOGETHER (loadQuestionTargets), NOT as the per-role UNION. The
       // union deadlocks a SAME-HOME node that holds an undispatched entry of one role AND an in-flight
       // rerun of another (the per-role designer source is blind to an in-flight questioner → parks the
       // node → stalls its pending rerun forever). The all-role partition is in-flight-aware across every
       // role, so such a node RUNS its in-flight rerun + re-parks next tick.
-      const deferredHandlerNodeIds = await ports.collaboration.loadUndispatchedParkTargets(taskId)
+      const {
+        parked: deferredHandlerNodeIds,
+        queued,
+        untold,
+      } = await ports.collaboration.loadQuestionTargets(taskId)
       f = await deriveFrontier(
         ports.persistence.selection,
         ports.task.taskId,
@@ -394,7 +398,22 @@ export async function runScope(
         dispatchedPendingRowIds,
         deferredHandlerNodeIds,
         stayedInTheWay,
+        queued,
       )
+
+      // Of the nodes that a person sends something to, only those in front get a run. The others hear theirs when they run
+      // behind them. A sync may have taken the one in front away since, or the way from it, and then nothing brings a node to
+      // run any more. It gets a run of its own, before whoever reads from it starts.
+      if (untold.size > 0) {
+        const leftBehind = [...nodesThatAreThrough(f, definition, upstreamsOf)].filter((nodeId) =>
+          untold.has(nodeId),
+        )
+        if (
+          leftBehind.length > 0 &&
+          (await ports.collaboration.dispatchQuestionsLeftBehind(taskId, new Set(leftBehind)))
+        )
+          continue
+      }
 
       for (const [nodeId, runId] of f.stepsAside) {
         const node = scopeNodeById.get(nodeId)
@@ -428,6 +447,13 @@ export async function runScope(
         containerRunId === null ? 'task' : 'wrapper',
       )
       if (outcome.kind === 'awaiting_human' || outcome.kind === 'awaiting_review') {
+        // The task stops, and only questions that go by themselves are left. No tick comes any more that could send them.
+        if (
+          containerRunId === null &&
+          outcome.kind === 'awaiting_human' &&
+          f.awaitingHuman.length === 0
+        )
+          await ports.collaboration.handBackDeferredQuestions(taskId)
         return { kind: outcome.kind, detail: detailFor(outcome.nodeId, parkedDetail) }
       }
       const nothingElseFailed =

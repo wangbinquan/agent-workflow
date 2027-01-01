@@ -1,4 +1,5 @@
 import { createNodeRunQueries } from '@/modules/task-execution/composition'
+import { createTaskDispatchContextQueries } from '@/modules/task-execution/infrastructure/taskGateQueries'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { databaseContentText } from '@/platform/content/infrastructure/contentStore'
 import { inlineContentColumns } from './helpers/inlineContentColumns'
@@ -519,6 +520,7 @@ describeEachProvider('RFC-359 W6-T25 收尾 —— 逐行 INSERT 热路径的语
         lifecycleParticipant,
         createConsumedInputsParticipantInTx(),
         createNodeRunQueries(tx),
+        createTaskDispatchContextQueries(tx),
         epoch2RuntimeTestPorts(tx).historyRestrictions,
         createHumanGatePersistenceParticipantInTx(tx),
       ).consumePreparedGateTx({

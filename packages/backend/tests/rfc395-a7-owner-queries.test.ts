@@ -115,6 +115,32 @@ describeEachProvider('RFC-395 II-a A7 owner queries', (harness) => {
     ).rejects.toBe(rollback)
     expect((await queries.listContexts(['gate']))[0]?.name).toBe('task-gate')
   })
+  test.each([
+    ['claimed', true],
+    ['revoked', true],
+    ['recovery-required', true],
+    ['released', false],
+    [undefined, false],
+  ] as const)('a task whose owner is %s is driven: %p', async (state, isDriven) => {
+    const { taskExecutionOwners } = tablesOf(harness.db)
+    for (const id of ['this', 'another']) await task(id)
+    const owner = {
+      ownerId: 'engine',
+      daemonGeneration: 'engine',
+      epoch: 1,
+      leaseUntil: 2,
+      revision: 1,
+      lastHeartbeatAt: 1,
+      updatedAt: 1,
+    }
+    await harness.db
+      .insert(taskExecutionOwners)
+      .values([
+        { ...owner, taskId: 'another', state: isDriven ? 'released' : 'claimed' },
+        ...(state === undefined ? [] : [{ ...owner, taskId: 'this', state }]),
+      ])
+    expect(await createTaskGateQueries(harness.db).isDriven('this')).toBe(isDriven)
+  })
   test('badge semijoins preserve every terminal status, missing tasks, owner and member cases', async () => {
     const { users, taskCollaborators } = tablesOf(harness.db)
     const ids = ['open', 'member', 'hidden', 'missing', ...TERMINAL_TASK_STATUSES]

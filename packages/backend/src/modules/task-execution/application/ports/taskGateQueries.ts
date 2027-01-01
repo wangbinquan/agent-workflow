@@ -36,4 +36,9 @@ export interface TaskGateQueries {
   listContexts(taskIds: readonly string[]): Promise<TaskGateContext[]>
   listDefinitionContexts(taskIds: readonly string[]): Promise<TaskGateDefinitionContext[]>
   listDispatchContexts(taskIds: readonly string[]): Promise<TaskDispatchContext[]>
+  /**
+   * 此刻有没有服务在推进这个任务。任务等人的时候，没有问人的那些节点照样在做，由推进它的服务收尾；服务重启之后没有谁在推进，
+   * 做到一半的就停在那里，直到任务接着做。
+   */
+  isDriven(taskId: string): Promise<boolean>
 }

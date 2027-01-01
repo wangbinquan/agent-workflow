@@ -85,6 +85,28 @@ export function waitingForAnother(
   })
 }
 
+/**
+ * Those of the nodes that are at work, each with that run. What such a node is sent has to wait until it is through: a run
+ * for it would take the place of that one, and what the node has done would be lost. A run that has asked something itself
+ * is not at work: it rests, and its change with it, until it has its answer.
+ */
+export async function nodesAtWork(
+  reads: {
+    rounds(taskId: string): PromiseLike<readonly { readonly askingNodeRunId: string }[]>
+  },
+  taskId: string,
+  reach: RerunReach,
+  nodeIds: Iterable<string>,
+): Promise<readonly { readonly nodeId: string; readonly runId: string }[]> {
+  const atWork = [...nodeIds].flatMap((nodeId) => {
+    const last = reach.lastRun(nodeId)
+    return last?.isAtWork === true ? [{ nodeId, runId: last.id }] : []
+  })
+  if (atWork.length === 0) return []
+  const asked = new Set((await reads.rounds(taskId)).map((round) => round.askingNodeRunId))
+  return atWork.filter(({ runId }) => !asked.has(runId))
+}
+
 /** What the task's runs say about reruns in it. */
 export async function rerunReachOf(
   reads: Pick<TaskQuestionBoardReads, 'runPlaces'>,

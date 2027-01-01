@@ -184,14 +184,23 @@ function scopeState(
         async autoDispatchDeferredQuestions() {
           reads.collaboration += 1
         },
+        async handBackDeferredQuestions() {},
+        async dispatchQuestionsLeftBehind() {
+          return false
+        },
         async loadOpenClarifyEvidence() {
           return { clarifyNodeIds: new Set<string>(), askingRunIds: new Set<string>() }
         },
         async loadRunsWaitingForAnswers() {
           return new Set<string>()
         },
-        async loadUndispatchedParkTargets() {
-          return new Set<string>()
+        async loadQuestionTargets() {
+          return {
+            parked: new Set<string>(),
+            queued: new Set<string>(),
+            owed: new Set<string>(),
+            untold: new Set<string>(),
+          }
         },
       },
       persistence: {

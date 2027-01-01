@@ -911,7 +911,10 @@
             "code": "task-question-unsafe-dispatch-target",
             "category": "conflict",
             "message": "cannot dispatch to frontier 'fresh': no prior node_run to inherit. Safe first-run minting for never-run frontier targets is the next layer (RFC-120 §16 F3).",
-            "details": null
+            "details": {
+              "nodeId": "fresh",
+              "entryIds": ["tq_<ulid1>"]
+            }
           }
         },
         "steps": [
@@ -946,7 +949,10 @@
             "code": "task-question-unsafe-dispatch-target",
             "category": "conflict",
             "message": "cannot dispatch to frontier 'fresh': no prior node_run to inherit. Safe first-run minting for never-run frontier targets is the next layer (RFC-120 §16 F3).",
-            "details": null
+            "details": {
+              "nodeId": "fresh",
+              "entryIds": ["tq_<ulid1>"]
+            }
           }
         },
         "steps": [
@@ -1117,26 +1123,26 @@
           [50, "participant.createNodeRunQueries.listDispatchFacts"],
           [51, "factory.createNodeOutputQueries"],
           [51, "participant.createNodeOutputQueries.runsWithOutput"],
-          [57, "factory.createHumanGateNodeRunMintParticipantInTx"],
-          [57, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
-          [57, "clock"],
+          [59, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [59, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
           [59, "clock"],
-          [63, "clock"],
-          [80, "clock"],
-          [84, "factory.createNodeRunQueries"],
-          [84, "participant.createNodeRunQueries.humanGateProjection"],
-          [88, "factory.createTaskDecisionParticipantInTx"],
-          [88, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
-          [107, "id"],
-          [115, "journal.commitTx"],
-          [122, "journal.completeTx"],
-          [150, "barrier"],
-          [150, "publish"],
-          [150, "lockB.exit"]
+          [61, "clock"],
+          [65, "clock"],
+          [82, "clock"],
+          [86, "factory.createNodeRunQueries"],
+          [86, "participant.createNodeRunQueries.humanGateProjection"],
+          [90, "factory.createTaskDecisionParticipantInTx"],
+          [90, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [109, "id"],
+          [117, "journal.commitTx"],
+          [124, "journal.completeTx"],
+          [152, "barrier"],
+          [152, "publish"],
+          [152, "lockB.exit"]
         ],
         "stepDetails": "10874946a3dca21079fa2722",
-        "statementCount": 144,
-        "statements": "0c84c548f13a22fb924b6279",
+        "statementCount": 146,
+        "statements": "0d87cdb0cef8645b9d84e596",
         "rows": "9b4ab7da5a215d4bfc5564db",
         "committed": [
           [
@@ -1168,7 +1174,7 @@
           ]
         ],
         "logs": [
-          "150 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=2 affectedNodeCount=1 frontierRerunCount=1"
+          "152 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=2 affectedNodeCount=1 frontierRerunCount=1"
         ]
       }
     ],
@@ -1870,7 +1876,9 @@
             "code": "task-question-round-multi-target",
             "category": "conflict",
             "message": "round nr_<ulid3> has open designer questions for multiple handler nodes (designer, other); a cross-clarify round is consumed as a unit in v1 — reassign its designer questions to a single handler before dispatching.",
-            "details": null
+            "details": {
+              "entryIds": ["tq_<ulid1>", "tq_<ulid2>"]
+            }
           }
         },
         "steps": [
@@ -1949,7 +1957,10 @@
             "code": "task-question-unsafe-dispatch-target",
             "category": "conflict",
             "message": "cannot dispatch to frontier 'fresh': no prior node_run to inherit. Safe first-run minting for never-run frontier targets is the next layer (RFC-120 §16 F3).",
-            "details": null
+            "details": {
+              "nodeId": "fresh",
+              "entryIds": ["tq_<ulid1>"]
+            }
           }
         },
         "steps": [
@@ -1978,7 +1989,9 @@
             "code": "task-question-unsafe-dispatch-target",
             "category": "conflict",
             "message": "cannot dispatch to frontier '__wg_member__' (shard 'assign-Z'): no prior node_run to inherit",
-            "details": null
+            "details": {
+              "nodeId": "__wg_member__"
+            }
           }
         },
         "steps": [
@@ -2418,26 +2431,26 @@
           [50, "participant.createNodeRunQueries.listDispatchFacts"],
           [51, "factory.createNodeOutputQueries"],
           [51, "participant.createNodeOutputQueries.runsWithOutput"],
-          [57, "factory.createHumanGateNodeRunMintParticipantInTx"],
-          [57, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
-          [57, "clock"],
+          [59, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [59, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
           [59, "clock"],
-          [63, "clock"],
-          [80, "clock"],
-          [84, "factory.createNodeRunQueries"],
-          [84, "participant.createNodeRunQueries.humanGateProjection"],
-          [88, "factory.createTaskDecisionParticipantInTx"],
-          [88, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
-          [107, "id"],
-          [115, "journal.commitTx"],
-          [122, "journal.completeTx"],
-          [150, "barrier"],
-          [150, "publish"],
-          [150, "lockB.exit"]
+          [61, "clock"],
+          [65, "clock"],
+          [82, "clock"],
+          [86, "factory.createNodeRunQueries"],
+          [86, "participant.createNodeRunQueries.humanGateProjection"],
+          [90, "factory.createTaskDecisionParticipantInTx"],
+          [90, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [109, "id"],
+          [117, "journal.commitTx"],
+          [124, "journal.completeTx"],
+          [152, "barrier"],
+          [152, "publish"],
+          [152, "lockB.exit"]
         ],
         "stepDetails": "a3a238deb6df43b631fb2541",
-        "statementCount": 144,
-        "statements": "0d99e24d60a45cb34e5d45bf",
+        "statementCount": 146,
+        "statements": "a0f5f591a18aa7c3f40709ec",
         "rows": "5964fc0a2a6e9ab5921adf73",
         "committed": [
           [
@@ -2469,7 +2482,7 @@
           ]
         ],
         "logs": [
-          "150 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=1 affectedNodeCount=1 frontierRerunCount=1"
+          "152 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=1 affectedNodeCount=1 frontierRerunCount=1"
         ]
       }
     ]
@@ -2484,7 +2497,10 @@
             "code": "task-question-unsafe-dispatch-target",
             "category": "conflict",
             "message": "cannot dispatch to frontier 'fresh': no prior node_run to inherit. Safe first-run minting for never-run frontier targets is the next layer (RFC-120 §16 F3).",
-            "details": null
+            "details": {
+              "nodeId": "fresh",
+              "entryIds": ["tq_<ulid1>"]
+            }
           }
         },
         "steps": [
@@ -2519,7 +2535,10 @@
             "code": "task-question-unsafe-dispatch-target",
             "category": "conflict",
             "message": "cannot dispatch to frontier 'fresh': no prior node_run to inherit. Safe first-run minting for never-run frontier targets is the next layer (RFC-120 §16 F3).",
-            "details": null
+            "details": {
+              "nodeId": "fresh",
+              "entryIds": ["tq_<ulid1>"]
+            }
           }
         },
         "steps": [
@@ -2696,26 +2715,26 @@
           [40, "participant.createNodeRunQueries.listDispatchFacts"],
           [41, "factory.createNodeOutputQueries"],
           [41, "participant.createNodeOutputQueries.runsWithOutput"],
-          [45, "factory.createHumanGateNodeRunMintParticipantInTx"],
-          [45, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
-          [45, "clock"],
-          [47, "clock"],
-          [50, "clock"],
-          [61, "clock"],
-          [63, "factory.createNodeRunQueries"],
-          [63, "participant.createNodeRunQueries.humanGateProjection"],
-          [67, "factory.createTaskDecisionParticipantInTx"],
-          [67, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
-          [81, "id"],
-          [88, "journal.commitTx"],
-          [93, "journal.completeTx"],
-          [112, "barrier"],
-          [112, "publish"],
-          [112, "lockB.exit"]
+          [46, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [46, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [46, "clock"],
+          [48, "clock"],
+          [51, "clock"],
+          [62, "clock"],
+          [64, "factory.createNodeRunQueries"],
+          [64, "participant.createNodeRunQueries.humanGateProjection"],
+          [68, "factory.createTaskDecisionParticipantInTx"],
+          [68, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [82, "id"],
+          [89, "journal.commitTx"],
+          [94, "journal.completeTx"],
+          [113, "barrier"],
+          [113, "publish"],
+          [113, "lockB.exit"]
         ],
         "stepDetails": "133d6e3691ae7d1505ff7e3d",
-        "statementCount": 112,
-        "statements": "1e557f020c12f29ef32b33be",
+        "statementCount": 113,
+        "statements": "6fa1e9bf7eb053714ff6ffc1",
         "rows": "86fba321366a26253465284f",
         "committed": [
           [
@@ -2747,7 +2766,7 @@
           ]
         ],
         "logs": [
-          "112 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=2 affectedNodeCount=1 frontierRerunCount=1"
+          "113 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=2 affectedNodeCount=1 frontierRerunCount=1"
         ]
       }
     ],
@@ -3823,7 +3842,9 @@
             "code": "task-question-round-multi-target",
             "category": "conflict",
             "message": "round nr_<ulid3> has open designer questions for multiple handler nodes (designer, other); a cross-clarify round is consumed as a unit in v1 — reassign its designer questions to a single handler before dispatching.",
-            "details": null
+            "details": {
+              "entryIds": ["tq_<ulid1>", "tq_<ulid2>"]
+            }
           }
         },
         "steps": [
@@ -3902,7 +3923,10 @@
             "code": "task-question-unsafe-dispatch-target",
             "category": "conflict",
             "message": "cannot dispatch to frontier 'fresh': no prior node_run to inherit. Safe first-run minting for never-run frontier targets is the next layer (RFC-120 §16 F3).",
-            "details": null
+            "details": {
+              "nodeId": "fresh",
+              "entryIds": ["tq_<ulid1>"]
+            }
           }
         },
         "steps": [
@@ -3931,7 +3955,9 @@
             "code": "task-question-unsafe-dispatch-target",
             "category": "conflict",
             "message": "cannot dispatch to frontier '__wg_member__' (shard 'assign-Z'): no prior node_run to inherit",
-            "details": null
+            "details": {
+              "nodeId": "__wg_member__"
+            }
           }
         },
         "steps": [
@@ -5009,26 +5035,26 @@
           [40, "participant.createNodeRunQueries.listDispatchFacts"],
           [41, "factory.createNodeOutputQueries"],
           [41, "participant.createNodeOutputQueries.runsWithOutput"],
-          [45, "factory.createHumanGateNodeRunMintParticipantInTx"],
-          [45, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
-          [45, "clock"],
-          [47, "clock"],
-          [50, "clock"],
-          [61, "clock"],
-          [63, "factory.createNodeRunQueries"],
-          [63, "participant.createNodeRunQueries.humanGateProjection"],
-          [67, "factory.createTaskDecisionParticipantInTx"],
-          [67, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
-          [81, "id"],
-          [88, "journal.commitTx"],
-          [93, "journal.completeTx"],
-          [112, "barrier"],
-          [112, "publish"],
-          [112, "lockB.exit"]
+          [46, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [46, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [46, "clock"],
+          [48, "clock"],
+          [51, "clock"],
+          [62, "clock"],
+          [64, "factory.createNodeRunQueries"],
+          [64, "participant.createNodeRunQueries.humanGateProjection"],
+          [68, "factory.createTaskDecisionParticipantInTx"],
+          [68, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [82, "id"],
+          [89, "journal.commitTx"],
+          [94, "journal.completeTx"],
+          [113, "barrier"],
+          [113, "publish"],
+          [113, "lockB.exit"]
         ],
         "stepDetails": "81fea67d165423307547e3ed",
-        "statementCount": 112,
-        "statements": "f2361e10697f706724fb5fdb",
+        "statementCount": 113,
+        "statements": "ea8964a312f1cc4f8422c66c",
         "rows": "f2eee83d8a72514f5f475906",
         "committed": [
           [
@@ -5060,7 +5086,7 @@
           ]
         ],
         "logs": [
-          "112 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=1 affectedNodeCount=1 frontierRerunCount=1"
+          "113 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=1 affectedNodeCount=1 frontierRerunCount=1"
         ]
       }
     ]
