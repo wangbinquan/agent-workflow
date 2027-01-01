@@ -168,19 +168,9 @@ export function waitsInTheQueue(
   )
 }
 
-/** The revival-evidence row a parked wrapper may be released on. */
-export interface WrapperRevivalEvidence {
-  /** node_run id of the evidence row — the one-shot release key. */
-  rowId: string
-  /** inner node the evidence row belongs to — the open-asking race guard key. */
-  nodeId: string
-  /** Somebody retries the node: a question of it that is still open was asked by the run before, and holds nothing up. */
-  retried?: true
-}
-
 /**
- * Does the body of a parked wrapper hold what a person has done since it parked? Returns the newest run that says so: the
- * key of the one release that deriveFrontier gives for it. Null when the wrapper has to stay parked.
+ * Does the body of a parked wrapper hold what a person has done since it parked? Returns the newest run that says so: its id is
+ * the key of the one release that deriveFrontier gives for it. Null when the wrapper has to stay parked.
  *
  * Such a run is one of the wrapper's members (`wrapperBodyMembers`), and it is
  *   - `pending`: the rerun that an answer has left, or a review that sent its document back; or
@@ -197,7 +187,7 @@ export async function wrapperRevivalEvidence(
   rows: readonly NodeRunRow[],
   definition: WorkflowDefinition,
   runs: RunsByPlace<NodeRunRow> = runsByPlace(rows),
-): Promise<WrapperRevivalEvidence | null> {
+): Promise<NodeRunRow | null> {
   const kindById = new Map(definition.nodes.map((n) => [n.id, n.kind]))
   const inner = wrapperInnerDescendants(wrapperRow.nodeId, definition)
   // A done review row is evidence only while it is the FRESH settled row of
@@ -230,13 +220,7 @@ export async function wrapperRevivalEvidence(
       candidates.map((row) => ({ ...row, taskId: '' })),
     ).familyHistory('', {})
   ).at(-1)
-  return best === undefined
-    ? null
-    : {
-        rowId: best.id,
-        nodeId: best.nodeId,
-        ...(isRetryPlaceholder(best) ? { retried: true as const } : {}),
-      }
+  return best ?? null
 }
 
 /** What a retry leaves for a node that is to run once more. */

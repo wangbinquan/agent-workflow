@@ -101,7 +101,7 @@ switch (latest?.status) {
         blocked.push({
           nodeId: n.id,
           status,
-          reason: openAskingNodeIds.has(n.id) ? 'open-clarify-window' : 'pending-anchor-consumed',
+          reason: 'pending-anchor-consumed', // 2026-12-31 之前，节点还有没答完的反问时写 'open-clarify-window'
         })
         break
       case 'running':

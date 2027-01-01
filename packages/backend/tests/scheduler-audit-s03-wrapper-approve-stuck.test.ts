@@ -107,9 +107,9 @@ describe('S-3 — wrapper-loop ∋ review 被 approve 后复活（机制核心�
     ).toBe(true)
   })
 
-  test('证据形态：wrapperRevivalEvidence 返回 approve 翻 done 的 review 行（rowId+nodeId）', async () => {
-    expect(await wrapperRevivalEvidence(parkedLoopRow, postApproveRows, LOOP_DEF)).toEqual({
-      rowId: '01B',
+  test('证据形态：wrapperRevivalEvidence 返回 approve 翻 done 的 review 行', async () => {
+    expect(await wrapperRevivalEvidence(parkedLoopRow, postApproveRows, LOOP_DEF)).toMatchObject({
+      id: '01B',
       nodeId: 'rev',
     })
   })
@@ -138,8 +138,8 @@ describe('S-3 — wrapper-loop ∋ review 被 approve 后复活（机制核心�
       await isDispatchable(parkedLoopRow, 'wrapper-loop', NO_FRESH, withPending, LOOP_DEF),
     ).toBe(true)
     // pending 行 id '01C' > done 行 '01B' → 证据取窗口内 max-id 行。
-    expect(await wrapperRevivalEvidence(parkedLoopRow, withPending, LOOP_DEF)).toEqual({
-      rowId: '01C',
+    expect(await wrapperRevivalEvidence(parkedLoopRow, withPending, LOOP_DEF)).toMatchObject({
+      id: '01C',
       nodeId: 'rev',
     })
   })
@@ -270,8 +270,8 @@ describe('S-3 — wrapper-git ∋ review 被 approve 后复活（同型，已修
     expect(
       await isDispatchable(parkedGitRow, 'wrapper-git', NO_FRESH, postApproveRows, GIT_DEF),
     ).toBe(true)
-    expect(await wrapperRevivalEvidence(parkedGitRow, postApproveRows, GIT_DEF)).toEqual({
-      rowId: '01B',
+    expect(await wrapperRevivalEvidence(parkedGitRow, postApproveRows, GIT_DEF)).toMatchObject({
+      id: '01B',
       nodeId: 'rev',
     })
   })

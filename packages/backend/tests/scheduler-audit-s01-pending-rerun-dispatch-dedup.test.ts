@@ -10,9 +10,12 @@ import type { projectNodeRunReadFacts } from '@/modules/task-execution/infrastru
 //
 // RFC-092 语义（本文件现在锁定的正确行为）：
 //   - latest 为 pending 的行是显式新工作信号（pendingAnchorReleasable）：行 id ∉
-//     dispatchedPendingRowIds（deriveFrontier 第 11 参，默认空集）且节点无 open asking
-//     session 时，绕过节点级去重放行 ready；`Frontier.pendingAnchors` 暴露
-//     (nodeId → pending 行 id) 供 runScope 记账。
+//     dispatchedPendingRowIds（deriveFrontier 第 11 参，默认空集）时，绕过节点级去重放行
+//     ready；`Frontier.pendingAnchors` 暴露 (nodeId → pending 行 id) 供 runScope 记账。
+//   - 这个节点还有一轮反问没有答完，也照样放行（2026-12-31）。RFC-092 §1.2b 起初要等它答完：旧的快速通道先铸
+//     rerun、后写答案，早放行就会没有答案地起跑。那条通道早已没有，答案都是先存好再铸行；而一轮可以先答一部分、先
+//     下发（RFC-128），剩下的也许很久以后才答，也许不再答。等它，同一趟里系统替人补发的那次 rerun 就永远轮不到，
+//     什么也没有失败的任务以 'scheduler stalled' 收场。
 //   - 同一行 id 至多放行一次：runScope 派发时把 anchor 记入 dispatchedPendingRowIds，
 //     未被消费的泄漏 pending 行回到 stall 语义（有界退化，防 busy-loop —— design §1.3；
 //     深组合见 rfc092-leaked-pending-bounded.test.ts）。
@@ -86,6 +89,70 @@ function diamondScenario() {
 }
 
 describe('S-1 (RFC-092 fixed) — mid-run clarify answer 的 pending rerun 经 pending-anchor bypass 放行', () => {
+  test.each(['clarify', 'clarify-cross-agent'] as const)(
+    '它问的一轮还开着（%s）：rerun 照样放行，同一行只放行一次',
+    async (gate) => {
+      const { definition, scopeNodes, scopeIds } = def([
+        { id: 'asker', kind: 'agent-single' },
+        { id: 'gate', kind: gate },
+      ])
+      const asked = row('asker', 'done')
+      const rerun = row('asker', 'pending')
+      const at = async (released: ReadonlySet<string>) =>
+        await deriveFrontier(
+          [asked, row('gate', 'awaiting_human'), rerun],
+          definition,
+          scopeNodes,
+          scopeIds,
+          { containerRunId: null, iteration: 0 },
+          ups({ gate: ['asker'] }),
+          NONE,
+          new Set(['asker', 'gate']),
+          new Set(['gate']),
+          new Set([asked.id]),
+          released,
+        )
+      const first = await at(NONE)
+      expect(first.ready).toEqual(['asker'])
+      expect(first.pendingAnchors.get('asker')).toBe(rerun.id)
+      expect((await at(new Set([rerun.id]))).ready).toEqual([])
+    },
+  )
+
+  test('它在包装器里、问的一轮还开着：包装器照样接起来，凭同一次 rerun 只接一次', async () => {
+    const definition = {
+      nodes: [
+        { id: 'box', kind: 'wrapper-git', nodeIds: ['asker'] },
+        { id: 'asker', kind: 'agent-single' },
+      ],
+      edges: [],
+    } as unknown as WorkflowDefinition
+    const box = row('box', 'awaiting_human')
+    const inside = { containerRunId: box.id }
+    const asked = row('asker', 'done', inside)
+    const rerun = row('asker', 'pending', inside)
+    const at = async (released: ReadonlySet<string>) =>
+      await deriveFrontier(
+        [box, asked, rerun],
+        definition,
+        definition.nodes.slice(0, 1),
+        new Set(['box']),
+        { containerRunId: null, iteration: 0 },
+        ups({}),
+        NONE,
+        new Set(['box']),
+        NONE,
+        new Set([asked.id]),
+        released,
+      )
+    const first = await at(NONE)
+    expect(first.ready).toEqual(['box'])
+    expect(first.pendingAnchors.get('box')).toBe(rerun.id)
+    const second = await at(new Set([rerun.id]))
+    expect(second.ready).toEqual([])
+    expect(second.awaitingHuman).toEqual(['box'])
+  })
+
   test('sibling 收尾后（inFlight 空），pending rerun 放行 ready，pendingAnchors 暴露行 id —— 不再 "scheduler stalled"', async () => {
     const { definition, scopeNodes, scopeIds, rows, upstreams, askerRerun } = diamondScenario()
     // asker 与 sib 本次调用都派发过；sib 已完成离开 inFlight，asker 第一跑也早已 settle。

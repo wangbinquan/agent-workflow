@@ -454,8 +454,8 @@ describe('RFC-098 B3 — wrapperRevivalEvidence (review done∧fresh extension)'
       top({ id: '01A', nodeId: 'worker', status: 'done', iteration: 1 }),
       top({ id: '01B', nodeId: 'rev', status: 'done', iteration: 1 }),
     ]
-    expect(await wrapperRevivalEvidence(parked, rows, loopDef)).toEqual({
-      rowId: '01B',
+    expect(await wrapperRevivalEvidence(parked, rows, loopDef)).toMatchObject({
+      id: '01B',
       nodeId: 'rev',
     })
     expect(await wrapperHasFreshInnerWork(parked, rows, loopDef)).toBe(true)
@@ -499,8 +499,8 @@ describe('RFC-098 B3 — wrapperRevivalEvidence (review done∧fresh extension)'
       top({ id: '01B', nodeId: 'rev', status: 'done', iteration: 1 }),
       top({ id: '01C', nodeId: 'worker', status: 'pending', iteration: 1 }),
     ]
-    expect(await wrapperRevivalEvidence(parked, rows, loopDef)).toEqual({
-      rowId: '01C',
+    expect(await wrapperRevivalEvidence(parked, rows, loopDef)).toMatchObject({
+      id: '01C',
       nodeId: 'worker',
     })
   })

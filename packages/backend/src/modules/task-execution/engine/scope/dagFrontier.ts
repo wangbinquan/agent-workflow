@@ -304,19 +304,6 @@ export async function deriveFrontier(
   // a `skipped` row (executor); one with an open session carries its
   // `awaiting_human` park row and is kept out of `ready` below.
 
-  // RFC-092 (audit S-1, design §1.2b): node ids whose ASKING run still has an
-  // open (un-answered) clarify session. submitClarifyAnswers mints the rerun
-  // row BEFORE writing the answers / flipping the session (clarify.ts, no real
-  // transaction under bun:sqlite) — releasing that pending row inside the
-  // window would start the rerun without its answers. Derived from the rows we
-  // already hold; the set empties the tick after the session flips answered.
-  const openAskingNodeIds = new Set<string>()
-  if (askingRunIds.size > 0) {
-    for (const r of rows) {
-      if (askingRunIds.has(r.id)) openAskingNodeIds.add(r.nodeId)
-    }
-  }
-
   // A question that a run of an earlier wrapper generation asked parks nothing in this one.
   const openHere =
     askingRunIds.size === 0 ||
@@ -378,13 +365,10 @@ export async function deriveFrontier(
     // iterate-reject, or a resume placeholder). The per-invocation node-level
     // dedup must NOT permanently mask it — that turned a mid-run clarify
     // answer into a false `scheduler stalled` failure. Release it once per
-    // ROW (dispatchedPendingRowIds), and never while its asking session is
-    // still open (answer-write race window — see openAskingNodeIds above).
+    // ROW (dispatchedPendingRowIds). Also while a round of the node is still open: what the run is for was stored before the run
+    // was made, and the rest of a round may be answered much later, or never. (It waited for that until 2026-12-31.)
     const pendingAnchorReleasable =
-      latest !== undefined &&
-      latest.status === 'pending' &&
-      !dispatchedPendingRowIds.has(latest.id) &&
-      !openAskingNodeIds.has(n.id)
+      latest !== undefined && latest.status === 'pending' && !dispatchedPendingRowIds.has(latest.id)
     // RFC-098 B3 (audit S-3 + the RFC-092 documented limitation): a parked
     // WRAPPER row (awaiting_*) gets the same one-shot in-invocation release,
     // keyed on its inner REVIVAL EVIDENCE row (the pending rerun a mid-run
@@ -404,9 +388,6 @@ export async function deriveFrontier(
     //      pendingExisting reuse (row flips running → terminal) — the
     //      evidence disappears; NEW evidence can only be minted by a new
     //      human action (fresh ULID re-arms exactly one more release);
-    //   ④' while the evidence node's clarify session is still OPEN (answers
-    //      mid-write), openAskingNodeIds blocks the release — the next tick
-    //      after the session flips answered releases it;
     //   ⑤ pathological leak (inner exits without consuming the pending row —
     //      the known RFC-092 shape): the anchor is already recorded, so no
     //      further release — degrades to the bounded park/stalled semantics.
@@ -417,9 +398,7 @@ export async function deriveFrontier(
         ? await wrapperRevivalEvidence(latest, rows, definition, runs)
         : null
     const wrapperAnchorReleasable =
-      wrapperEvidence !== null &&
-      !dispatchedPendingRowIds.has(wrapperEvidence.rowId) &&
-      (wrapperEvidence.retried === true || !openAskingNodeIds.has(wrapperEvidence.nodeId))
+      wrapperEvidence !== null && !dispatchedPendingRowIds.has(wrapperEvidence.id)
     // RFC-306 (design-gate P1#7) — a STALE skip gets the same one-shot release.
     //
     // Without it: `N` is skipped early in an invocation; later in the SAME
@@ -491,7 +470,7 @@ export async function deriveFrontier(
         // the plain !dispatchedThisInvocation release) so layer ① holds: a
         // re-park at the same window with the same done-review evidence stays
         // parked instead of hot-looping.
-        pendingAnchors.set(n.id, wrapperEvidence.rowId)
+        pendingAnchors.set(n.id, wrapperEvidence.id)
       }
       continue
     }
@@ -538,13 +517,7 @@ export async function deriveFrontier(
             })
             break
           case 'pending':
-            blocked.push({
-              nodeId: n.id,
-              status: st,
-              reason: openAskingNodeIds.has(n.id)
-                ? 'open-clarify-window'
-                : 'pending-anchor-consumed',
-            })
+            blocked.push({ nodeId: n.id, status: st, reason: 'pending-anchor-consumed' })
             break
           case 'running':
             blocked.push({

@@ -580,31 +580,6 @@ describe('RFC-095 — blocked diagnostic branches beyond the single-row universe
     expect(b?.reason.startsWith('pending-anchor-consumed')).toBe(true)
   })
 
-  test('pending rerun while its asking clarify session is still open → blocked(open-clarify-window)', async () => {
-    // The legacy quick channel minted the rerun BEFORE flipping the session;
-    // the guard stays generic: a pending row must NOT release while its asking
-    // clarify session is still open (RFC-092 / audit S-1).
-    const { definition, scopeNodes, scopeIds } = def([{ id: 'n', kind: 'agent-single' }])
-    const asking = row('n', 'done')
-    const rerun = row('n', 'pending') // later id → latest
-    const f = await deriveFrontier(
-      [asking, rerun],
-      definition,
-      scopeNodes,
-      scopeIds,
-      { containerRunId: null, iteration: 0 },
-      ups({}),
-      NONE,
-      new Set(['n']),
-      NONE,
-      new Set([asking.id]), // askingRunIds — the asking run's session is open
-    )
-    expect(buckets(f, 'n')).toEqual(['blocked'])
-    const b = f.blocked.find((x) => x.nodeId === 'n')
-    expect(b?.status).toBe('pending')
-    expect(b?.reason.startsWith('open-clarify-window')).toBe(true)
-  })
-
   test('absent row, dispatched this invocation, no row written → blocked(absent, in-invocation-dedup)', async () => {
     const { definition, scopeNodes, scopeIds } = def([{ id: 'n', kind: 'agent-single' }])
     const f = await deriveFrontier(

@@ -7,7 +7,7 @@ import type { projectNodeRunReadFacts } from '@/modules/task-execution/infrastru
 // transitive-closure readiness + PR-A's isDispatchable /
 // wrapperHasFreshInnerWork + settles-without-row (C1) + N6 open-session
 // evidence + N3 per-invocation dedup (+ RFC-092 pending-anchor row-id release,
-// locked separately in scheduler-audit-s01 / rfc092-answer-race-window).
+// locked separately in scheduler-audit-s01).
 
 import { describe, expect, test } from 'bun:test'
 import type { NodeKind, WorkflowDefinition } from '@agent-workflow/shared'

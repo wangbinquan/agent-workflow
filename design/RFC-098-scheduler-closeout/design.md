@@ -71,7 +71,8 @@ errorSummary='snapshot-lost')` + HTTP 抛错；scheduler 重试路径 → 节点
   `wrapperRevivalEvidence(wrapperRow, rows, definition) → {rowId, nodeId} | null`（证据 =
   窗口内 max-id inner **pending** 行 ∪ **kind==='review' 限定**的 done∧fresh 行；窗口规则
   不变；布尔壳保留）。deriveFrontier 增 wrapperAnchorReleasable（evidence.rowId ∉
-  dispatchedPendingRowIds ∧ evidence.nodeId ∉ openAskingNodeIds），并入既有或式，
+  dispatchedPendingRowIds ∧ evidence.nodeId ∉ openAskingNodeIds；后一半 2026-12-31 去掉，
+  见 RFC-092 design §1.2b，返回的改成证据那一行本身），并入既有或式，
   pendingAnchors 记证据行 id——五层忙循环论证见 survey。review.ts 零新写点，与 RFC-095
   复活机器同构。
 - S-7：新纯函数 `wrapperExternalUpstreamSources(wrapperId, definition)`（inner 后代 ∪ 自身

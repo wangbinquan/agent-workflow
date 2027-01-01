@@ -55,6 +55,11 @@ const dispatchable =
 
 ### 1.2b 答复竞态守卫：openAskingNodeIds
 
+> 2026-12-31：这个守卫已去掉。下面说的写序今天不存在了：为回答写下 rerun 行的只有 `questionDispatch.ts` 的那一笔，
+> 答案在那之前已经存好（`assertRequestedEntriesSealed`）；评审退回写的那一条，意见在同一笔里。一轮反问却可以先答
+> 一部分、先下发（RFC-128），session 因此开着很久；守卫留着，同一趟里系统替人补发的 rerun 就永远轮不到，什么也没有
+> 失败的任务以「scheduler stalled」收场。§1.2 的判定少了最后一个条件，行 id 一次性豁免照旧。
+
 `submitClarifyAnswers` 的写序是**先铸 rerun 行（clarify.ts:443-461）、后写答案并翻 session 为
 answered（:466-475）**，且 bun:sqlite 下 `db.transaction` 无原子性（:385-387 注释自证，调研
 S-10）。旧的无条件去重恰好封死了「rerun 已铸、答案未写」窗口；bypass 会重新打开它（sibling 恰在
@@ -194,7 +199,7 @@ routes/reviews.ts:180-182 同型注释一并核对修正（同样纯注释；S-2
 | 风险                                   | 缓解                                                                                                                                                    |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | pending-bypass 引入忙循环 / 无界铸行   | 行 id 一次性豁免（§1.2）：泄漏 pending 行至多多派一次后回到现行 stall 语义；新增「泄漏 pending 行有界终结」用例（§5-10）                                |
-| rerun 无答案起跑（铸行→写答案窗口）    | openAskingNodeIds 守卫（§1.2b）+ 竞态窗口用例（§5-11）                                                                                                  |
+| rerun 无答案起跑（铸行→写答案窗口）    | openAskingNodeIds 守卫（§1.2b）+ 竞态窗口用例（§5-11）；2026-12-31 两样都去掉，窗口已不存在                                                             |
 | 共享回滚改变 resume 行为               | task.ts 薄壳 + `{resetOnEmptySnapshot:false}`；多仓 parse-fail 现行真实语义=no-op、委托后 outcome 等价（§2.1）；既有 resume 测试网 + PB-G4 源码守卫回归 |
 | 多仓重试回滚误碰容器目录               | repoCount>1 硬闸：共享函数对容器目录零 git 操作，缺 map 时逐子仓 `''` reset（§2.1/§2.2）                                                                |
 | 多仓重试回滚把合法残留清掉             | 回滚仅 fresh-session 重试触发（followup 不回滚，现行条件 :1518 保留）；逐仓 `''` reset+clean 与单仓既有语义一致                                         |

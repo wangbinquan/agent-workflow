@@ -26,7 +26,8 @@
 
 - runScope 新增 `dispatchedPendingRowIds`；deriveFrontier dispatchable 判定加
   `pendingAnchorReleasable`（design §1.2，行 id 一次性豁免）。
-- `loadOpenClarify` 增补 `openAskingNodeIds`（design §1.2b 竞态守卫，cross-clarify 同口径）。
+- `loadOpenClarify` 增补 `openAskingNodeIds`（design §1.2b 竞态守卫，cross-clarify 同口径；2026-12-31 连同
+  它的用例 `rfc092-answer-race-window.test.ts` 一起去掉，见那一节开头）。
 - 翻转 `scheduler-audit-s01-*` / `scheduler-audit-s12-*`（`derive-frontier.test.ts` N3 已核实
   无需调整）。
 - 依赖：无（与 T1/T2 正交，可并行实现，同一 commit 交付）。
